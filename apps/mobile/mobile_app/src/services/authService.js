@@ -72,12 +72,13 @@ export const AuthService = {
 
             if (error) throw error;
 
-            // 2. Registra o usuário no SQLite local (Opcional, mas útil para acesso offline no futuro)
+            // 2. Registra o usuário no SQLite local (Apenas operacional, sem senha)
             const { insertUsuario } = require('../database/database');
+            
             await insertUsuario({
                 uuid: data.user.id,
                 usuario: cleanedEmail.split('@')[0],
-                senha: password, // ideal seria hash
+                senha: null,
                 nivel: 'USUARIO',
                 role: 'PENDENTE',
                 nome_completo: 'NOVO USUÁRIO AGROGB',
@@ -221,8 +222,8 @@ export const AuthService = {
                 }
             }
             
-            // 2. Atualizar no SQLite Local
-            await executeQuery('UPDATE usuarios SET senha = ? WHERE (email = ? OR usuario = ?) AND is_deleted = 0', [passTrim, tokenId, tokenId]);
+            // 2. Atualizar no SQLite Local (Limpamos a senha local se houver)
+            await executeQuery('UPDATE usuarios SET senha = NULL WHERE (email = ? OR usuario = ?) AND is_deleted = 0', [tokenId, tokenId]);
             return { success: true, message: 'Senha redefinida com sucesso!' };
         } catch (error) {
             console.error('[AuthService] Erro ao atualizar senha:', error);

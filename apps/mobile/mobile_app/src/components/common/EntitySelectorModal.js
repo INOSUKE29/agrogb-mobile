@@ -160,9 +160,9 @@ export default function EntitySelectorModal({
                         <View style={styles.searchBox}>
                             <Ionicons name="search" size={20} color={colors.textMuted} style={styles.searchIcon} />
                             <TextInput
-                                style={[styles.searchInput, { color: '#1C1C1E' }]}
+                                style={[styles.searchInput, { color: '#1C1C1E', backgroundColor: '#FFFFFF' }]}
                                 placeholder={placeholder}
-                                placeholderTextColor="#8E8E93"
+                                placeholderTextColor="#6B7280"
                                 value={searchQuery}
                                 onChangeText={handleSearch}
                                 autoCapitalize="none"

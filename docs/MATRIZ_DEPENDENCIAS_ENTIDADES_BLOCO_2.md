@@ -1,0 +1,14 @@
+# MATRIZ DE DEPENDÊNCIAS DAS ENTIDADES (BLOCO 2)
+
+Esta matriz mapeia quem escreve, quem lê e quais referências existem no código atual do AgroGB para cada tabela legada e canônica dos Cadastros Base. **A tabela legada só poderá ser removida quando a coluna "Consumidores Atuais" estiver vazia ou apontando para 0.**
+
+| Legado | Canônico | Registros a Migrar | Consumidores Atuais (Telas) | Conversão Necessária | Risco | Rollback |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `talhoes` | `fields` | (verificar via SQL local) | `TalhoesScreen`, `PlantioScreen`, `IrrigacaoScreen`, `AplicacoesScreen`, `FertirrigacaoScreen`, `LibraryServices` | `talhoes.id` → `fields.uuid` + Associar a uma `farm_uuid` | **ALTO**. Múltiplas telas de manejo inserem UUIDs de `talhoes` em suas FKs (`talhao_uuid`). Se a conversão falhar, históricos de aplicação e irrigação ficarão órfãos. | Desfazer o INSERT em `fields` e reativar as chamadas a `talhoes` no `LibraryServices`. |
+| `cadastro` (CLIENTES) | `v2_clientes` | (verificar via SQL local) | `CadastroScreen`, `BibliotecaGlobalScreen`, `CRMScreen`, `ComprasScreen`, `NovaEncomendaScreen` | `cadastro.id` → `v2_clientes.uuid` | **MÉDIO**. Relacionamentos do CRM estão como strings puras ou auto-increment em Vendas. Precisamos resolver a amarração antes de dropar os clientes antigos. | `v2_clientes` não tem concorrência direta na lógica de visualização offline, apenas desativar a chave do cliente. |
+| `cadastro` (PRODUTOS) | `v2_produtos` | (verificar via SQL local) | `EstoqueScreen`, `ComprasScreen`, `AplicacoesScreen` (inputs textuais), `Receitas` | `cadastro.id` → `v2_produtos.id/uuid` | **ALTO**. A tabela cadastro misturava insumos e o controle de estoque (colunas estocavel/vendavel). Migrar para `v2_produtos` requer popular `estoque` e `v2_produtos` simultaneamente. | Retornar o `CadastroScreen` ao Menu de Insumos. |
+| `fornecedores` (Sem outbox) | `fornecedores` (Com outbox) | 100% dos dados locais | `FornecedoresScreen` (lê/escreve localmente, sem subir pro backend) | Nenhuma conversão de dados, apenas INJEÇÃO NA OUTBOX. | **MÉDIO**. O risco é enviar fornecedores duplicados ao backend (mesmo nome, gerado em aparelhos diferentes offline). | Purge da Outbox e DROP na tabela do Supabase. |
+| *N/A (Strings Soltas)* | `culturas` / `plantings` | *Depende da base* | `PlantioScreen`, `ManejoScreen` | String -> Referência de UUID (`cultura_id`). | **BAIXO**. | N/A |
+
+### NOTA SOBRE ID LOCAL VS UUID
+A maioria das telas novas já tenta gerar `uuidv4()` no momento do cadastro. Contudo, em tabelas muito antigas (`cadastro` e `talhoes`), as referências em `AplicacoesScreen` podem estar usando o número auto-incremental `id` do SQLite. Nenhuma migração pode destruir o legado até garantirmos que um de-para confiável mapeie o ID antigo para o UUID novo nas tabelas operacionais associadas (Manejo/Irrigação/Estoque).

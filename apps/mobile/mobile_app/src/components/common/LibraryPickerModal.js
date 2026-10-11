@@ -161,12 +161,12 @@ export default function LibraryPickerModal({
 
                     {/* SEARCH INPUT & QUICK ADD SWITCH */}
                     <View style={styles.searchWrapper}>
-                        <View style={[styles.searchBox, { backgroundColor: isDark ? 'rgba(0,0,0,0.25)' : '#F3F4F6', borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#E5E7EB' }]}>
+                        <View style={[styles.searchBox, { backgroundColor: '#FFFFFF', borderColor: '#E5E7EB' }]}>
                             <Ionicons name="search" size={20} color={isDark ? '#9CA3AF' : '#6B7280'} style={styles.searchIcon} />
                             <TextInput
-                                style={[styles.searchInput, { color: isDark ? '#FFF' : '#1F2937' }]}
-                                placeholder={placeholder}
-                                placeholderTextColor={isDark ? '#4B5563' : '#9CA3AF'}
+                                    style={[styles.searchInput, { color: '#1C1C1E', backgroundColor: '#FFFFFF' }]}
+                                    placeholder={placeholder}
+                                    placeholderTextColor="#6B7280"
                                 value={searchQuery}
                                 onChangeText={handleSearch}
                                 autoCapitalize="none"

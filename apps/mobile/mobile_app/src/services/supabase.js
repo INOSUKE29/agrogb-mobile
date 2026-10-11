@@ -1,6 +1,7 @@
 
 import 'react-native-url-polyfill/auto';
 import { createClient } from '@supabase/supabase-js';
+import * as SecureStore from 'expo-secure-store';
 import { executeQuery } from '../database/database';
 
 // ⚠️ CHAVES REAIS DO SUPABASE (RECUPERADAS HISTORICAMENTE) ⚠️
@@ -11,10 +12,21 @@ let supabaseInstance = null;
 
 export const getSupabase = () => {
     if (!supabaseInstance) {
-        const AsyncStorage = require('@react-native-async-storage/async-storage').default;
+        const SecureStoreAdapter = {
+            getItem: (key) => {
+                return SecureStore.getItemAsync(key);
+            },
+            setItem: (key, value) => {
+                SecureStore.setItemAsync(key, value);
+            },
+            removeItem: (key) => {
+                SecureStore.deleteItemAsync(key);
+            },
+        };
+
         supabaseInstance = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
             auth: {
-                storage: AsyncStorage,
+                storage: SecureStoreAdapter,
                 autoRefreshToken: true,
                 persistSession: true,
                 detectSessionInUrl: false,

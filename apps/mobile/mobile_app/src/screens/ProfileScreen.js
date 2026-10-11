@@ -26,6 +26,7 @@ export default function ProfileScreen({ navigation }) {
 
     const [user, setUser] = useState({
         id: null,
+        uuid: null,
         nome: '',
         usuario: '',
         email: '',
@@ -49,6 +50,7 @@ export default function ProfileScreen({ navigation }) {
                     const u = res.rows.item(0);
                     setUser({
                         id: u.id,
+                        uuid: u.uuid,
                         nome: u.nome_completo || u.usuario,
                         usuario: u.usuario,
                         email: u.email || '',
@@ -70,42 +72,70 @@ export default function ProfileScreen({ navigation }) {
     const handleSave = async () => {
         setSaving(true);
         try {
+            const { getSupabase, testConnection } = require('../services/supabase');
+            const supabase = getSupabase();
+            const isOnline = await testConnection();
+
+            const isChangingAuth = (user.nova_senha && user.nova_senha.length > 0) || (user.email && user.email.toLowerCase() !== user.email);
+            // Verifica a intenção de mudar email através do DB local
+            let wantsToChangeEmail = false;
+            if (user.email) {
+                const resEmail = await executeQuery('SELECT email FROM usuarios WHERE id = ?', [user.id]);
+                if (resEmail.rows.length > 0 && resEmail.rows.item(0).email !== user.email.toLowerCase()) {
+                    wantsToChangeEmail = true;
+                }
+            }
+
+            if ((user.nova_senha && user.nova_senha.length > 0) || wantsToChangeEmail) {
+                if (!isOnline) {
+                    setSaving(false);
+                    return Alert.alert('Ação Não Permitida', 'Alteração de E-mail ou Senha exigem conexão com a internet por motivos de segurança.');
+                }
+            }
+
             if (user.nova_senha && user.nova_senha.length > 0) {
                 if (user.nova_senha.length < 3) {
                     setSaving(false);
                     return Alert.alert('Atenção', 'A nova senha deve ter pelo menos 3 caracteres.');
                 }
+                // Senha local removida, validação não é mais feita contra SQLite
+            }
 
-                const res = await executeQuery('SELECT senha FROM usuarios WHERE id = ?', [user.id]);
-                if (res.rows.length > 0) {
-                    const hash = res.rows.item(0).senha;
-                    let isValid = false;
-                    if (hash && hash.startsWith('$2')) {
-                        const bcrypt = require('react-native-bcrypt');
-                        isValid = bcrypt.compareSync(user.senha_atual, hash);
-                    } else {
-                        isValid = (hash === user.senha_atual);
-                    }
-                    if (!isValid) {
-                        setSaving(false);
-                        return Alert.alert('Senha Incorreta', 'A senha atual não confere.');
-                    }
+            // ATUALIZAÇÃO REMOTA NO SUPABASE
+            if (supabase && user.uuid && user.uuid.length > 10) {
+                const profilePayload = {
+                    nome_completo: user.nome.toUpperCase(),
+                    email: user.email.toLowerCase(),
+                    updated_at: new Date().toISOString()
+                };
+                const { error: profileError } = await supabase.from('profiles').update(profilePayload).eq('id', user.uuid);
+                if (profileError) {
+                    console.log('Erro ao salvar profile remoto:', profileError);
                 }
 
-                await executeQuery(
-                    `UPDATE usuarios SET nome_completo = ?, email = ?, telefone = ?, endereco = ?, senha = ?, avatar = ?, last_updated = ? WHERE id = ?`,
-                    [user.nome.toUpperCase(), user.email.toLowerCase(), user.telefone, user.endereco.toUpperCase(), user.nova_senha, user.avatar, new Date().toISOString(), user.id]
-                );
-            } else {
-                await executeQuery(
-                    `UPDATE usuarios SET nome_completo = ?, email = ?, telefone = ?, endereco = ?, avatar = ?, last_updated = ? WHERE id = ?`,
-                    [user.nome.toUpperCase(), user.email.toLowerCase(), user.telefone, user.endereco.toUpperCase(), user.avatar, new Date().toISOString(), user.id]
-                );
+                const authPayload = {};
+                if (user.nova_senha && user.nova_senha.length > 0) authPayload.password = user.nova_senha;
+                if (user.email && user.email.includes('@')) authPayload.email = user.email.toLowerCase();
+                
+                if (Object.keys(authPayload).length > 0) {
+                    const { error: authError } = await supabase.auth.updateUser(authPayload);
+                    if (authError) {
+                        console.log('Erro ao atualizar auth remoto (email/senha):', authError);
+                    }
+                }
             }
+
+            // ATUALIZAÇÃO LOCAL NO SQLITE (Apenas Dados Operacionais, Cache Visual)
+            await executeQuery(
+                `UPDATE usuarios SET nome_completo = ?, email = ?, telefone = ?, endereco = ?, avatar = ?, last_updated = ? WHERE id = ?`,
+                [user.nome.toUpperCase(), user.email.toLowerCase(), user.telefone, user.endereco.toUpperCase(), user.avatar, new Date().toISOString(), user.id]
+            );
+            
             Alert.alert('Sucesso', 'Perfil atualizado!');
             setIsEditing(false);
             loadProfile();
         } catch (e) {
+            console.log('Erro Profile:', e);
             Alert.alert('Erro', 'Falha ao salvar perfil.');
         } finally { setSaving(false); }
     };

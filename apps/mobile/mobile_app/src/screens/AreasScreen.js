@@ -19,6 +19,8 @@ export default function AreasScreen({ route, navigation }) {
     const activeColors = theme?.colors || {};
     const isDark = theme?.theme_mode === 'dark';
 
+    const [currentFarmId, setCurrentFarmId] = useState(farmId || null);
+    const [currentFarmName, setCurrentFarmName] = useState(farmName || '');
     const [areas, setAreas] = useState([]);
     const [modalVisible, setModalVisible] = useState(false);
     const [editItem, setEditItem] = useState(null);
@@ -26,21 +28,57 @@ export default function AreasScreen({ route, navigation }) {
     const [selectedItemActions, setSelectedItemActions] = useState(null);
 
     useEffect(() => {
-        if (!farmId) {
-            Alert.alert('Erro', 'Fazenda não identificada.');
-            navigation.goBack();
-            return;
+        async function resolveFarmAndLoad() {
+            if (farmId) {
+                setCurrentFarmId(farmId);
+                setCurrentFarmName(farmName || 'Fazenda');
+                loadData(farmId);
+                return;
+            }
+
+            // Acesso direto sem parâmetros (ex: via menu lateral)
+            try {
+                const resFarms = await executeQuery('SELECT * FROM farms WHERE is_deleted = 0 ORDER BY nome ASC');
+                if (resFarms.rows.length === 0) {
+                    Alert.alert(
+                        'Nenhuma Fazenda Cadastrada',
+                        'Para cadastrar ou visualizar áreas, cadastre uma propriedade primeiro.',
+                        [
+                            { text: 'Voltar', style: 'cancel', onPress: () => navigation.goBack() },
+                            { text: 'Cadastrar Fazenda', onPress: () => navigation.replace('Propriedades') }
+                        ]
+                    );
+                } else if (resFarms.rows.length === 1) {
+                    const singleFarm = resFarms.rows.item(0);
+                    setCurrentFarmId(singleFarm.uuid);
+                    setCurrentFarmName(singleFarm.nome);
+                    loadData(singleFarm.uuid);
+                } else {
+                    Alert.alert(
+                        'Selecione uma Propriedade',
+                        'Você possui mais de uma fazenda cadastrada. Escolha a fazenda desejada para gerenciar suas áreas.',
+                        [
+                            { text: 'Voltar', style: 'cancel', onPress: () => navigation.goBack() },
+                            { text: 'Ver Fazendas', onPress: () => navigation.replace('Propriedades') }
+                        ]
+                    );
+                }
+            } catch (err) {
+                console.error('Erro ao resolver fazenda em AreasScreen:', err);
+            }
         }
-        loadData();
+
+        resolveFarmAndLoad();
     }, [farmId]);
 
-    const loadData = async () => {
+    const loadData = async (targetFarmId = currentFarmId) => {
+        if (!targetFarmId) return;
         try {
             const res = await executeQuery(`
                 SELECT * FROM fields 
                 WHERE is_deleted = 0 AND farm_uuid = ? 
                 ORDER BY nome ASC
-            `, [farmId]);
+            `, [targetFarmId]);
             const rows = [];
             for (let i = 0; i < res.rows.length; i++) rows.push(res.rows.item(i));
             setAreas(rows);
@@ -92,16 +130,20 @@ export default function AreasScreen({ route, navigation }) {
                 );
             } else {
                 // Insert
+                const targetFarmUuid = currentFarmId || farmId;
+                if (!targetFarmUuid) {
+                    return Alert.alert('Erro', 'Nenhuma fazenda vinculada para criar a área.');
+                }
                 const fieldUuid = uuidv4();
                 await executeQuery(
                     `INSERT INTO fields (uuid, farm_uuid, nome, area, plant_count, source_platform, created_by, last_updated, sync_status) 
                      VALUES (?, ?, ?, ?, ?, 'mobile', ?, ?, 0)`,
-                    [fieldUuid, farmId, (form.nome || '').trim(), parseFloat(form.area) || 0, parseInt(form.plant_count) || 0, session.id, now]
+                    [fieldUuid, targetFarmUuid, (form.nome || '').trim(), parseFloat(form.area) || 0, parseInt(form.plant_count) || 0, session.id, now]
                 );
 
                 const payload = JSON.stringify({
                     uuid: fieldUuid,
-                    farm_uuid: farmId,
+                    farm_uuid: targetFarmUuid,
                     nome: (form.nome || '').trim(),
                     area: parseFloat(form.area) || 0,
                     plant_count: parseInt(form.plant_count) || 0,
@@ -118,7 +160,7 @@ export default function AreasScreen({ route, navigation }) {
             setModalVisible(false);
             setEditItem(null);
             setForm({ nome: '', area: '', plant_count: '' });
-            loadData();
+            loadData(currentFarmId || farmId);
         } catch (e) {
             Alert.alert('Erro', 'Falha ao salvar a área');
         }
@@ -180,8 +222,8 @@ export default function AreasScreen({ route, navigation }) {
                         <Ionicons name="arrow-back" size={24} color="#FFF" />
                     </TouchableOpacity>
                     <View style={{ flex: 1, paddingHorizontal: 15 }}>
-                        <Text style={styles.headerTitle} numberOfLines={1}>{farmName?.toUpperCase()}</Text>
-                        <Text style={styles.headerSubtitle}>Gestão de Áreas</Text>
+                        <Text style={styles.headerTitle} numberOfLines={1}>{(currentFarmName || farmName || 'Áreas')?.toUpperCase()}</Text>
+                        <Text style={styles.headerSubtitle}>Gestão de Áreas / Talhões</Text>
                     </View>
                     <TouchableOpacity onPress={() => { setEditItem(null); setForm({ nome: '', area: '', plant_count: '' }); setModalVisible(true); }}>
                         <Ionicons name="add-circle" size={32} color="#FFF" />
@@ -197,7 +239,7 @@ export default function AreasScreen({ route, navigation }) {
                 ListEmptyComponent={
                     <AgroStateOverlay 
                         state="empty" 
-                        message={`Nenhum talhão cadastrado na ${farmName}. Adicione a primeira área para começar.`}
+                        message={`Nenhum talhão cadastrado na ${currentFarmName || farmName || 'propriedade'}. Adicione a primeira área para começar.`}
                         icon="leaf-outline"
                         onRetry={() => { setEditItem(null); setForm({ nome: '', area: '', plant_count: '' }); setModalVisible(true); }}
                     />

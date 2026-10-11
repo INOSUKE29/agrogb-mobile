@@ -15,3 +15,6 @@ Releases/
 Backups/
 *.apk
 Output/
+apps/desktop/release/
+patch_*.js
+apps/desktop/check_db*.js

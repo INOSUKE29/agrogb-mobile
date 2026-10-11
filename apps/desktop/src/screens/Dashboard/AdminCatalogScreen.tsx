@@ -45,7 +45,11 @@ export default function AdminCatalogScreen() {
         setLoading(true);
         try {
             // SEMPRE busca aprovações pendentes para exibir o contador corretamente na aba
-            const { data: approvalsData } = await supabase.from('v2_produtos').select('*').eq('status_aprovacao', 'PENDENTE').order('created_at', { ascending: false });
+            const { data: approvalsData, error: appError } = await supabase.from('v2_produtos').select('*').eq('status_aprovacao', 'PENDENTE_GLOBAL').order('created_at', { ascending: false });
+            if (appError) {
+                console.error('Erro na query de pendentes:', appError);
+                toast.error('Erro ao carregar aprovações pendentes: ' + appError.message);
+            }
             if (approvalsData) setApprovals(approvalsData);
 
             if (activeTab === 'CULTURAS') {
@@ -230,7 +234,7 @@ export default function AdminCatalogScreen() {
 
     const handleApprove = async (item: Record<string, string | number | boolean | null>) => {
         try {
-            await supabase.from('v2_produtos').update({ status_aprovacao: 'APROVADO' }).eq('id', item.id);
+            await supabase.from('v2_produtos').update({ status_aprovacao: 'APROVADO', is_global: true }).eq('id', item.id);
             
             // Inserir na Biblioteca Global kb_products
             await supabase.from('kb_products').insert([{ 
@@ -248,8 +252,8 @@ export default function AdminCatalogScreen() {
 
     const handleReject = async (item: Record<string, string | number | boolean | null>) => {
         try {
-            await supabase.from('v2_produtos').update({ status_aprovacao: 'REJEITADO' }).eq('id', item.id);
-            toast.success('Produto rejeitado.');
+            await supabase.from('v2_produtos').update({ status_aprovacao: 'LOCAL', is_global: false }).eq('id', item.id);
+            toast.success('Produto rejeitado e retornado para uso apenas local.');
             fetchDados();
         } catch (_e) {
             toast.error('Erro ao rejeitar produto.');
@@ -595,7 +599,8 @@ export default function AdminCatalogScreen() {
                                                     { value: 'FERTILIZANTE', label: 'Fertilizante' },
                                                     { value: 'DEFENSIVO', label: 'Defensivo' },
                                                     { value: 'SEMENTE', label: 'Semente / Muda' },
-                                                    { value: 'ADJUVANTE', label: 'Adjuvante' }
+                                                    { value: 'ADJUVANTE', label: 'Adjuvante' },
+                                                    { value: 'PRODUTO_FINAL', label: 'Produto Final / Colhido' }
                                                 ]}
                                                 value={newItemCategory}
                                                 onChange={(val) => setNewItemCategory(val || '')}
@@ -720,7 +725,7 @@ export default function AdminCatalogScreen() {
                                             <SearchableSelect 
                                                 options={crops.map(c => ({ value: c.id as string, label: c.name as string }))}
                                                 value={selectedCropId}
-                                                onChange={(val) => setSelectedCropId(val || '')}
+                                                onChange={(val: string | null) => setSelectedCropId(val || '')}
                                                 placeholder="Selecione a cultura..."
                                             />
                                         </div>
@@ -770,7 +775,7 @@ export default function AdminCatalogScreen() {
                                                 { value: 'SEMENTE', label: 'Semente / Muda' }
                                             ]}
                                             value={String(editingApproval.categoria || '')}
-                                            onChange={(val) => setEditingApproval({...editingApproval, categoria: val})}
+                                            onChange={(val: string | null) => setEditingApproval({...editingApproval, categoria: val})}
                                             placeholder="Selecione a categoria"
                                         />
                                     </div>

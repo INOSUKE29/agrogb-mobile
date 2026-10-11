@@ -155,6 +155,8 @@ export default function DashboardLayout() {
                 { path: '/dashboard/cliente/estoque', label: 'Estoque', icon: Package, group: 'Logística e Suprimentos' },
                 { path: '/dashboard/cliente/encomendas', label: 'Encomendas', icon: Truck, group: 'Logística e Suprimentos' },
                 { path: '/dashboard/cliente/frota', label: 'Gestão de Frota', icon: Car, group: 'Logística e Suprimentos' },
+
+                { path: '/dashboard/cliente/cadastro', label: 'Cadastros Básicos', icon: Database, group: 'Configurações e Cadastros' },
             ];
         } else {
             return [

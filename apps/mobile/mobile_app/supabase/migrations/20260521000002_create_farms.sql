@@ -18,6 +18,16 @@ CREATE TABLE IF NOT EXISTS public.fields (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now())
 );
 
+-- Compatibilidade com Mobile Sync
+ALTER TABLE IF EXISTS public.farms ADD COLUMN IF NOT EXISTS uuid UUID UNIQUE DEFAULT gen_random_uuid();
+ALTER TABLE IF EXISTS public.farms ADD COLUMN IF NOT EXISTS nome TEXT;
+ALTER TABLE IF EXISTS public.farms ADD COLUMN IF NOT EXISTS is_deleted INT DEFAULT 0;
+
+ALTER TABLE IF EXISTS public.fields ADD COLUMN IF NOT EXISTS uuid UUID UNIQUE DEFAULT gen_random_uuid();
+ALTER TABLE IF EXISTS public.fields ADD COLUMN IF NOT EXISTS nome TEXT;
+ALTER TABLE IF EXISTS public.fields ADD COLUMN IF NOT EXISTS farm_uuid UUID REFERENCES public.farms(uuid) ON DELETE CASCADE;
+ALTER TABLE IF EXISTS public.fields ADD COLUMN IF NOT EXISTS is_deleted INT DEFAULT 0;
+
 CREATE TABLE IF NOT EXISTS public.plantings (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     field_id UUID NOT NULL REFERENCES public.fields(id) ON DELETE CASCADE,

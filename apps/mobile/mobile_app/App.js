@@ -327,7 +327,8 @@ function AppInner() {
                         <Stack.Screen name="PlanoAdubacao" component={PlanoAdubacaoScreen} />
                         <Stack.Screen name="RecipeForm" component={RecipeFormScreen} />
                         <Stack.Screen name="Pendencias" component={PendenciasScreen} />
-                        <Stack.Screen name="Clima" component={ClimaScreen} />
+                        <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} options={{ headerShown: false }} />
+                        <Stack.Screen name="Audit" component={AuditScreen} />
                         <Stack.Screen name="AuditScreen" component={AuditScreen} />
                         <Stack.Screen name="FinanceiroDashboard" component={FinanceiroDashboardScreen} />
                         <Stack.Screen name="BIRelatoriosAvancados" component={BIRelatoriosAvancadosScreen} />

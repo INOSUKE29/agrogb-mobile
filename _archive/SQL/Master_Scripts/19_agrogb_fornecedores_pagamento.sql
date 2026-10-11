@@ -6,7 +6,12 @@ ADD COLUMN IF NOT EXISTS chave_pix text,
 ADD COLUMN IF NOT EXISTS banco text,
 ADD COLUMN IF NOT EXISTS agencia text,
 ADD COLUMN IF NOT EXISTS conta_bancaria text,
-ADD COLUMN IF NOT EXISTS tipo_conta text; -- 'Corrente', 'Poupança', etc.
+ADD COLUMN IF NOT EXISTS tipo_conta text, -- 'Corrente', 'Poupança', etc.
+ADD COLUMN IF NOT EXISTS nome text,
+ADD COLUMN IF NOT EXISTS contato text,
+ADD COLUMN IF NOT EXISTS observacao text,
+ADD COLUMN IF NOT EXISTS is_deleted integer DEFAULT 0,
+ADD COLUMN IF NOT EXISTS farm_uuid uuid REFERENCES public.farms(uuid) ON DELETE SET NULL;
 
 COMMENT ON COLUMN public.v2_fornecedores.chave_pix IS 'Chave PIX do fornecedor para pagamentos';
 COMMENT ON COLUMN public.v2_fornecedores.banco IS 'Nome ou código do banco do fornecedor';

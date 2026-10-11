@@ -39,8 +39,15 @@ CREATE TABLE IF NOT EXISTS public.v2_produtos (
     observacao TEXT,
     is_global BOOLEAN DEFAULT FALSE,
     status_aprovacao TEXT DEFAULT 'LOCAL', -- LOCAL, PENDENTE_GLOBAL, APROVADO, REJEITADO
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    last_updated TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    is_deleted INT DEFAULT 0,
+    sync_status INT DEFAULT 1
 );
+
+ALTER TABLE IF EXISTS public.v2_produtos ADD COLUMN IF NOT EXISTS last_updated TIMESTAMP WITH TIME ZONE DEFAULT NOW();
+ALTER TABLE IF EXISTS public.v2_produtos ADD COLUMN IF NOT EXISTS is_deleted INT DEFAULT 0;
+ALTER TABLE IF EXISTS public.v2_produtos ADD COLUMN IF NOT EXISTS sync_status INT DEFAULT 1;
 
 -- 4. TABELA DE GESTÃO DE FROTA E MÁQUINAS
 -- Usada para gerenciar Tratores, Colheitadeiras e Horímetros

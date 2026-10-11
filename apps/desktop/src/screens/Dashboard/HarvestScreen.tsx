@@ -64,9 +64,12 @@ export default function HarvestScreen() {
 
             // Culturas/Produtos (Tentando v2_culturas, ou pegando v2_produtos)
             // No mobile pegava de cadastros tipo PRODUTO
-            const { data: cData } = await supabase.from('v2_produtos').select('*').in('categoria', ['INSUMO', 'SEMENTE']).order('nome');
+            const { data: cData } = await supabase.from('v2_produtos').select('*').in('categoria', ['INSUMO', 'SEMENTE', 'PRODUTO_FINAL']).order('nome');
             const fallback = await supabase.from('culturas').select('*').eq('is_deleted', 0).order('nome');
-            const mergedProducts = [...(cData || []), ...(fallback.data || [])];
+            const { data: kbData } = await supabase.from('kb_products').select('*').in('category', ['INSUMO', 'SEMENTE', 'PRODUTO_FINAL']).order('name');
+            
+            const kbMapped = (kbData || []).map(k => ({ ...k, nome: k.name }));
+            const mergedProducts = [...(cData || []), ...(fallback.data || []), ...kbMapped];
             // Remove duplicates by name
             const unique = mergedProducts.filter((v, i, a) => a.findIndex(t => (t.nome === v.nome)) === i);
             setCulturas(unique);

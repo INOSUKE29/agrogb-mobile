@@ -15,12 +15,12 @@ import ProductionChart from '../components/dashboard/ProductionChart';
 const { width } = Dimensions.get('window');
 
 const AGRICULTOR_ATALHOS = [
-    { id: "add_colheita", label: "Colheita", icon: "basket", screen: "Colheita", color: "#F59E0B" },
-    { id: "add_venda", label: "Venda", icon: "barcode", screen: "VendaForm", color: "#10B981" },
-    { id: "clientes", label: "Clientes", icon: "people", screen: "Clientes", color: "#EC4899" },
-    { id: "estoque", label: "Estoque", icon: "layers", screen: "Estoque", color: "#8B5CF6" },
-    { id: "add_encomenda", label: "Encomenda", icon: "cube", screen: "NovaEncomenda", color: "#3B82F6" },
-    { id: "catalogo", label: "Cadastro", icon: "library", screen: "Cadastro", color: "#06B6D4" },
+    { id: "add_cliente", label: "Adicionar Novo Cliente", icon: "person-add", screen: "ClienteForm", color: "#EC4899" },
+    { id: "add_insumo", label: "Novo Insumo", icon: "cube", screen: "BibliotecaForm", color: "#3B82F6" },
+    { id: "add_venda", label: "Lançar Venda", icon: "cart", screen: "VendaForm", color: "#10B981" },
+    { id: "add_colheita", label: "Nova Colheita", icon: "basket", screen: "Colheita", color: "#F59E0B" },
+    { id: "add_encomenda", label: "Nova Encomenda", icon: "cube", screen: "NovaEncomenda", color: "#8B5CF6" },
+    { id: "catalogo", label: "Acessar Cadastro", icon: "library", screen: "Cadastro", color: "#06B6D4" },
 ];
 
 export default function HomeAgricultorScreen({ navigation }) {

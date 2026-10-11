@@ -31,11 +31,12 @@ export default function PropriedadesScreen({ navigation }) {
 
     const loadData = async () => {
         try {
-            // Load Farms joined with Clientes
+            // Load Farms joined with Clientes (canônico v2_clientes com fallback para clientes legado)
             const resFarms = await executeQuery(`
-                SELECT f.*, c.nome as proprietario_nome 
+                SELECT f.*, COALESCE(vc.nome, c.nome) as proprietario_nome 
                 FROM farms f 
-                LEFT JOIN clientes c ON f.owner_id = c.uuid 
+                LEFT JOIN v2_clientes vc ON f.owner_id = vc.uuid AND vc.is_deleted = 0
+                LEFT JOIN clientes c ON f.owner_id = c.uuid AND c.is_deleted = 0
                 WHERE f.is_deleted = 0 
                 ORDER BY f.nome ASC
             `);
@@ -43,13 +44,23 @@ export default function PropriedadesScreen({ navigation }) {
             for (let i = 0; i < resFarms.rows.length; i++) rowsFarms.push(resFarms.rows.item(i));
             setPropriedades(rowsFarms);
 
-            // Load Clientes for the dropdown
-            const resClientes = await executeQuery('SELECT uuid as id, nome as name FROM clientes WHERE is_deleted = 0 ORDER BY nome ASC');
+            // Load Clientes for the dropdown (prioriza v2_clientes, unifica com legado)
+            let resClientes;
+            try {
+                resClientes = await executeQuery(`
+                    SELECT uuid as id, nome as name FROM v2_clientes WHERE is_deleted = 0
+                    UNION
+                    SELECT uuid as id, nome as name FROM clientes WHERE is_deleted = 0 AND uuid NOT IN (SELECT uuid FROM v2_clientes WHERE is_deleted = 0)
+                    ORDER BY name ASC
+                `);
+            } catch (errClientes) {
+                resClientes = await executeQuery('SELECT uuid as id, nome as name FROM clientes WHERE is_deleted = 0 ORDER BY nome ASC');
+            }
             const rowsClientes = [];
             for (let i = 0; i < resClientes.rows.length; i++) rowsClientes.push(resClientes.rows.item(i));
             setClientes(rowsClientes);
         } catch (e) {
-            console.error(e);
+            console.error('Erro ao carregar propriedades:', e);
         }
     };
 

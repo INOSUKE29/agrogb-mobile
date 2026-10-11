@@ -261,7 +261,7 @@ export default function NovaEncomendaScreen({ route }) {
                                     <TextInput
                                         style={styles.textInputFull}
                                         placeholder="0"
-                                        placeholderTextColor="#475569"
+                                        placeholderTextColor="#6B7280"
                                         keyboardType="numeric"
                                         value={quantidade}
                                         onChangeText={setQuantidade}
@@ -285,7 +285,7 @@ export default function NovaEncomendaScreen({ route }) {
                                     <TextInput
                                         style={[styles.textInputFull, { paddingLeft: 0 }]}
                                         placeholder="0,00"
-                                        placeholderTextColor="#475569"
+                                        placeholderTextColor="#6B7280"
                                         keyboardType="numeric"
                                         value={valorUnitario}
                                         onChangeText={setValorUnitario}
@@ -303,7 +303,7 @@ export default function NovaEncomendaScreen({ route }) {
                                     <TextInput
                                         style={styles.textInputFull}
                                         placeholder="DD/MM/AAAA"
-                                        placeholderTextColor="#475569"
+                                        placeholderTextColor="#6B7280"
                                         value={dataPrevista}
                                         onChangeText={setDataPrevista}
                                         onFocus={() => setActiveField('data')}
@@ -323,7 +323,7 @@ export default function NovaEncomendaScreen({ route }) {
                                 <TextInput
                                     style={styles.textArea}
                                     placeholder="Informações para a transportadora ou motorista..."
-                                    placeholderTextColor="#475569"
+                                    placeholderTextColor="#6B7280"
                                     multiline
                                     numberOfLines={4}
                                     value={observacao}

@@ -1,21 +1,42 @@
 import { createClient } from '@supabase/supabase-js';
+import dotenv from 'dotenv';
 
-// URL e Key extraídos do supabase.ts da Desktop
-const supabaseUrl = 'https://uklygrvibmiknwarzqap.supabase.co';
-const supabaseKey = 'sb_publishable_6e3KZkbHgcfd_-xaOeIBLA_2AJeN9Ew';
+dotenv.config();
+
+const supabaseUrl = process.env.VITE_SUPABASE_URL || '';
+const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY || '';
 
 const supabase = createClient(supabaseUrl, supabaseKey);
 
-async function checkDatabase() {
-    console.log("Verificando conexão com o Supabase...");
+async function checkSchema() {
+    console.log('Testing insert of PRODUTO FINAL in v2_produtos...');
+    const { data: insData, error: insErr } = await supabase.from('v2_produtos').insert([{
+        nome: 'TESTE_PRODUTO_FINAL',
+        categoria: 'PRODUTO_FINAL',
+        is_global: true,
+        status_aprovacao: 'PENDENTE'
+    }]).select();
     
-    const { data, error } = await supabase.from('profiles').select('*').limit(1);
+    console.log('Insert test v2_produtos:', insData, insErr);
+
+    if (insData) {
+        // cleanup
+        await supabase.from('v2_produtos').delete().eq('id', insData[0].id);
+    }
     
-    if (error) {
-        console.error("ERRO:", error.message);
-    } else {
-        console.log("SUCESSO: A tabela 'profiles' existe!", data);
+    console.log('Testing insert of PRODUTO FINAL in kb_products...');
+    const { data: insData2, error: insErr2 } = await supabase.from('kb_products').insert([{
+        name: 'TESTE_PRODUTO_FINAL',
+        category: 'PRODUTO_FINAL',
+        scope: 'GLOBAL'
+    }]).select();
+    
+    console.log('Insert test kb_products:', insData2, insErr2);
+
+    if (insData2) {
+        // cleanup
+        await supabase.from('kb_products').delete().eq('id', insData2[0].id);
     }
 }
 
-checkDatabase();
+checkSchema().catch(console.error);

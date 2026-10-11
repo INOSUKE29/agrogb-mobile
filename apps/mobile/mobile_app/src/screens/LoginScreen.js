@@ -43,11 +43,7 @@ export default function LoginScreen({ navigation }) {
     const [logoTranslateY] = useState(new Animated.Value(-Dimensions.get('window').height)); // Começa fora da tela, em cima
     const [formOpacity] = useState(new Animated.Value(0));
     
-    // Master Key State
-    const [tapCount, setTapCount] = useState(0);
-    const [lastTap, setLastTap] = useState(0);
-    const [showMasterModal, setShowMasterModal] = useState(false);
-    const [masterPin, setMasterPin] = useState('');
+    // Master Key State (Removido por segurança)
     
     // Diagnostic Panel State
     const [diagTapCount, setDiagTapCount] = useState(0);
@@ -140,23 +136,7 @@ export default function LoginScreen({ navigation }) {
             // O erro 'Could not decrypt' no Android muitas vezes é temporário se a tela estiver bloqueada ou em transição.
         }
 
-        // Inicializar Admin se banco estiver vazio
-        try {
-            const res = await executeQuery('SELECT COUNT(*) as qtd FROM usuarios');
-            if (res.rows.item(0).qtd === 0) {
-                await insertUsuario({
-                    usuario: 'ADMIN',
-                    senha: '1234',
-                    nivel: 'ADMIN',
-                    nome_completo: 'Administrador Padrão',
-                    email: 'admin',
-                    telefone: '0000',
-                    endereco: ''
-                });
-            }
-        } catch (error) {
-            console.log('Erro ao inicializar admin:', error);
-        }
+        // Admin inicial removido da raiz por segurança (Sprint Zero)
     };
 
     const handleLogin = async (bypassBiometricPrompt = false) => {
@@ -171,21 +151,7 @@ export default function LoginScreen({ navigation }) {
         setLoading(true);
         setLoadingState('Validando...');
         try {
-            // 1. LOGIN ADMIN LOCAL: Bypass instantâneo para a conta de administração
-            if (userTrim === 'ADMIN' && passTrim === '1234') {
-                const sessionData = {
-                    id: 999999,
-                    uuid: 'admin-local-bypass-uuid-999999',
-                    usuario: 'ADMIN',
-                    nome: 'ADMINISTRADOR PADRÃO',
-                    nivel: 'ADM',
-                    role: 'ADMIN',
-                    timestamp: new Date().getTime()
-                };
-                await login(sessionData);
-                // A transição de tela ocorrerá automaticamente pelo App.js
-                return;
-            }
+            // 1. (Bypass de admin local removido - Sprint Zero)
 
             const supabase = getSupabase();
             let targetEmail = null;
@@ -258,7 +224,6 @@ export default function LoginScreen({ navigation }) {
                 setLoadingState('Acessando servidor...');
                 const { AuthService } = require('../services/authService');
                 
-                // O authService centralizado lidará com o signIn e também irá buscar o Profile para montar a sessão
                 console.log('🔄 [Rastreamento] Iniciando Login Remoto (15s Timeout)...');
                 const loginResult = await withTimeout(
                     AuthService.loginWithEmail(targetEmail || targetPhone || inputClean, passTrim), 
@@ -266,44 +231,20 @@ export default function LoginScreen({ navigation }) {
                 );
                 console.log('✅ [Rastreamento] LOGIN OK');
                 authSession = loginResult.session;
-                console.log('✅ [Rastreamento] SESSÃO OK (ID: ' + authSession.id + ')');
-                console.log('✅ [Rastreamento] PERFIL OK (User: ' + authSession.usuario + ')');
-                console.log('✅ [Rastreamento] ROLE OK (' + authSession.role + ')');
                 setLoadingState('Preparando ambiente...');
-            } catch (netError) {
-                // Se falhar a conexão, tenta o login off-line diretamente com o banco SQLite local
-                console.log('📡 Falha de rede/Timeout. Tentando autenticação SQLite local (off-line)...');
-                const localRes = await executeQuery(
-                    `SELECT * FROM usuarios WHERE (is_deleted = 0 OR is_deleted IS NULL) AND (LOWER(usuario) = ? OR REPLACE(REPLACE(REPLACE(REPLACE(telefone, ' ', ''), '(', ''), ')', ''), '-', '') = ? OR LOWER(email) = ?) AND senha = ?`,
-                    [inputClean, phoneClean, inputClean, passTrim]
-                );
-
-                if (localRes.rows.length > 0) {
-                    const userRow = localRes.rows.item(0);
-                    const sessionData = {
-                        id: userRow.id,
-                        usuario: userRow.usuario,
-                        nome: userRow.nome_completo || userRow.usuario,
-                        nivel: userRow.nivel,
-                        role: userRow.role || 'AGRICULTOR',
-                        timestamp: new Date().getTime()
-                    };
-                    console.log('✅ [Rastreamento] SESSÃO OFFLINE OK');
-                    await login(sessionData);
-                    // A transição ocorrerá automaticamente pelo App.js
-                    return;
-                } else {
-                    throw netError;
-                }
+                console.log('📡 Falha de rede ou credenciais inválidas.');
+                // Autenticação exige conexão.
+                throw new Error('Falha no login. Verifique suas credenciais e sua conexão com a internet. (Login via senha agora exige conexão).');
             }
 
-            // 4. LOGIN BEM-SUCEDIDO: Atualizar SQLite local (sincronização)
+            // 4. LOGIN BEM-SUCEDIDO: Atualizar SQLite local (sincronização APENAS CACHE VISUAL/OPERACIONAL)
             const localCheck = await executeQuery('SELECT * FROM usuarios WHERE uuid = ?', [authSession.id]);
             const finalEmail = authSession.email || targetEmail || '';
+            
             const userPayload = {
                 uuid: authSession.id,
                 usuario: authSession.usuario,
-                senha: passTrim,
+                senha: null,
                 nivel: (authSession.role === 'AGRONOMO' || authSession.role === 'ADMIN') ? 'AGRONOMO' : 'USUARIO',
                 role: authSession.role,
                 nome_completo: authSession.nome_completo || 'USUÁRIO AGROGB',
@@ -314,31 +255,27 @@ export default function LoginScreen({ navigation }) {
 
             if (localCheck.rows.length > 0) {
                 await executeQuery(
-                    `UPDATE usuarios SET senha = ?, nivel = ?, role = ?, email = ?, nome_completo = ?, telefone = ?, endereco = ?, last_updated = ? WHERE uuid = ?`,
-                    [userPayload.senha, userPayload.nivel, userPayload.role, userPayload.email, userPayload.nome_completo, userPayload.telefone, userPayload.endereco, new Date().toISOString(), userPayload.uuid]
+                    `UPDATE usuarios SET senha = NULL, nivel = ?, role = ?, email = ?, nome_completo = ?, telefone = ?, endereco = ?, last_updated = ? WHERE uuid = ?`,
+                    [userPayload.nivel, userPayload.role, userPayload.email, userPayload.nome_completo, userPayload.telefone, userPayload.endereco, new Date().toISOString(), userPayload.uuid]
                 );
             } else {
                 await executeQuery(
-                    `INSERT INTO usuarios (uuid, usuario, senha, nivel, role, email, nome_completo, telefone, endereco, last_updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                    [userPayload.uuid, userPayload.usuario, userPayload.senha, userPayload.nivel, userPayload.role, userPayload.email, userPayload.nome_completo, userPayload.telefone, userPayload.endereco, new Date().toISOString()]
+                    `INSERT INTO usuarios (uuid, usuario, senha, nivel, role, email, nome_completo, telefone, endereco, last_updated) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+                    [userPayload.uuid, userPayload.usuario, userPayload.nivel, userPayload.role, userPayload.email, userPayload.nome_completo, userPayload.telefone, userPayload.endereco, new Date().toISOString()]
                 );
             }
 
-            // Recupera o ID do SQLite local recém inserido/atualizado para manter consistência da sessão
-            const finalCheck = await executeQuery('SELECT id, usuario, nome_completo, nivel, role FROM usuarios WHERE uuid = ?', [authSession.id]);
-            const userRow = finalCheck.rows.item(0);
-
-            const sessionData = {
-                id: userRow.id,
-                usuario: userRow.usuario,
-                nome: userRow.nome_completo,
-                nivel: userRow.nivel,
-                role: userRow.role || 'AGRICULTOR',
+            // Chama o login do AuthContext passando os dados da sessão Supabase em vez do SQLite
+            await login({
+                id: authSession.id,
+                usuario: authSession.usuario,
+                nome: authSession.nome_completo,
+                role: authSession.role,
+                token: authSession.token, // se houver necessidade
                 timestamp: new Date().getTime()
-            };
-            await login(sessionData);
+            });
 
-            if (sessionData.role === 'PENDENTE') {
+            if (authSession.role === 'PENDENTE') {
                 // A transição de tela ocorrerá automaticamente pelo App.js (que o mandará para ClientTabs ou Dashboard, e lá ele fará onboarding)
                 return; 
             }
@@ -363,7 +300,8 @@ export default function LoginScreen({ navigation }) {
                                                 promptMessage: 'Confirme sua biometria para ativar',
                                             });
                                             if (auth.success) {
-                                                await SecureStore.setItemAsync(AGROGB_BIO_STORAGE, JSON.stringify({ usuario: userTrim, senha: passTrim }), {
+                                                // Grava de forma segura usando o UUID ao invés da senha puramente
+                                                await SecureStore.setItemAsync(AGROGB_BIO_STORAGE, JSON.stringify({ uuid: authSession.id }), {
                                                     keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY
                                                 });
                                                 Alert.alert('Sucesso', 'Login biométrico ativado!', [{
@@ -447,17 +385,24 @@ export default function LoginScreen({ navigation }) {
 
             if (auth.success) {
                 const creds = JSON.parse(rawCreds);
-                // Preenche os campos e simula o clique do usuário para reusar o handleLogin real
-                setUsuario(creds.usuario);
-                setSenha(creds.senha);
                 
-                // Evita chamar novamente a biometria e limpa o loading interno já que handleLogin seta loading
+                if (creds.uuid) {
+                    // Biometria destrancou com sucesso. Agora delegamos ao AuthContext
+                    // a responsabilidade de verificar se a sessão JWT está no SecureStore
+                    // e se o TTL ainda é válido para a role.
+                    setLoadingState('Verificando token de segurança...');
+                    await loadSession();
+                    
+                    // Se o loadSession não jogar o usuário para a Home, é porque falhou/expirou
+                    setTimeout(() => {
+                        setLoading(false);
+                        setLoadingState('');
+                    }, 2000);
+                    return;
+                } else {
+                    showAlert('⚠️', 'Biometria Desatualizada', 'O formato da sua biometria é antigo. Faça login com senha novamente para atualizar o sistema.');
+                }
                 setLoading(false);
-                
-                // O setTimeout permite que os states atualizem antes de chamar handleLogin
-                setTimeout(() => {
-                    handleLogin(true); // true = bypassBiometricPrompt
-                }, 100);
             } else {
                 // Usuário cancelou ou falhou, limpar loading
                 setLoading(false);
@@ -475,19 +420,7 @@ export default function LoginScreen({ navigation }) {
     };
 
     const handleLogoTap = () => {
-        const now = new Date().getTime();
-        if (now - lastTap < 800) {
-            const newCount = tapCount + 1;
-            setTapCount(newCount);
-            if (newCount >= 7) {
-                setTapCount(0);
-                setMasterPin('');
-                setShowMasterModal(true);
-            }
-        } else {
-            setTapCount(1);
-        }
-        setLastTap(now);
+        // Backdoor Removido (Sprint Zero)
     };
 
     const handleFooterTap = async () => {
@@ -528,81 +461,7 @@ export default function LoginScreen({ navigation }) {
         }
     };
 
-    const handleSupremeLogin = async () => {
-        if (masterPin !== '29346702') {
-            Alert.alert('Acesso Negado', 'PIN Incorreto.');
-            return;
-        }
-
-        setLoading(true);
-        setLoadingState('Acesso Supremo...');
-        setShowMasterModal(false);
-        try {
-            const supremeEmail = 'bruno.p.santos100@gmail.com';
-            const supremePass = '@Senha123';
-            const supabase = getSupabase();
-            
-            // Tenta logar no Supabase silenciosamente para pegar o Token de segurança
-            let uid = 'supreme-admin-uuid-007';
-            try {
-                const { data } = await supabase.auth.signInWithPassword({ email: supremeEmail, password: supremePass });
-                if (data && data.user) uid = data.user.id;
-            } catch (err) {
-                console.log('Login Supremo Remoto falhou (offline). Forçando Bypass Local.', err);
-            }
-
-            // Injeta Payload Supremo no SQLite
-            const userPayload = {
-                uuid: uid,
-                usuario: 'SUPREMO',
-                senha: supremePass,
-                nivel: 'ADM',
-                role: 'ADMIN',
-                nome_completo: 'BRUNO SANTOS',
-                email: supremeEmail,
-                telefone: '11999999999',
-                endereco: 'SEDE GLOBAL'
-            };
-
-            const localCheck = await executeQuery('SELECT * FROM usuarios WHERE uuid = ?', [uid]);
-            if (localCheck.rows.length > 0) {
-                await executeQuery(
-                    `UPDATE usuarios SET senha = ?, nivel = ?, role = ?, email = ?, nome_completo = ?, telefone = ?, endereco = ?, last_updated = ? WHERE uuid = ?`,
-                    [userPayload.senha, userPayload.nivel, userPayload.role, userPayload.email, userPayload.nome_completo, userPayload.telefone, userPayload.endereco, new Date().toISOString(), userPayload.uuid]
-                );
-            } else {
-                await executeQuery(
-                    `INSERT INTO usuarios (uuid, usuario, senha, nivel, role, email, nome_completo, telefone, endereco, last_updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                    [userPayload.uuid, userPayload.usuario, userPayload.senha, userPayload.nivel, userPayload.role, userPayload.email, userPayload.nome_completo, userPayload.telefone, userPayload.endereco, new Date().toISOString()]
-                );
-            }
-
-            const finalCheck = await executeQuery('SELECT id FROM usuarios WHERE uuid = ?', [uid]);
-            let finalId = 999999;
-            if (finalCheck.rows.length > 0) {
-                finalId = finalCheck.rows.item(0).id;
-            }
-
-            const sessionData = {
-                id: finalId,
-                uuid: uid,
-                usuario: userPayload.usuario,
-                nome: userPayload.nome_completo,
-                nivel: userPayload.nivel,
-                role: userPayload.role,
-                timestamp: new Date().getTime()
-            };
-
-            await login(sessionData);
-            // A transição de tela ocorrerá automaticamente pelo App.js
-        } catch (e) {
-            console.log(e);
-            Alert.alert('Erro', 'Falha ao injetar Payload Mestre: ' + e.message);
-        } finally {
-            setLoading(false);
-            setLoadingState('');
-        }
-    };
+    // handleSupremeLogin removido por questões de segurança (Sprint Zero)
 
     const { theme } = useTheme();
     const activeColors = theme?.colors || {};
@@ -693,35 +552,7 @@ export default function LoginScreen({ navigation }) {
                 onClose={() => setAlertConfig(prev => ({ ...prev, visible: false }))}
             />
 
-            <Modal visible={showMasterModal} transparent animationType="fade">
-                <SafeBlurView intensity={30} tint="dark" style={styles.masterModalOverlay}>
-                    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.masterModalContent}>
-                        <Ionicons name="shield-checkmark" size={50} color="#10B981" />
-                        <Text style={styles.masterTitle}>ACESSO RESTRITO</Text>
-                        <Text style={styles.masterSubtitle}>Insira a Chave Mestra ADM.</Text>
-                        
-                        <TextInput
-                            style={styles.masterInput}
-                            placeholder="PIN..."
-                            placeholderTextColor="#9CA3AF"
-                            secureTextEntry
-                            keyboardType="numeric"
-                            value={masterPin}
-                            onChangeText={setMasterPin}
-                            autoFocus
-                        />
-                        
-                        <View style={styles.masterBtnRow}>
-                            <TouchableOpacity onPress={() => setShowMasterModal(false)} style={styles.masterCancelBtn}>
-                                <Text style={styles.masterCancelText}>CANCELAR</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity onPress={handleSupremeLogin} style={styles.masterConfirmBtn}>
-                                <Text style={styles.masterConfirmText}>AUTORIZAR</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </KeyboardAvoidingView>
-                </SafeBlurView>
-            </Modal>
+            {/* Modal Mestre Removido por Segurança */}
 
             {/* MODAL DE DIAGNÓSTICO (BUG #007) */}
             <Modal visible={showDiagnosticPanel} transparent animationType="slide">

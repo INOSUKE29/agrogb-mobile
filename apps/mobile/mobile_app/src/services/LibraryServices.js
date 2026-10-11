@@ -141,11 +141,30 @@ export const ProductLibraryService = {
     }
 };
 
-// 3. TALHÃO / ÁREA LIBRARY SERVICE
+// 3. TALHÃO / ÁREA LIBRARY SERVICE (Canônico fields com fallback talhoes)
 export const TalhaoLibraryService = {
     async search(query) {
         const cleanQuery = up(query);
-        const sql = `SELECT * FROM talhoes WHERE is_deleted = 0 AND nome LIKE ? ORDER BY nome ASC LIMIT 15`;
+        try {
+            // Busca prioritária na entidade canônica V2 (fields + farms)
+            const sqlFields = `
+                SELECT fl.uuid, fl.nome, fl.area as area_ha, f.nome as fazenda_nome, 'field' as origem 
+                FROM fields fl 
+                LEFT JOIN farms f ON fl.farm_uuid = f.uuid 
+                WHERE fl.is_deleted = 0 AND fl.nome LIKE ? 
+                ORDER BY fl.nome ASC LIMIT 15
+            `;
+            const resFields = await executeQuery(sqlFields, [`%${cleanQuery}%`]);
+            const rows = [];
+            for (let i = 0; i < resFields.rows.length; i++) rows.push(resFields.rows.item(i));
+            
+            if (rows.length > 0) return rows;
+        } catch (errFields) {
+            console.log('Fallback para talhoes legado:', errFields.message);
+        }
+
+        // Fallback: lê da tabela legada talhoes se fields estiver vazia
+        const sql = `SELECT uuid, nome, area_ha, observacao, 'talhao' as origem FROM talhoes WHERE is_deleted = 0 AND nome LIKE ? ORDER BY nome ASC LIMIT 15`;
         const res = await executeQuery(sql, [`%${cleanQuery}%`]);
         const rows = [];
         for (let i = 0; i < res.rows.length; i++) rows.push(res.rows.item(i));
@@ -171,8 +190,33 @@ export const TalhaoLibraryService = {
     async quickAdd(nome, areaHa = 0, observacao = '') {
         if (!nome) throw new Error('Nome do talhão é obrigatório');
         const uuid = uuidv4();
-        const sql = `INSERT INTO talhoes (uuid, nome, area_ha, observacao, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, 0, 0)`;
-        await executeQuery(sql, [uuid, up(nome), parseFloat(areaHa) || 0, up(observacao), new Date().toISOString()]);
+        const now = new Date().toISOString();
+        
+        // Verifica se existe alguma fazenda cadastrada para associar em fields
+        try {
+            const resFarms = await executeQuery('SELECT uuid FROM farms WHERE is_deleted = 0 LIMIT 1');
+            if (resFarms.rows.length > 0) {
+                const farmUuid = resFarms.rows.item(0).uuid;
+                await executeQuery(
+                    `INSERT INTO fields (uuid, farm_uuid, nome, area, source_platform, last_updated, sync_status, is_deleted) 
+                     VALUES (?, ?, ?, ?, 'mobile', ?, 0, 0)`,
+                    [uuid, farmUuid, up(nome), parseFloat(areaHa) || 0, now]
+                );
+                // Injeta na outbox
+                const payload = JSON.stringify({ uuid, farm_uuid: farmUuid, nome: up(nome), area: parseFloat(areaHa) || 0 });
+                await executeQuery(
+                    `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, 'fields', ?, 'INSERT', ?, 'PENDENTE', ?)`,
+                    [uuidv4(), uuid, payload, now]
+                );
+            }
+        } catch (errField) {
+            console.log('Erro ao salvar quickAdd em fields:', errField.message);
+        }
+
+        // Grava também em talhoes para manter compatibilidade com módulos não migrados
+        const sqlLegacy = `INSERT INTO talhoes (uuid, nome, area_ha, observacao, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, 0, 0)`;
+        await executeQuery(sqlLegacy, [uuid, up(nome), parseFloat(areaHa) || 0, up(observacao), now]);
+
         return { uuid, nome: up(nome), area_ha: areaHa, observacao: up(observacao) };
     }
 };

@@ -43,6 +43,7 @@ export default function CadastroBasicoScreen() {
     const [viewingItem, setViewingItem] = useState<any>(null);
     const [quickCreateIdx, setQuickCreateIdx] = useState<number | null>(null);
     const [pausedState, setPausedState] = useState<any>(null);
+    const [saving, setSaving] = useState(false);
 
     const fetchDados = async () => {
         setLoading(true);
@@ -51,97 +52,56 @@ export default function CadastroBasicoScreen() {
             if (userError || !userData.user) throw new Error('Usuário não autenticado');
             const userId = userData.user.id;
 
-            const { data, error } = await supabase
+            const { data: localData, error } = await supabase
                 .from('v2_produtos')
-                .select('*')
-                .order('categoria', { ascending: true })
-                .order('nome', { ascending: true });
+                .select('*');
 
             if (error) {
                 console.error(error);
-                toast.error('Erro ao buscar produtos.');
+                toast.error('Erro ao buscar produtos locais.');
                 setItems([]);
-            } else {
-                setItems(data || []);
+                return;
             }
+
+            const { data: kbData, error: kbError } = await supabase
+                .from('kb_products')
+                .select('*')
+                .in('category', ['INSUMO', 'SEMENTE', 'PRODUTO_FINAL', 'DEFENSIVO', 'FERTILIZANTE', 'ADJUVANTE', 'EMBALAGEM']);
+
+            if (kbError) console.error('Erro ao buscar catálogo global:', kbError);
+
+            const merged = [...(localData || [])];
+
+            if (kbData) {
+                kbData.forEach((kbItem: any) => {
+                    // Evita duplicidade se o usuário já tiver o mesmo nome
+                    const exists = merged.find(m => m.nome?.toUpperCase() === kbItem.name?.toUpperCase());
+                    if (!exists) {
+                        merged.push({
+                            id: kbItem.id,
+                            nome: kbItem.name,
+                            categoria: kbItem.category || 'OUTROS',
+                            unidade_medida: kbItem.unit || 'UN',
+                            is_global: true,
+                            status_aprovacao: 'GLOBAL_KB',
+                            fabricante: kbItem.manufacturer || '',
+                            principio_ativo: kbItem.active_ingredient || '',
+                            observacao: kbItem.description || '',
+                            fator_conversao: 1,
+                            user_id: 'GLOBAL'
+                        });
+                    }
+                });
+            }
+
+            // Ordenação final
+            merged.sort((a, b) => (String(a.categoria || '')).localeCompare(String(b.categoria || '')) || (String(a.nome || '')).localeCompare(String(b.nome || '')));
+            
+            setItems(merged);
         } catch (error) {
             console.error(error);
         } finally {
             setLoading(false);
-        }
-    };
-
-    const handleQuickCreate = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!quickCreateNome) return;
-        
-        try {
-            const { data: userData, error: userError } = await supabase.auth.getUser();
-            if (userError || !userData.user) throw new Error('Usuário não autenticado');
-            const userId = userData.user.id;
-
-            const payload = {
-                nome: quickCreateNome.toUpperCase(),
-                categoria: 'EMBALAGEM',
-                unidade_medida: quickCreateUnid,
-                observacao: quickCreateObs,
-                user_id: userId,
-                is_global: false,
-                fator_conversao: 1,
-                status_aprovacao: quickCreateSugerir ? 'PENDENTE_GLOBAL' : 'LOCAL'
-            };
-            const { data, error } = await supabase.from('v2_produtos').insert([payload]).select().single();
-            if (error) throw error;
-            
-            if (quickCreateSugerir && data) {
-                const { error: subErr } = await supabase.from('global_library_submissions').insert([{
-                    user_id: userId,
-                    produto_id: data.id,
-                    nome: payload.nome,
-                    categoria: payload.categoria,
-                    unidade_medida: payload.unidade_medida,
-                    observacao: payload.observacao,
-                    status: 'PENDENTE_GLOBAL'
-                }]);
-                if (subErr) console.error('Erro na submissão global rápida:', subErr);
-            }
-
-            toast.success(editingId ? 'Item atualizado!' : 'Item salvo!');
-            await fetchDados();
-            
-            if (pausedState && data) {
-                // Restaura o estado salvo
-                setNome(pausedState.nome);
-                setCategoria(pausedState.categoria);
-                setUnidade(pausedState.unidade);
-                setFabricante(pausedState.fabricante);
-                setModoAplicacao(pausedState.modoAplicacao);
-                setComposicaoNpk(pausedState.composicaoNpk);
-                setPrincipioAtivo(pausedState.principioAtivo);
-                setDoseRecomendada(pausedState.doseRecomendada);
-                setObservacao(pausedState.observacao);
-                setSugerirGlobal(pausedState.sugerirGlobal);
-                setFatorConversao(pausedState.fatorConversao);
-                setEditingId(pausedState.editingId);
-                
-                // Atualiza a ficha com o item recém criado
-                const restoredFichas = [...pausedState.fichas];
-                if (quickCreateIdx !== null) {
-                    restoredFichas[quickCreateIdx].insumo_id = data.id;
-                }
-                setFichas(restoredFichas);
-                
-                setPausedState(null);
-                setQuickCreateIdx(null);
-                
-                toast.success('Retornando ao cadastro principal...');
-                setSaving(false);
-                return; // NÃO fecha o modal!
-            }
-            
-            closeModal();
-        } finally {
-            if (!pausedState) setSaving(false);
         }
     };
 
@@ -229,25 +189,8 @@ export default function CadastroBasicoScreen() {
             }
             
             if (sugerirGlobal && produtoId && !editingId) {
-                // Ao sugerir, envia para a fila de aprovação
-                const { error: subErr } = await supabase.from('global_library_submissions').insert([{
-                    user_id: userId,
-                    produto_id: produtoId,
-                    nome: payload.nome,
-                    categoria: payload.categoria,
-                    unidade_medida: payload.unidade_medida,
-                    fabricante: payload.fabricante,
-                    modo_aplicacao: payload.modo_aplicacao,
-                    composicao_npk: payload.composicao_npk,
-                    principio_ativo: payload.principio_ativo,
-                    dose_recomendada: payload.dose_recomendada,
-                    observacao: payload.observacao,
-                    status: 'PENDENTE_GLOBAL'
-                }]);
-                if (subErr) {
-                    console.error('Erro na submissão:', subErr);
-                    toast.error('O item foi salvo localmente, mas houve erro no global.');
-                }
+                // Ao sugerir, envia para a fila de aprovação (status_aprovacao = 'PENDENTE_GLOBAL')
+                // A inserção em v2_produtos com esse status já cuida disso.
             }
 
             if (produtoId && categoria === 'PRODUTO_FINAL' && fichas.length > 0) {
@@ -264,6 +207,38 @@ export default function CadastroBasicoScreen() {
             } else if (produtoId && categoria !== 'PRODUTO_FINAL') {
                 await supabase.from('v2_fichas_tecnicas').delete().eq('produto_final_id', produtoId);
             }
+            
+            if (pausedState && produtoId) {
+                // Restaura o estado salvo do form principal
+                setNome(pausedState.nome);
+                setCategoria(pausedState.categoria);
+                setUnidade(pausedState.unidade);
+                setFabricante(pausedState.fabricante);
+                setModoAplicacao(pausedState.modoAplicacao);
+                setComposicaoNpk(pausedState.composicaoNpk);
+                setPrincipioAtivo(pausedState.principioAtivo);
+                setDoseRecomendada(pausedState.doseRecomendada);
+                setObservacao(pausedState.observacao);
+                setSugerirGlobal(pausedState.sugerirGlobal);
+                setFatorConversao(pausedState.fatorConversao);
+                setEditingId(pausedState.editingId);
+                
+                // Adiciona o item (embalagem/insumo) recém criado na ficha do produto
+                const restoredFichas = [...pausedState.fichas];
+                if (quickCreateIdx !== null && restoredFichas[quickCreateIdx]) {
+                    restoredFichas[quickCreateIdx].insumo_id = produtoId;
+                }
+                setFichas(restoredFichas);
+                
+                setPausedState(null);
+                setQuickCreateIdx(null);
+                
+                toast.success('Retornando ao cadastro principal...');
+                setSaving(false);
+                fetchDados();
+                return; // Retorna sem fechar o modal, para continuar editando
+            }
+
             
             closeModal();
             fetchDados();

@@ -1,6 +1,7 @@
 // database.js - Gestão Rápida com Enforcamento de MAIÚSCULAS e Suporte a Usuários
 import * as SQLite from 'expo-sqlite';
 import { v4 as uuidv4 } from 'uuid';
+import { runMigrationV1Bloco2 } from './migration_v1_bloco2';
 
 let db;
 let currentUserUuid = 'SISTEMA';
@@ -52,6 +53,11 @@ export const initDB = async () => {
         db = SQLite.openDatabase('agrogb_mobile.db');
         console.log('✅ Banco de dados aberto (SDK 50)');
         await createTables();
+        try {
+            await runMigrationV1Bloco2();
+        } catch (migErr) {
+            console.error('⚠️ [Migration V1 Bloco 2] Erro na migração controlada:', migErr);
+        }
         return db;
     } catch (error) {
         console.error('❌ Erro ao abrir banco:', error);

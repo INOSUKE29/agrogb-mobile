@@ -23,7 +23,6 @@ export default function OnboardingProfileScreen({ navigation }) {
     const [clientForm, setClientForm] = useState({
         nomeCompleto: '',
         cpfCnpj: '',
-        nomeFazenda: '',
         cidadeUf: ''
     });
 
@@ -69,11 +68,7 @@ export default function OnboardingProfileScreen({ navigation }) {
 
         if (role === 'CLIENTE') {
             if (!clientForm.cpfCnpj) {
-                showAlert('✍️', 'CPF/CNPJ', 'Por favor, insira o seu CPF ou CNPJ para registro da propriedade.');
-                return;
-            }
-            if (!clientForm.nomeFazenda) {
-                showAlert('✍️', 'Fazenda', 'Por favor, dê um nome bem bonito para a sua propriedade rústica!');
+                showAlert('✍️', 'CPF/CNPJ', 'Por favor, insira o seu CPF ou CNPJ para registro inicial.');
                 return;
             }
         } else {
@@ -97,11 +92,13 @@ export default function OnboardingProfileScreen({ navigation }) {
             const finalNome = currentForm.nomeCompleto.trim().toUpperCase();
             const finalUsername = user.email.split('@')[0];
 
+            const actualRole = role === 'AGRONOMO' ? 'PENDENTE_AGRONOMO' : role;
+
             // 1. Atualizar Tabela profiles remota
             const profilePayload = {
                 id: user.id,
                 nome_completo: finalNome,
-                role: role,
+                role: actualRole,
                 username: finalUsername,
                 email: user.email,
                 updated_at: new Date().toISOString()
@@ -126,12 +123,12 @@ export default function OnboardingProfileScreen({ navigation }) {
                 uuid: user.id,
                 usuario: finalUsername,
                 senha: '', // Mantém em branco no update local de onboarding
-                nivel: role === 'AGRONOMO' ? 'AGRONOMO' : 'USUARIO',
-                role: role,
+                nivel: actualRole === 'PENDENTE_AGRONOMO' ? 'AGRONOMO' : 'USUARIO',
+                role: actualRole,
                 nome_completo: finalNome,
                 email: user.email,
                 telefone: role === 'AGRONOMO' ? agroForm.telefone : '',
-                endereco: role === 'CLIENTE' ? clientForm.nomeFazenda : ''
+                endereco: '' // Cadastro de fazenda removido do onboarding
             };
 
             await executeQuery(
@@ -145,7 +142,7 @@ export default function OnboardingProfileScreen({ navigation }) {
                 usuario: finalUsername,
                 nome: finalNome,
                 nivel: userPayload.nivel,
-                role: role,
+                role: actualRole,
                 timestamp: new Date().getTime()
             };
 
@@ -235,13 +232,6 @@ export default function OnboardingProfileScreen({ navigation }) {
                                         onChangeText={t => setClientForm({ ...clientForm, cpfCnpj: t })}
                                         keyboardType="numeric"
                                         icon="document-text-outline"
-                                    />
-                                    <AgroInput 
-                                        label="NOME DA PROPRIEDADE (FAZENDA)"
-                                        placeholder="Ex: Sítio Agro Morango"
-                                        value={clientForm.nomeFazenda}
-                                        onChangeText={t => setClientForm({ ...clientForm, nomeFazenda: t })}
-                                        icon="home-outline"
                                     />
                                     <AgroInput 
                                         label="CIDADE E ESTADO (UF)"
