@@ -616,6 +616,50 @@ USING (
 );
 
 -- ==============================================================================
+-- 3.5 GARANTIA DE COLUNA user_id ANTES DAS POLÍTICAS RLS (SEÇÕES 4 E 5)
+-- ==============================================================================
+-- Caso alguma tabela já exista no banco remoto sem a coluna user_id,
+-- garante a criação idempotente antes de aplicar políticas com auth.uid() = user_id.
+
+DO $$
+DECLARE
+    t TEXT;
+    rls_tables TEXT[] := ARRAY[
+        'v2_encomendas',
+        'v2_monitoramentos',
+        'v2_monitoramentos_midia',
+        'analise_ia',
+        'descarte',
+        'maquinas',
+        'manutencao_frota',
+        'etapas_adubacao',
+        'equipes',
+        'financial_accounts',
+        'financial_installments',
+        'financeiro_transacoes',
+        'vendas',
+        'v2_vendas',
+        'custos',
+        'v2_custos',
+        'compras',
+        'v2_fornecedores',
+        'v2_cotacoes'
+    ];
+BEGIN
+    FOREACH t IN ARRAY rls_tables LOOP
+        IF EXISTS (
+            SELECT 1 FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = t
+        ) THEN
+            EXECUTE format(
+                'ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS user_id UUID DEFAULT auth.uid() REFERENCES auth.users(id) ON DELETE CASCADE',
+                t
+            );
+        END IF;
+    END LOOP;
+END $$;
+
+-- ==============================================================================
 -- 4. RLS NAS NOVAS TABELAS OPERACIONAIS (NÃO-FINANCEIRAS)
 -- ==============================================================================
 
