@@ -129,10 +129,10 @@ export const runMigrationV1Bloco2 = async () => {
         report.migration.completed_at = new Date().toISOString();
 
         await executeQuery(
-            \`UPDATE schema_migrations 
+            `UPDATE schema_migrations 
              SET completed_at = ?, status = ?, 
                  records_scanned = ?, records_migrated = ?, records_skipped = ?, conflicts = ?, technical_errors = ?, suppliers_scanned = ?, orphan_fks_found = ?
-             WHERE version = ?\`,
+             WHERE version = ?`,
             [report.migration.completed_at, finalStatus, totalScanned, totalMigrated, totalSkipped, totalConflicts, report.erros_tecnicos.total, report.fornecedores.total, report.fks_orfas.total, migrationVersion]
         );
 
@@ -276,7 +276,7 @@ const migrateTalhoes = async (report, version) => {
 
             const queries = [
                 {
-                    sql: \`INSERT INTO fields (uuid, farm_uuid, nome, area, last_updated) VALUES (?, ?, ?, ?, ?)\`,
+                    sql: `INSERT INTO fields (uuid, farm_uuid, nome, area, last_updated) VALUES (?, ?, ?, ?, ?)`,
                     params: [t.uuid, defaultFarmUuid, t.nome, t.area_ha || 0, new Date().toISOString()]
                 },
                 {
@@ -355,7 +355,7 @@ const migrateClientes = async (report, version) => {
 
             const queries = [
                 {
-                    sql: \`INSERT INTO v2_clientes (uuid, nome, telefone, cpf_cnpj, last_updated) VALUES (?, ?, ?, ?, ?)\`,
+                    sql: `INSERT INTO v2_clientes (uuid, nome, telefone, cpf_cnpj, last_updated) VALUES (?, ?, ?, ?, ?)`,
                     params: [legacyUuid, c.razao_social || c.nome, c.telefone, c.documento, new Date().toISOString()]
                 },
                 {
@@ -424,7 +424,7 @@ const migrateProdutos = async (report, version) => {
 
             const queries = [];
             queries.push({
-                sql: \`INSERT INTO v2_produtos (id, nome, categoria, unidade_medida, is_global, created_at, last_updated) VALUES (?, ?, ?, ?, ?, ?, ?)\`,
+                sql: `INSERT INTO v2_produtos (id, nome, categoria, unidade_medida, is_global, created_at, last_updated) VALUES (?, ?, ?, ?, ?, ?, ?)`,
                 params: [legacyUuid, p.nome, p.tipo, p.unidade_medida || 'UN', 0, new Date().toISOString(), new Date().toISOString()]
             });
 
@@ -470,22 +470,22 @@ const prepareFornecedores = async (report) => {
 
 const checkOrphanFks = async (report) => {
     try {
-        const aplicacoesRes = await executeQuery(\`
+        const aplicacoesRes = await executeQuery(`
             SELECT a.id, a.uuid, a.talhao_uuid, 'aplicacoes' as tabela, 'talhao_uuid' as fk
             FROM aplicacoes a 
             LEFT JOIN fields f ON a.talhao_uuid = f.uuid 
             LEFT JOIN talhoes t ON a.talhao_uuid = t.uuid
             WHERE f.uuid IS NULL AND t.uuid IS NULL AND a.talhao_uuid IS NOT NULL
-        \`);
+        `);
         
         // Plantio aponta cultura para id/uuid textual, que é agronômica, não um produto. 
         // PENDÊNCIA ARQUITETURAL: Não tratar 'cultura' como 'v2_produtos' sem mapping de domínio.
-        const plantioRes = await executeQuery(\`
+        const plantioRes = await executeQuery(`
             SELECT p.id, p.uuid, p.cultura as fk_val, 'plantio' as tabela, 'cultura_id' as fk
             FROM plantio p
             LEFT JOIN culturas c ON p.cultura = c.uuid OR p.cultura = c.nome
             WHERE c.id IS NULL AND p.cultura IS NOT NULL
-        \`);
+        `);
 
         const orphans = [...aplicacoesRes.rows._array || [], ...plantioRes.rows._array || []];
         report.fks_orfas.total = orphans.length;

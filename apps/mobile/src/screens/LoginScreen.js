@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, Text, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform, Dimensions, Image, StatusBar, ImageBackground, Animated, Modal, TextInput } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform, Dimensions, Image, StatusBar, ImageBackground, Animated, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { executeQuery, insertUsuario } from '../database/database';
+import { executeQuery } from '../database/database';
 import AgroInput from '../components/common/AgroInput';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
@@ -32,7 +32,7 @@ const withTimeout = (promise, ms) => {
 };
 
 export default function LoginScreen({ navigation }) {
-    const { login } = useAuth();
+    const { login, loadSession } = useAuth();
     const [usuario, setUsuario] = useState('');
     const [senha, setSenha] = useState('');
     const [loading, setLoading] = useState(false);
@@ -232,7 +232,8 @@ export default function LoginScreen({ navigation }) {
                 console.log('✅ [Rastreamento] LOGIN OK');
                 authSession = loginResult.session;
                 setLoadingState('Preparando ambiente...');
-                console.log('📡 Falha de rede ou credenciais inválidas.');
+            } catch (onlineError) {
+                console.log('📡 Falha de rede ou credenciais inválidas.', onlineError?.message || onlineError);
                 // Autenticação exige conexão.
                 throw new Error('Falha no login. Verifique suas credenciais e sua conexão com a internet. (Login via senha agora exige conexão).');
             }

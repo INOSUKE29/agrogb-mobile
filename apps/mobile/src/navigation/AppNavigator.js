@@ -50,8 +50,6 @@ import AdubacaoFormScreen from '../screens/AdubacaoFormScreen';
 import AdubacaoDetailScreen from '../screens/AdubacaoDetailScreen';
 import CadernoCampoScreen from '../screens/CadernoCampoScreen';
 import ClienteFormScreen from '../screens/ClienteFormScreen';
-import CadastroScreen from '../screens/CadastroScreen';
-import ClienteFormScreen from '../screens/ClienteFormScreen';
 import ResetPasswordScreen from '../screens/ResetPasswordScreen';
 import VerifyCodeScreen from '../screens/VerifyCodeScreen';
 import FinancialAccountsScreen from '../screens/FinancialAccountsScreen';

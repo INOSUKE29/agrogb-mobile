@@ -111,7 +111,7 @@ export function AuthProvider({ children }) {
     const role = user?.role || (user?.nivel === 'ADM' ? 'ADMIN' : (user?.nivel === 'AGRONOMO' ? 'AGRONOMO' : (user?.nivel === 'STAFF' ? 'STAFF' : 'AGRICULTOR')));
 
     return (
-        <AuthContext.Provider value={{ user, login, logout, loading, role }}>
+        <AuthContext.Provider value={{ user, login, logout, loading, role, loadSession }}>
             {children}
         </AuthContext.Provider>
     );

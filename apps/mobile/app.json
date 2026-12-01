@@ -1,8 +1,8 @@
 {
   "expo": {
     "name": "AgroGB Mobile",
+    "version": "1.0.0",
     "slug": "agrogb-mobile",
-    "version": "7.0.0",
     "scheme": "agrogb",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -13,19 +13,24 @@
       "backgroundColor": "#10B981"
     },
     "assetBundlePatterns": [
-      "assets/**/*"
+      "**/*"
     ],
-    "jsEngine": "hermes",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.agrogb.mobile"
+      "bundleIdentifier": "com.agrogb.mobile",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Permitir salvar relatórios e fotos.",
+        "NSPhotoLibraryAddUsageDescription": "Allow $(PRODUCT_NAME) to save photos",
+        "NSFaceIDUsageDescription": "Allow $(PRODUCT_NAME) to use Face ID"
+      }
     },
     "android": {
-      "allowBackup": false,
+      "versionCode": 5,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#10B981"
       },
+      "allowBackup": false,
       "package": "com.agrogb.mobile",
       "permissions": [
         "android.permission.INTERNET",
@@ -33,17 +38,18 @@
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.ACCESS_FINE_LOCATION"
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.DETECT_SCREEN_CAPTURE",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.ACCESS_MEDIA_LOCATION"
       ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
       "bundler": "metro"
-    },
-    "extra": {
-      "eas": {
-        "projectId": "dd5b4ea9-8594-4f37-86a3-b5ef94900b23"
-      }
     },
     "runtimeVersion": {
       "policy": "appVersion"
@@ -51,11 +57,6 @@
     "updates": {
       "url": "https://u.expo.dev/dd5b4ea9-8594-4f37-86a3-b5ef94900b23"
     },
-    "platforms": [
-      "android",
-      "ios",
-      "web"
-    ],
     "plugins": [
       "expo-font",
       [
@@ -77,11 +78,29 @@
         "expo-build-properties",
         {
           "android": {
-            "kotlinVersion": "1.9.24",
-            "ndkVersion": "25.2.9519653"
+            "kotlinVersion": "1.9.22",
+            "extraGradleProps": {
+              "org.gradle.jvmargs": "-Xmx4g -XX:MaxMetaspaceSize=1g",
+              "org.gradle.daemon": "false"
+            }
           }
         }
+      ],
+      "expo-secure-store",
+      "expo-local-authentication",
+      "expo-localization",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Permitir que o AgroGB acesse sua localização para previsão do clima nas fazendas."
+        }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "dd5b4ea9-8594-4f37-86a3-b5ef94900b23"
+      }
+    },
+    "owner": "inosuke29"
   }
 }
