@@ -22,6 +22,12 @@ const FINANCIAL_RESTRICTED_TABLES = new Set([
     'v2_financeiro',
 ]);
 
+// Tabelas no Supabase cuja coluna is_deleted é BOOLEAN em vez de INTEGER (0/1)
+const BOOLEAN_IS_DELETED_TABLES = new Set([
+    'financial_accounts',
+    'financial_installments',
+]);
+
 const MIME_BY_EXTENSION = {
     jpg: 'image/jpeg',
     jpeg: 'image/jpeg',
@@ -196,9 +202,11 @@ class SyncWorkerService {
             if (!recordUuid) {
                 throw new Error(`SOFT_DELETE sem registro_uuid para tabela ${item.tabela}.`);
             }
+            const normalizedTable = String(item.tabela || '').trim().toLowerCase();
+            const isDeletedValue = BOOLEAN_IS_DELETED_TABLES.has(normalizedTable) ? true : 1;
             const { error } = await supabase
                 .from(item.tabela)
-                .update({ ...recordPayload, is_deleted: 1 })
+                .update({ ...recordPayload, is_deleted: isDeletedValue })
                 .eq('uuid', recordUuid);
 
             if (error) {

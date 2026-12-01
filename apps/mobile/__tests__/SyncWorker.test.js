@@ -142,6 +142,46 @@ describe('SyncWorker Real Connector', () => {
     );
   });
 
+  it('deve enviar SOFT_DELETE/DELETE com is_deleted = true (booleano) para financial_accounts e financial_installments', async () => {
+    executeQuery.mockResolvedValueOnce(
+      createOutboxRows([
+        {
+          uuid: 'outbox-fin-acc',
+          tabela: 'financial_accounts',
+          acao: 'SOFT_DELETE',
+          registro_uuid: 'fin-acc-uuid-1',
+          payload_json: JSON.stringify({ description: 'Conta Energia' }),
+        },
+        {
+          uuid: 'outbox-fin-inst',
+          tabela: 'financial_installments',
+          acao: 'DELETE',
+          registro_uuid: 'fin-inst-uuid-1',
+          payload_json: JSON.stringify({ installment_number: 2 }),
+        },
+      ])
+    );
+    executeQuery.mockResolvedValue({ rows: { length: 0 } });
+
+    await SyncWorker.processSyncQueue();
+
+    expect(supabase.from).toHaveBeenNthCalledWith(1, 'financial_accounts');
+    expect(mockUpdate).toHaveBeenNthCalledWith(1, {
+      description: 'Conta Energia',
+      uuid: 'fin-acc-uuid-1',
+      is_deleted: true,
+    });
+    expect(mockUpdateEq).toHaveBeenNthCalledWith(1, 'uuid', 'fin-acc-uuid-1');
+
+    expect(supabase.from).toHaveBeenNthCalledWith(2, 'financial_installments');
+    expect(mockUpdate).toHaveBeenNthCalledWith(2, {
+      installment_number: 2,
+      uuid: 'fin-inst-uuid-1',
+      is_deleted: true,
+    });
+    expect(mockUpdateEq).toHaveBeenNthCalledWith(2, 'uuid', 'fin-inst-uuid-1');
+  });
+
   it('deve manter item PENDENTE na sync_outbox em caso de falha de rede ou Supabase', async () => {
     mockUpsert.mockResolvedValueOnce({ error: { message: 'Network request failed' } });
     executeQuery.mockResolvedValueOnce(
