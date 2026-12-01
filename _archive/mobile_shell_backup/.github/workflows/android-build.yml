@@ -1,0 +1,60 @@
+name: Android Build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  CI: 'true'
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 🏗 Setup Repo
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: 🏗 Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: 📦 Install Dependencies
+        run: |
+          npm install
+
+      - name: ⚙️ Expo Prebuild
+        run: |
+          npx expo prebuild --platform android
+          node patch_gradle.js
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
+
+      - name: 🐘 Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --info
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
+
+      - name: 🔍 List Generated APKs
+        run: ls -R android/app/build/outputs/apk/
+
+      - name: 📤 Upload Artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: AgroGB-Release-APK
+          path: android/app/build/outputs/apk/release/app-release.apk

@@ -1,0 +1,4 @@
+0000000000000000000000000000000000000000 65bfdc15c2c14552d4b7d288c190da47af840c52 Bot <bot@agrogb.com> 1782352384 -0300	commit (initial): Init Mobile App
+65bfdc15c2c14552d4b7d288c190da47af840c52 5dcd6f83beb5e07e2a06dd03b89fb953adca7d53 Bot <bot@agrogb.com> 1783418053 -0300	commit: fix(ui): restaura modulo de clientes no MVP do agricultor (dependencia critica para Vendas)
+5dcd6f83beb5e07e2a06dd03b89fb953adca7d53 6e2b3a2f697845515390a82bacfc3e0eda5cb058 Bot <bot@agrogb.com> 1783418489 -0300	commit: feat(ui): integra modulos de Estoque e Compras no painel do agricultor para fechamento do ciclo de Vendas
+6e2b3a2f697845515390a82bacfc3e0eda5cb058 7cdca3532cceab441e66841b6a24aec2ccca841f Bot <bot@agrogb.com> 1783819439 -0300	commit: refactor(core): Expurgo de Mocks (Regra 8) e implementacao do sync_outbox (Regra 13)

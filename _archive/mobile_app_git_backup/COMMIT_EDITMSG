@@ -1,0 +1,1 @@
+refactor(core): Expurgo de Mocks (Regra 8) e implementacao do sync_outbox (Regra 13)
