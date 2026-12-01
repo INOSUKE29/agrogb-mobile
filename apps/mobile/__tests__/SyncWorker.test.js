@@ -1,60 +1,265 @@
 import { SyncWorker } from '../src/services/SyncWorker';
-import NetInfo from '@react-native-community/netinfo';
 import { executeQuery } from '../src/database/database';
-
-// Mocks
-jest.mock('@react-native-community/netinfo', () => ({
-  fetch: jest.fn(),
-}));
+import { supabase } from '../src/services/supabaseClient';
+import * as FileSystem from 'expo-file-system';
 
 jest.mock('../src/database/database', () => ({
   executeQuery: jest.fn(),
 }));
 
+jest.mock('expo-file-system', () => ({
+  EncodingType: { Base64: 'base64' },
+  readAsStringAsync: jest.fn(),
+  deleteAsync: jest.fn(),
+}));
+
+const mockUpsert = jest.fn();
+const mockUpdateEq = jest.fn();
+const mockUpdate = jest.fn(() => ({ eq: mockUpdateEq }));
+const mockStorageUpload = jest.fn();
+const mockStorageGetPublicUrl = jest.fn();
+
 jest.mock('../src/services/supabaseClient', () => ({
   supabase: {
+    auth: {
+      getSession: jest.fn(),
+    },
     from: jest.fn(() => ({
-      upsert: jest.fn(() => ({ error: null })),
-      delete: jest.fn(() => ({ eq: jest.fn(() => ({ error: null })) })),
+      upsert: (...args) => mockUpsert(...args),
+      update: (...args) => mockUpdate(...args),
     })),
+    storage: {
+      from: jest.fn(() => ({
+        upload: (...args) => mockStorageUpload(...args),
+        getPublicUrl: (...args) => mockStorageGetPublicUrl(...args),
+      })),
+    },
   },
 }));
 
-describe('SyncWorker Audit', () => {
+function createOutboxRows(items) {
+  return {
+    rows: {
+      length: items.length,
+      item: (index) => items[index],
+    },
+  };
+}
+
+describe('SyncWorker Real Connector', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-  });
-
-  it('deve interromper o ciclo se não houver internet', async () => {
-    NetInfo.fetch.mockResolvedValue({ isConnected: false });
-    
-    await SyncWorker.run();
-    
-    expect(executeQuery).not.toHaveBeenCalled();
-  });
-
-  it('deve processar itens da fila quando houver internet', async () => {
-    NetInfo.fetch.mockResolvedValue({ isConnected: true });
-    executeQuery.mockResolvedValue({
-      rows: {
-        length: 1,
-        item: () => ({
-          id: '1',
-          table_name: 'test_table',
-          operation: 'INSERT',
-          record_id: 'rec_1',
-          payload: JSON.stringify({ name: 'Test' }),
-        }),
+    SyncWorker.isSyncing = false;
+    supabase.auth.getSession.mockResolvedValue({
+      data: {
+        session: {
+          user: {
+            id: 'user-123',
+            user_metadata: { role: 'CLIENTE' },
+          },
+        },
+      },
+      error: null,
+    });
+    mockUpsert.mockResolvedValue({ error: null });
+    mockUpdateEq.mockResolvedValue({ error: null });
+    mockStorageUpload.mockResolvedValue({ error: null });
+    mockStorageGetPublicUrl.mockReturnValue({
+      data: {
+        publicUrl: 'https://example.supabase.co/storage/v1/object/public/midias_monitoramento/user-123/midia-1.jpg',
       },
     });
+    FileSystem.readAsStringAsync.mockResolvedValue('SGVsbG8=');
+    FileSystem.deleteAsync.mockResolvedValue(undefined);
+  });
 
-    await SyncWorker.run();
+  it('deve interromper o ciclo sem consumir a fila quando não houver sessão autenticada', async () => {
+    supabase.auth.getSession.mockResolvedValue({ data: { session: null }, error: null });
 
-    expect(executeQuery).toHaveBeenCalled();
-    // Verifica se tentou atualizar o status para processing
+    await SyncWorker.processSyncQueue();
+
+    expect(executeQuery).not.toHaveBeenCalled();
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
+
+  it('deve sincronizar INSERT/UPDATE via upsert idempotente por UUID e concluir item na fila', async () => {
+    executeQuery.mockResolvedValueOnce(
+      createOutboxRows([
+        {
+          uuid: 'outbox-1',
+          tabela: 'farms',
+          acao: 'INSERT',
+          registro_uuid: 'farm-uuid-1',
+          payload_json: JSON.stringify({ nome: 'Fazenda Boa Vista' }),
+        },
+      ])
+    );
+    executeQuery.mockResolvedValue({ rows: { length: 0 } });
+
+    await SyncWorker.processSyncQueue();
+
+    expect(supabase.from).toHaveBeenCalledWith('farms');
+    expect(mockUpsert).toHaveBeenCalledWith(
+      { nome: 'Fazenda Boa Vista', uuid: 'farm-uuid-1' },
+      { onConflict: 'uuid' }
+    );
     expect(executeQuery).toHaveBeenCalledWith(
-      expect.stringContaining('UPDATE v2_sync_queue SET status = \'processing\''),
-      expect.anything()
+      'UPDATE farms SET sync_status = 1 WHERE uuid = ?',
+      ['farm-uuid-1']
+    );
+    expect(executeQuery).toHaveBeenCalledWith(
+      "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?",
+      ['outbox-1']
+    );
+  });
+
+  it('deve enviar SOFT_DELETE via update com is_deleted = 1', async () => {
+    executeQuery.mockResolvedValueOnce(
+      createOutboxRows([
+        {
+          uuid: 'outbox-2',
+          tabela: 'fields',
+          acao: 'SOFT_DELETE',
+          registro_uuid: 'field-uuid-1',
+          payload_json: JSON.stringify({ nome: 'Talhão 1' }),
+        },
+      ])
+    );
+    executeQuery.mockResolvedValue({ rows: { length: 0 } });
+
+    await SyncWorker.processSyncQueue();
+
+    expect(supabase.from).toHaveBeenCalledWith('fields');
+    expect(mockUpdate).toHaveBeenCalledWith({
+      nome: 'Talhão 1',
+      uuid: 'field-uuid-1',
+      is_deleted: 1,
+    });
+    expect(mockUpdateEq).toHaveBeenCalledWith('uuid', 'field-uuid-1');
+    expect(executeQuery).toHaveBeenCalledWith(
+      "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?",
+      ['outbox-2']
+    );
+  });
+
+  it('deve manter item PENDENTE na sync_outbox em caso de falha de rede ou Supabase', async () => {
+    mockUpsert.mockResolvedValueOnce({ error: { message: 'Network request failed' } });
+    executeQuery.mockResolvedValueOnce(
+      createOutboxRows([
+        {
+          uuid: 'outbox-err',
+          tabela: 'farms',
+          acao: 'UPDATE',
+          registro_uuid: 'farm-uuid-2',
+          payload_json: JSON.stringify({ nome: 'Fazenda Offline' }),
+        },
+      ])
+    );
+
+    await SyncWorker.processSyncQueue();
+
+    expect(executeQuery).not.toHaveBeenCalledWith(
+      "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?",
+      ['outbox-err']
+    );
+  });
+
+  it('deve fazer upload real de mídia para midias_monitoramento e só apagar arquivo local após sucesso', async () => {
+    executeQuery.mockResolvedValueOnce(
+      createOutboxRows([
+        {
+          uuid: 'outbox-media-1',
+          tabela: 'v2_monitoramentos_midia',
+          acao: 'INSERT',
+          registro_uuid: 'midia-1',
+          payload_json: JSON.stringify({
+            uuid: 'midia-1',
+            tipo: 'IMAGEM',
+            caminho_arquivo: 'file:///cache/foto.jpg',
+          }),
+        },
+      ])
+    );
+    executeQuery.mockResolvedValue({ rows: { length: 0 } });
+
+    await SyncWorker.processSyncQueue();
+
+    expect(supabase.storage.from).toHaveBeenCalledWith('midias_monitoramento');
+    expect(mockStorageUpload).toHaveBeenCalledWith(
+      'user-123/midia-1.jpg',
+      expect.any(Uint8Array),
+      { contentType: 'image/jpeg', upsert: true }
+    );
+    expect(mockUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uuid: 'midia-1',
+        caminho_arquivo: 'https://example.supabase.co/storage/v1/object/public/midias_monitoramento/user-123/midia-1.jpg',
+      }),
+      { onConflict: 'uuid' }
+    );
+    expect(FileSystem.deleteAsync).toHaveBeenCalledWith('file:///cache/foto.jpg', {
+      idempotent: true,
+    });
+  });
+
+  it('não deve apagar arquivo local nem concluir fila se o upload de mídia falhar', async () => {
+    mockStorageUpload.mockResolvedValueOnce({ error: { message: 'Storage unavailable' } });
+    executeQuery.mockResolvedValueOnce(
+      createOutboxRows([
+        {
+          uuid: 'outbox-media-err',
+          tabela: 'v2_monitoramentos_midia',
+          acao: 'INSERT',
+          registro_uuid: 'midia-2',
+          payload_json: JSON.stringify({
+            uuid: 'midia-2',
+            tipo: 'IMAGEM',
+            caminho_arquivo: 'file:///cache/foto2.jpg',
+          }),
+        },
+      ])
+    );
+
+    await SyncWorker.processSyncQueue();
+
+    expect(FileSystem.deleteAsync).not.toHaveBeenCalled();
+    expect(executeQuery).not.toHaveBeenCalledWith(
+      "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?",
+      ['outbox-media-err']
+    );
+  });
+
+  it('deve bloquear sincronização de tabelas financeiras para perfil AGRONOMO', async () => {
+    supabase.auth.getSession.mockResolvedValueOnce({
+      data: {
+        session: {
+          user: {
+            id: 'agro-1',
+            user_metadata: { role: 'AGRONOMO' },
+          },
+        },
+      },
+      error: null,
+    });
+
+    executeQuery.mockResolvedValueOnce(
+      createOutboxRows([
+        {
+          uuid: 'outbox-fin-1',
+          tabela: 'vendas',
+          acao: 'INSERT',
+          registro_uuid: 'venda-1',
+          payload_json: JSON.stringify({ valor: 50000 }),
+        },
+      ])
+    );
+
+    await SyncWorker.processSyncQueue();
+
+    expect(supabase.from).not.toHaveBeenCalled();
+    expect(executeQuery).not.toHaveBeenCalledWith(
+      "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?",
+      ['outbox-fin-1']
     );
   });
 });

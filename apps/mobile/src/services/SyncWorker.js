@@ -1,89 +1,304 @@
 import { executeQuery } from '../database/database';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system';
+import { supabase } from './supabaseClient';
 
-class SyncWorker {
+const STORAGE_BUCKET_MIDIAS = 'midias_monitoramento';
+
+// Tabelas protegidas pelo sigilo financeiro do produtor (bloqueadas para perfil AGRONOMO)
+const FINANCIAL_RESTRICTED_TABLES = new Set([
+    'vendas',
+    'custos',
+    'compras',
+    'financeiro',
+    'contas_pagar',
+    'contas_receber',
+    'fluxo_caixa',
+    'despesas',
+    'receitas',
+    'notas_fiscais',
+    'v2_vendas',
+    'v2_custos',
+    'v2_compras',
+    'v2_financeiro',
+]);
+
+const MIME_BY_EXTENSION = {
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    webp: 'image/webp',
+    heic: 'image/heic',
+    m4a: 'audio/mp4',
+    mp3: 'audio/mpeg',
+    wav: 'audio/wav',
+    mp4: 'video/mp4',
+    mov: 'video/quicktime',
+};
+
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function decodeBase64ToUint8Array(base64) {
+    const clean = (base64 || '').replace(/[^A-Za-z0-9+/=]/g, '');
+    const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
+    const byteLength = Math.max(0, Math.floor((clean.length * 3) / 4) - padding);
+    const bytes = new Uint8Array(byteLength);
+
+    let byteIndex = 0;
+    for (let i = 0; i < clean.length; i += 4) {
+        const c1 = BASE64_CHARS.indexOf(clean[i]);
+        const c2 = BASE64_CHARS.indexOf(clean[i + 1]);
+        const c3 = clean[i + 2] === '=' ? 0 : BASE64_CHARS.indexOf(clean[i + 2]);
+        const c4 = clean[i + 3] === '=' ? 0 : BASE64_CHARS.indexOf(clean[i + 3]);
+
+        const triplet = (c1 << 18) | (c2 << 12) | (c3 << 6) | c4;
+
+        if (byteIndex < byteLength) bytes[byteIndex++] = (triplet >> 16) & 0xff;
+        if (byteIndex < byteLength) bytes[byteIndex++] = (triplet >> 8) & 0xff;
+        if (byteIndex < byteLength) bytes[byteIndex++] = triplet & 0xff;
+    }
+
+    return bytes;
+}
+
+function isFinancialTable(tableName) {
+    if (!tableName || typeof tableName !== 'string') return false;
+    const normalized = tableName.trim().toLowerCase();
+    return (
+        FINANCIAL_RESTRICTED_TABLES.has(normalized) ||
+        normalized.includes('financ') ||
+        normalized.includes('custo') ||
+        normalized.includes('venda')
+    );
+}
+
+function getFileExtension(filePath, tipo) {
+    if (filePath && typeof filePath === 'string') {
+        const cleanPath = filePath.split('?')[0];
+        const parts = cleanPath.split('.');
+        if (parts.length > 1) {
+            const ext = parts[parts.length - 1].toLowerCase();
+            if (MIME_BY_EXTENSION[ext]) return ext;
+        }
+    }
+    if (tipo === 'AUDIO') return 'm4a';
+    if (tipo === 'VIDEO') return 'mp4';
+    return 'jpg';
+}
+
+class SyncWorkerService {
     constructor() {
         this.isSyncing = false;
+    }
+
+    async getAuthenticatedContext() {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) {
+            throw new Error(`Falha de autenticação ao sincronizar: ${error.message}`);
+        }
+        const session = data?.session;
+        if (!session?.user?.id) {
+            return null;
+        }
+        const rawRole =
+            session.user.user_metadata?.role ||
+            session.user.app_metadata?.role ||
+            '';
+        return {
+            userId: session.user.id,
+            role: String(rawRole).toUpperCase(),
+        };
+    }
+
+    async syncMediaItem(item, payload, userId) {
+        const mediaUuid = payload.uuid || item.registro_uuid;
+        if (!mediaUuid) {
+            throw new Error('Mídia sem UUID válido para sincronização.');
+        }
+
+        let cloudUrl = payload.caminho_arquivo;
+        const isLocalFile =
+            typeof payload.caminho_arquivo === 'string' &&
+            payload.caminho_arquivo.startsWith('file://');
+
+        if (isLocalFile) {
+            const encoding = FileSystem.EncodingType?.Base64 || 'base64';
+            const base64Data = await FileSystem.readAsStringAsync(payload.caminho_arquivo, {
+                encoding,
+            });
+            const fileBytes = decodeBase64ToUint8Array(base64Data);
+            const ext = getFileExtension(payload.caminho_arquivo, payload.tipo);
+            const contentType = MIME_BY_EXTENSION[ext] || 'application/octet-stream';
+            const storagePath = `${userId}/${mediaUuid}.${ext}`;
+
+            const { error: uploadError } = await supabase.storage
+                .from(STORAGE_BUCKET_MIDIAS)
+                .upload(storagePath, fileBytes, {
+                    contentType,
+                    upsert: true,
+                });
+
+            if (uploadError) {
+                throw new Error(`Erro no upload de mídia para Storage: ${uploadError.message}`);
+            }
+
+            const { data: publicUrlData } = supabase.storage
+                .from(STORAGE_BUCKET_MIDIAS)
+                .getPublicUrl(storagePath);
+
+            if (!publicUrlData?.publicUrl) {
+                throw new Error('Não foi possível obter a URL pública da mídia após upload.');
+            }
+
+            cloudUrl = publicUrlData.publicUrl;
+        }
+
+        const mediaRecord = {
+            ...payload,
+            uuid: mediaUuid,
+            caminho_arquivo: cloudUrl,
+        };
+
+        const { error: dbError } = await supabase
+            .from('v2_monitoramentos_midia')
+            .upsert(mediaRecord, { onConflict: 'uuid' });
+
+        if (dbError) {
+            throw new Error(`Erro ao registrar mídia no Supabase: ${dbError.message}`);
+        }
+
+        // Atualiza registro local e marca fila como concluída antes de remover arquivo físico
+        await executeQuery(
+            'UPDATE v2_monitoramentos_midia SET caminho_arquivo = ?, sync_status = 1 WHERE uuid = ?',
+            [cloudUrl, mediaUuid]
+        );
+
+        await executeQuery(
+            "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?",
+            [item.uuid]
+        );
+
+        // Regra 12: Expurgar mídia local somente após confirmação real de sucesso
+        if (isLocalFile) {
+            try {
+                await FileSystem.deleteAsync(payload.caminho_arquivo, { idempotent: true });
+            } catch (fsErr) {
+                console.error('[SyncWorker] Falha ao apagar arquivo local após sync:', fsErr);
+            }
+        }
+    }
+
+    async syncDataItem(item, payload) {
+        const action = String(item.acao || 'INSERT').toUpperCase();
+        const recordUuid = item.registro_uuid || payload.uuid;
+        const recordPayload = recordUuid ? { ...payload, uuid: recordUuid } : { ...payload };
+
+        if (action === 'SOFT_DELETE' || action === 'DELETE') {
+            if (!recordUuid) {
+                throw new Error(`SOFT_DELETE sem registro_uuid para tabela ${item.tabela}.`);
+            }
+            const { error } = await supabase
+                .from(item.tabela)
+                .update({ ...recordPayload, is_deleted: 1 })
+                .eq('uuid', recordUuid);
+
+            if (error) {
+                throw new Error(`Erro no SOFT_DELETE (${item.tabela}): ${error.message}`);
+            }
+        } else {
+            const { error } = await supabase
+                .from(item.tabela)
+                .upsert(recordPayload, { onConflict: 'uuid' });
+
+            if (error) {
+                throw new Error(`Erro no ${action} (${item.tabela}): ${error.message}`);
+            }
+        }
+
+        try {
+            if (recordUuid) {
+                await executeQuery(
+                    `UPDATE ${item.tabela} SET sync_status = 1 WHERE uuid = ?`,
+                    [recordUuid]
+                );
+            }
+        } catch (tableErr) {
+            console.warn(
+                `[SyncWorker] Aviso: tabela ${item.tabela} sem coluna sync_status ou registro ausente:`,
+                tableErr?.message || tableErr
+            );
+        }
+
+        await executeQuery(
+            "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?",
+            [item.uuid]
+        );
     }
 
     async processSyncQueue() {
         if (this.isSyncing) return;
         this.isSyncing = true;
 
-        console.log('[SyncWorker] Iniciando varredura da fila (sync_outbox)...');
-
         try {
-            // 1. Buscar todos os registros pendentes
-            const res = await executeQuery("SELECT * FROM sync_outbox WHERE status = 'PENDENTE' ORDER BY criado_em ASC");
-            
-            if (res.rows.length === 0) {
-                console.log('[SyncWorker] Fila vazia. Tudo sincronizado.');
-                this.isSyncing = false;
+            const authContext = await this.getAuthenticatedContext();
+            if (!authContext) {
+                console.warn('[SyncWorker] Sessão Supabase ausente. Fila mantida pendente para retry.');
                 return;
             }
 
-            console.log(`[SyncWorker] Encontrados ${res.rows.length} registros para sincronizar.`);
+            const res = await executeQuery(
+                "SELECT * FROM sync_outbox WHERE status = 'PENDENTE' ORDER BY criado_em ASC"
+            );
+
+            if (!res?.rows || res.rows.length === 0) {
+                return;
+            }
 
             for (let i = 0; i < res.rows.length; i++) {
                 const item = res.rows.item(i);
-                console.log(`[SyncWorker] Processando item ${item.uuid} da tabela ${item.tabela} (Ação: ${item.acao})`);
 
-                const payload = JSON.parse(item.payload_json);
-
-                // SIMULAÇÃO DE UPLOAD PARA A NUVEM
-                // Em um cenário real, aqui entraria o fetch() para a API do Supabase
-
-                // Regra 12: Expurgar mídia local após o upload
-                if (item.tabela === 'v2_monitoramentos_midia' && payload.tipo === 'IMAGEM') {
-                    console.log(`[SyncWorker] ☁️ Simulando Upload de Mídia para Supabase Storage: ${payload.caminho_arquivo}`);
-                    // await uploadToSupabaseStorage(payload.caminho_arquivo);
-                    
-                    // Simula a URL recebida da nuvem
-                    const cloudUrl = `https://agrogb.supabase.co/storage/v1/object/public/diagnosticos/${payload.uuid}.jpg`;
-                    console.log(`[SyncWorker] ✅ Imagem salva na nuvem: ${cloudUrl}`);
-
-                    // Apagar arquivo físico local para economizar memória (Regra 12)
-                    try {
-                        // Verifica se é um arquivo local válido (file://)
-                        if (payload.caminho_arquivo && payload.caminho_arquivo.startsWith('file://')) {
-                            await FileSystem.deleteAsync(payload.caminho_arquivo, { idempotent: true });
-                            console.log(`[SyncWorker] 🗑️ Arquivo local apagado com sucesso (Economia de Storage).`);
-                        }
-                    } catch (fsErr) {
-                        console.error(`[SyncWorker] Falha ao apagar arquivo local:`, fsErr);
-                    }
-
-                    // Atualizar tabela de mídia local com a URL real e sync=1
-                    await executeQuery(
-                        "UPDATE v2_monitoramentos_midia SET caminho_arquivo = ?, sync_status = 1 WHERE uuid = ?",
-                        [cloudUrl, payload.uuid]
+                // Proteção de sigilo financeiro do perfil AGRONOMO
+                if (authContext.role === 'AGRONOMO' && isFinancialTable(item.tabela)) {
+                    console.warn(
+                        `[SyncWorker] Bloqueio de sigilo financeiro: perfil AGRONOMO não pode sincronizar tabela "${item.tabela}" (item ${item.uuid}).`
                     );
-                } else {
-                    console.log(`[SyncWorker] ☁️ Simulando Envio de JSON para Backend:`, payload);
-                    // Atualiza sync_status da tabela de origem
-                    try {
-                        await executeQuery(`UPDATE ${item.tabela} SET sync_status = 1 WHERE uuid = ?`, [item.registro_uuid]);
-                    } catch (tableErr) {
-                        console.log(`[SyncWorker] Aviso: A tabela ${item.tabela} pode não ter a coluna sync_status ou o registro foi apagado.`);
-                    }
+                    continue;
                 }
 
-                // 2. Marcar como concluído na fila
-                await executeQuery("UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?", [item.uuid]);
-                console.log(`[SyncWorker] ✅ Item ${item.uuid} finalizado.`);
-                
-                // Pequeno delay para não travar a UI (Simula rede)
-                await new Promise(resolve => setTimeout(resolve, 500));
-            }
+                try {
+                    const payload =
+                        typeof item.payload_json === 'string'
+                            ? JSON.parse(item.payload_json)
+                            : item.payload_json || {};
 
-            console.log('[SyncWorker] 🎉 Varredura finalizada com sucesso!');
+                    const action = String(item.acao || 'INSERT').toUpperCase();
+                    if (
+                        item.tabela === 'v2_monitoramentos_midia' &&
+                        action !== 'SOFT_DELETE' &&
+                        action !== 'DELETE'
+                    ) {
+                        await this.syncMediaItem(item, payload, authContext.userId);
+                    } else {
+                        await this.syncDataItem(item, payload);
+                    }
+                } catch (itemError) {
+                    // Mantém item como PENDENTE na sync_outbox para retry seguro
+                    console.error(
+                        `[SyncWorker] Falha ao sincronizar item ${item.uuid} (${item.tabela}). Mantido PENDENTE:`,
+                        itemError?.message || itemError
+                    );
+                }
+            }
         } catch (error) {
-            console.error('[SyncWorker] Erro crítico durante a sincronização:', error);
+            console.error('[SyncWorker] Erro durante a sincronização:', error?.message || error);
         } finally {
             this.isSyncing = false;
         }
     }
+
+    async run() {
+        return this.processSyncQueue();
+    }
 }
 
-export default new SyncWorker();
+export const SyncWorker = new SyncWorkerService();
+export default SyncWorker;

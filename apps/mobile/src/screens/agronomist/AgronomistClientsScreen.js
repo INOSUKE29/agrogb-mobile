@@ -10,7 +10,6 @@ export default function AgronomistClientsScreen({ navigation }) {
     const [clients, setClients] = useState([]);
     const [pending, setPending] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [userId, setUserId] = useState(null);
 
     const loadData = async () => {
         try {
@@ -18,7 +17,6 @@ export default function AgronomistClientsScreen({ navigation }) {
             const { data: sessionData } = await supabase.auth.getSession();
             if (!sessionData?.session) return;
             const uid = sessionData.session.user.id;
-            setUserId(uid);
 
             // Busca Vínculos (Agromomista -> Clientes)
             // Precisamos fazer um join manual porque o Supabase JS tem limitações com relacionamentos complexos,
@@ -51,9 +49,28 @@ export default function AgronomistClientsScreen({ navigation }) {
                     };
 
                     if (link.status === 'ACTIVE') {
-                        // Busca uma fazenda do cliente para mostrar
-                        const { data: farm } = await supabase.from('farms').select('name').eq('owner_id', link.client_id).limit(1).single();
-                        clientData.farm = farm ? farm.name : 'Nenhuma fazenda cadastrada';
+                        // Busca fazendas e talhões (fields) do cliente para calcular a área real em hectares
+                        const { data: farms } = await supabase
+                            .from('farms')
+                            .select('id, name, fields(area, is_deleted)')
+                            .eq('owner_id', link.client_id);
+
+                        const activeFarms = Array.isArray(farms) ? farms : [];
+                        clientData.farm = activeFarms.length > 0
+                            ? (activeFarms[0].name || 'Nenhuma fazenda cadastrada')
+                            : 'Nenhuma fazenda cadastrada';
+
+                        const totalHectares = activeFarms.reduce((farmSum, farm) => {
+                            const farmFields = Array.isArray(farm.fields) ? farm.fields : [];
+                            const fieldsSum = farmFields.reduce((fieldSum, field) => {
+                                if (field?.is_deleted === 1) return fieldSum;
+                                const areaValue = Number(field?.area);
+                                return fieldSum + (Number.isFinite(areaValue) && areaValue > 0 ? areaValue : 0);
+                            }, 0);
+                            return farmSum + fieldsSum;
+                        }, 0);
+
+                        clientData.hectares = totalHectares;
                         activeList.push(clientData);
                     } else if (link.status === 'PENDING') {
                         pendingList.push(clientData);
@@ -112,7 +129,7 @@ export default function AgronomistClientsScreen({ navigation }) {
                     <Text style={styles.farmName}>{item.farm || 'Fazenda Sem Nome'}</Text>
                     <Text style={styles.clientName}>{item.name}</Text>
                     <Text style={styles.farmDetails}>
-                        Soja, Milho • {Math.floor(Math.random() * 2000 + 500)} ha
+                        {Number(item.hectares || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ha
                     </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={20} color="#64748B" />
