@@ -7,6 +7,7 @@ import { executeQuery } from '../database/database';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { LinearGradient } from 'expo-linear-gradient';
+import FEATURE_FLAGS from '../config/featureFlags';
 
 const { width } = Dimensions.get('window');
 const DRAWER_WIDTH = width * 0.75;
@@ -98,38 +99,40 @@ export default function SidebarAgricultor({ visible, onClose }) {
                     <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
                         
                         <Text style={styles.sectionTitle}>OPERACIONAL</Text>
-                        <MenuItem icon="home-outline" label="Início" screen="Home" />
-                        <MenuItem icon="basket-outline" label="Colheita" screen="Colheita" />
-                        
+                        <MenuItem icon="home-outline" label="Início" screen="Dashboard" />
                         <MenuItem icon="home-outline" label="Fazendas" screen="Propriedades" />
                         <MenuItem icon="map-outline" label="Áreas / Talhões" screen="Areas" />
                         <MenuItem icon="leaf-outline" label="Culturas" screen="Culturas" />
                         <MenuItem icon="leaf-outline" label="Plantios" screen="Plantio" />
-                        
-                        <MenuItem icon="earth-outline" label="Manejo" screen="ManejoLavoura" />
+                        <MenuItem icon="basket-outline" label="Colheita" screen="Colheita" />
                         <MenuItem icon="book-outline" label="Caderno de Campo" screen="CadernoCampo" />
 
                         <View style={styles.divider} />
                         <Text style={styles.sectionTitle}>ADMINISTRATIVO & ESTOQUE</Text>
-                        <MenuItem icon="library-outline" label="Cadastro (Local)" screen="Cadastro" />
+                        {!FEATURE_FLAGS.OCULTAR_TELAS_LEGADAS && (
+                            <MenuItem icon="library-outline" label="Cadastro (Local)" screen="Cadastro" />
+                        )}
                         <MenuItem icon="cube-outline" label="Estoque" screen="Estoque" />
-                        
-                        {false && (
-                        <>
-                        <MenuItem icon="people-outline" label="Clientes" screen="Clientes" />
-                        <MenuItem icon="library-outline" label="Cadastro Global" screen="BibliotecaGlobal" />
-                        <MenuItem icon="barcode-outline" label="Vendas" screen="Vendas" />
-                        <MenuItem icon="cube-outline" label="Encomendas" screen="Encomendas" />
-                        <MenuItem icon="document-text-outline" label="Relatórios" screen="Relatorios" />
                         <MenuItem icon="cart-outline" label="Compras" screen="Compras" />
-                        <MenuItem icon="business-outline" label="Fornecedores" screen="Fornecedores" />
+                        <MenuItem icon="barcode-outline" label="Vendas" screen="Vendas" />
+                        <MenuItem icon="people-outline" label="Clientes" screen="Clientes" />
+                        <MenuItem icon="wallet-outline" label="Financeiro" screen="FinanceiroDashboard" />
                         <MenuItem icon="cash-outline" label="Custos" screen="Custos" />
-                        </>
+
+                        {FEATURE_FLAGS.FASE_3_IA_E_AVANCADO && (
+                            <>
+                                <View style={styles.divider} />
+                                <Text style={styles.sectionTitle}>INTELIGÊNCIA & AVANÇADO</Text>
+                                <MenuItem icon="sparkles-outline" label="Inteligência" screen="Intelligence" />
+                                <MenuItem icon="library-outline" label="Biblioteca Global" screen="BibliotecaGlobal" />
+                                <MenuItem icon="bar-chart-outline" label="BI Avançado" screen="BIRelatoriosAvancados" />
+                            </>
                         )}
 
                         <View style={styles.divider} />
                         <Text style={styles.sectionTitle}>SISTEMA</Text>
                         <MenuItem icon="person-outline" label="Meu Perfil" screen="Profile" />
+                        <MenuItem icon="settings-outline" label="Configurações" screen="Settings" />
                         <MenuItem icon="sync-outline" label="Sincronizar" screen="Sync" />
 
                     </ScrollView>

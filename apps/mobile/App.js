@@ -2,7 +2,7 @@ import 'react-native-get-random-values';
 import 'react-native-gesture-handler';
 import './src/locales/i18n'; // Inicializa os idiomas
 import React, { useEffect, useState } from 'react';
-import { View, ActivityIndicator, Text, Platform, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, Text, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
@@ -14,6 +14,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { initDB } from './src/database/database';
 import AutoSyncService from './src/services/AutoSyncService';
+import FEATURE_FLAGS from './src/config/featureFlags';
 
 // Contextos e Providers
 import { AuthProvider, useAuth } from './src/context/AuthContext';
@@ -235,7 +236,7 @@ function AppInner() {
                                         }
                                         
                                         if (roleStr === 'PENDENTE' || !user?.role) props.navigation.replace('OnboardingProfile');
-                                        else if (roleStr === 'ADMIN') props.navigation.replace('AdminSelector');
+                                        else if ((roleStr === 'ADMIN' || roleStr === 'ADM') && FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO) props.navigation.replace('AdminSelector');
                                         else props.navigation.replace('Dashboard');
                                     };
                                     
@@ -251,40 +252,54 @@ function AppInner() {
                         </Stack.Screen>
                         
                         {/* Telas Principais */}
-                        <Stack.Screen name="AdminSelector" component={AdminSelectorScreen} options={{ headerShown: false }} />
-                        <Stack.Screen name="HomeAdmin" component={AdminDashboardScreen} options={{ headerShown: false }} />
                         <Stack.Screen name="Dashboard" component={HomeScreen} options={{ headerShown: false }} />
                         <Stack.Screen name="Sync" component={SyncScreen} options={{ presentation: 'modal' }} />
-                        
-                        {/* Biblioteca Global Offline-First */}
-                        <Stack.Screen name="BibliotecaGlobal" component={BibliotecaGlobalScreen} />
-                        <Stack.Screen name="BibliotecaForm" component={BibliotecaFormScreen} options={{ presentation: 'modal' }} />
 
-                        {/* Development / Testing */}
+                        {/* Fase 2: Portal Admin e Portal Agrônomo */}
+                        {FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO && (
+                            <>
+                                <Stack.Screen name="AdminSelector" component={AdminSelectorScreen} options={{ headerShown: false }} />
+                                <Stack.Screen name="HomeAdmin" component={AdminDashboardScreen} options={{ headerShown: false }} />
+                                <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} options={{ headerShown: false }} />
+                                <Stack.Screen name="Audit" component={AuditScreen} />
+                                <Stack.Screen name="AuditScreen" component={AuditScreen} />
 
+                                <Stack.Screen name="ConsultorDashboard" component={ConsultorDashboardScreen} />
+                                <Stack.Screen name="AgronomistClients" component={AgronomistClientsScreen} />
+                                <Stack.Screen name="CreateRecommendation" component={CreateRecommendationScreen} />
+                                <Stack.Screen name="Visitas" component={VisitsScreen} />
+                                <Stack.Screen name="ScheduleVisitForm" component={ScheduleVisitFormScreen} />
+                                <Stack.Screen name="AgronomistClientProfile" component={AgronomistClientProfileScreen} />
+                                <Stack.Screen name="AgronomistRecommendations" component={AgronomistRecommendationsScreen} />
+                                <Stack.Screen name="RecommendationDetail" component={RecommendationDetailScreen} />
+                                <Stack.Screen name="AgronomistEstoque" component={AgronomistEstoqueScreen} />
+                                <Stack.Screen name="AgronomistCaderno" component={AgronomistCadernoScreen} />
+                                <Stack.Screen name="TalhoesAgronomo" component={TalhoesAgronomoScreen} />
+                                <Stack.Screen name="AgronomistReceitas" component={AgronomistReceitasScreen} />
+                                <Stack.Screen name="NovaReceita" component={NovaReceitaScreen} />
+                                <Stack.Screen name="Diagnosticos" component={DiagnosticosScreen} />
+                                <Stack.Screen name="DiagnosticoForm" component={DiagnosticoFormScreen} />
+                            </>
+                        )}
 
-                        {/* Telas Agrônomo */}
-                        <Stack.Screen name="ConsultorDashboard" component={ConsultorDashboardScreen} />
-                        <Stack.Screen name="AgronomistClients" component={AgronomistClientsScreen} />
-                        <Stack.Screen name="CreateRecommendation" component={CreateRecommendationScreen} />
-                        <Stack.Screen name="Visitas" component={VisitsScreen} />
-                        <Stack.Screen name="ScheduleVisitForm" component={ScheduleVisitFormScreen} />
-                        <Stack.Screen name="AgronomistClientProfile" component={AgronomistClientProfileScreen} />
-                        <Stack.Screen name="AgronomistRecommendations" component={AgronomistRecommendationsScreen} />
-                        <Stack.Screen name="RecommendationDetail" component={RecommendationDetailScreen} />
-                        <Stack.Screen name="AgronomistEstoque" component={AgronomistEstoqueScreen} />
-                        <Stack.Screen name="AgronomistCaderno" component={AgronomistCadernoScreen} />
+                        {/* Fase 3: IA, Biblioteca Global e BI Avançado */}
+                        {FEATURE_FLAGS.FASE_3_IA_E_AVANCADO && (
+                            <>
+                                <Stack.Screen name="BibliotecaGlobal" component={BibliotecaGlobalScreen} />
+                                <Stack.Screen name="BibliotecaForm" component={BibliotecaFormScreen} options={{ presentation: 'modal' }} />
+                                <Stack.Screen name="Intelligence" component={IntelligenceScreen} />
+                                <Stack.Screen name="BIRelatoriosAvancados" component={BIRelatoriosAvancadosScreen} />
+                            </>
+                        )}
 
-                        {/* Operacional e Funcionalidades Extras */}
+                        {/* Fase 1: Operacional Core Produtor */}
                         <Stack.Screen name="Colheita" component={ColheitaScreen} />
                         <Stack.Screen name="Vendas" component={VendasScreen} />
+                        <Stack.Screen name="VendaForm" component={VendaFormScreen} />
                         <Stack.Screen name="Estoque" component={EstoqueScreen} />
                         <Stack.Screen name="Propriedades" component={PropriedadesScreen} />
                         <Stack.Screen name="Areas" component={AreasScreen} />
-                        <Stack.Screen name="TalhoesAgronomo" component={TalhoesAgronomoScreen} />
                         <Stack.Screen name="Receitas" component={ReceitasScreen} />
-                        <Stack.Screen name="AgronomistReceitas" component={AgronomistReceitasScreen} />
-                        <Stack.Screen name="NovaReceita" component={NovaReceitaScreen} />
                         <Stack.Screen name="ReceitaForm" component={ReceitaFormScreen} />
                         <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} />
                         <Stack.Screen name="Settings" component={SettingsScreen} />
@@ -292,18 +307,16 @@ function AppInner() {
                         <Stack.Screen name="Plantio" component={PlantioScreen} />
                         <Stack.Screen name="Custos" component={CustosScreen} />
                         <Stack.Screen name="OnboardingProfile" component={OnboardingProfileScreen} options={{ headerShown: false }} />
-                        <Stack.Screen name="Cadastro" component={CadastroScreen} />
                         <Stack.Screen name="Clientes" component={ClientesScreen} />
                         <Stack.Screen name="Culturas" component={CulturasScreen} />
                         <Stack.Screen name="Relatorios" component={RelatoriosScreen} />
-                        
-                        {/* Módulo de Diagnóstico Agrônomo */}
-                        <Stack.Screen name="Diagnosticos" component={DiagnosticosScreen} />
-                        <Stack.Screen name="DiagnosticoForm" component={DiagnosticoFormScreen} />
-                        
 
-                        
-                        {/* Fallback Screen */}
+                        {/* Telas Legadas (ocultas quando OCULTAR_TELAS_LEGADAS = true) */}
+                        {!FEATURE_FLAGS.OCULTAR_TELAS_LEGADAS && (
+                            <Stack.Screen name="Cadastro" component={CadastroScreen} />
+                        )}
+
+                        {/* Fallback / Utilitários */}
                         <Stack.Screen name="Usuarios" component={UsuariosScreen} />
                         <Stack.Screen name="Monitoramento" component={MonitoramentoScreen} />
                         <Stack.Screen name="Ocr" component={OcrScreen} />
@@ -321,17 +334,13 @@ function AppInner() {
                         <Stack.Screen name="Encomendas" component={EncomendasScreen} />
                         <Stack.Screen name="NovaEncomenda" component={NovaEncomendaScreen} />
                         <Stack.Screen name="Graficos" component={GraficosScreen} />
-                        <Stack.Screen name="Intelligence" component={IntelligenceScreen} />
                         <Stack.Screen name="FinancialAccounts" component={FinancialAccountsScreen} />
                         <Stack.Screen name="Fertilization" component={FertilizationScreen} />
                         <Stack.Screen name="PlanoAdubacao" component={PlanoAdubacaoScreen} />
                         <Stack.Screen name="RecipeForm" component={RecipeFormScreen} />
                         <Stack.Screen name="Pendencias" component={PendenciasScreen} />
-                        <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} options={{ headerShown: false }} />
-                        <Stack.Screen name="Audit" component={AuditScreen} />
-                        <Stack.Screen name="AuditScreen" component={AuditScreen} />
+                        <Stack.Screen name="Clima" component={ClimaScreen} />
                         <Stack.Screen name="FinanceiroDashboard" component={FinanceiroDashboardScreen} />
-                        <Stack.Screen name="BIRelatoriosAvancados" component={BIRelatoriosAvancadosScreen} />
                         <Stack.Screen name="Tasks" component={TasksScreen} />
                         <Stack.Screen name="TaskForm" component={TaskFormScreen} />
                     </>

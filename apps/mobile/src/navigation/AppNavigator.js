@@ -1,5 +1,6 @@
 import React from 'react';
 import { createStackNavigator, CardStyleInterpolators } from '@react-navigation/stack';
+import FEATURE_FLAGS from '../config/featureFlags';
 
 // Screens - Onboarding
 import LoginScreen from '../screens/onboarding/LoginScreen';
@@ -82,23 +83,29 @@ export default function AppNavigator() {
             <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
             <Stack.Screen name="ClientTabs" component={ClientNavigator} options={{ headerShown: false }} />
             <Stack.Screen name="SelectProfile" component={SelectProfileScreen} options={{ headerShown: false }} />
-            <Stack.Screen name="ValidateAgronomist" component={ValidateAgronomistScreen} options={{ headerShown: false }} />
             <Stack.Screen name="PersonalData" component={PersonalDataScreen} options={{ headerShown: false }} />
             <Stack.Screen name="FarmData" component={FarmDataScreen} options={{ headerShown: false }} />
-            <Stack.Screen name="LinkAgronomist" component={LinkAgronomistScreen} options={{ headerShown: false }} />
-            
-            {/* Telas Novas do Agrônomo (V2) */}
-            <Stack.Screen name="AgronomistClients" component={AgronomistClientsScreen} options={{ headerShown: false }} />
-            <Stack.Screen name="CreateRecommendation" component={CreateRecommendationScreen} options={{ headerShown: false }} />
-            
-            {/* Tela Nova do ADM (V2) */}
-            <Stack.Screen name="AdminSelector" component={AdminSelectorScreen} options={{ headerShown: false }} />
-            <Stack.Screen name="HomeAdmin" component={HomeAdminScreen} options={{ headerShown: false }} />
-            
-            {/* Novas Telas Fase 3 (Comercial e Planos) */}
-            <Stack.Screen name="CRM" component={CRMScreen} options={{ headerShown: false }} />
+
+            {/* Fase 2: Agrônomo e Gestão (ADM) */}
+            {FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO && (
+                <>
+                    <Stack.Screen name="ValidateAgronomist" component={ValidateAgronomistScreen} options={{ headerShown: false }} />
+                    <Stack.Screen name="LinkAgronomist" component={LinkAgronomistScreen} options={{ headerShown: false }} />
+                    <Stack.Screen name="AgronomistClients" component={AgronomistClientsScreen} options={{ headerShown: false }} />
+                    <Stack.Screen name="CreateRecommendation" component={CreateRecommendationScreen} options={{ headerShown: false }} />
+                    <Stack.Screen name="AdminSelector" component={AdminSelectorScreen} options={{ headerShown: false }} />
+                    <Stack.Screen name="HomeAdmin" component={HomeAdminScreen} options={{ headerShown: false }} />
+                </>
+            )}
+
+            {/* Fase 3: Comercial Avançado e Planos */}
+            {FEATURE_FLAGS.FASE_3_IA_E_AVANCADO && (
+                <>
+                    <Stack.Screen name="CRM" component={CRMScreen} options={{ headerShown: false }} />
+                    <Stack.Screen name="Planos" component={PlanosScreen} options={{ headerShown: false }} />
+                </>
+            )}
             <Stack.Screen name="VendaForm" component={VendaFormScreen} options={{ headerShown: false }} />
-            <Stack.Screen name="Planos" component={PlanosScreen} options={{ headerShown: false }} />
             
             <Stack.Screen name="ForgotPassword" component={RecoverScreen} options={{ headerShown: false }} />
             <Stack.Screen name="Register" component={RegisterScreen} options={{ headerShown: false }} />
@@ -116,7 +123,9 @@ export default function AppNavigator() {
             <Stack.Screen name="AnalisesSolo" component={AnalisesSoloScreen} options={{ headerShown: false }} />
             <Stack.Screen name="AnaliseSoloForm" component={AnaliseSoloFormScreen} options={{ headerShown: false }} />
             <Stack.Screen name="Custos" component={CustosScreen} options={{ headerShown: false }} />
-            <Stack.Screen name="Cadastro" component={CadastroScreen} options={{ headerShown: false }} />
+            {!FEATURE_FLAGS.OCULTAR_TELAS_LEGADAS && (
+                <Stack.Screen name="Cadastro" component={CadastroScreen} options={{ headerShown: false }} />
+            )}
             <Stack.Screen name="Clientes" component={ClientesScreen} options={{ headerShown: false }} />
             <Stack.Screen name="Culturas" component={CulturasScreen} options={{ headerShown: false }} />
             <Stack.Screen name="Relatorios" component={RelatoriosScreen} options={{ headerShown: false }} />

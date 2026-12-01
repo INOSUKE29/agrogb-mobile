@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import FEATURE_FLAGS from '../config/featureFlags';
 
 export default function SidebarAdmin({ navigation, closeSidebar, panX }) {
 
@@ -32,20 +33,33 @@ export default function SidebarAdmin({ navigation, closeSidebar, panX }) {
                 </View>
 
                 <ScrollView style={styles.menuContainer} showsVerticalScrollIndicator={false}>
-                    <Text style={styles.sectionTitle}>VISÃO EXECUTIVA</Text>
-                    <MenuItem icon="pie-chart-outline" label="Painel de Bolso" screen="HomeAdmin" />
-                    <MenuItem icon="checkmark-done-outline" label="Aprovações Pendentes" screen="HomeAdmin" />
+                    {FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO ? (
+                        <>
+                            <Text style={styles.sectionTitle}>VISÃO EXECUTIVA</Text>
+                            <MenuItem icon="pie-chart-outline" label="Painel de Bolso" screen="HomeAdmin" />
+                            <MenuItem icon="checkmark-done-outline" label="Aprovações Pendentes" screen="HomeAdmin" />
 
-                    <View style={styles.divider} />
-                    
-                    <Text style={styles.sectionTitle}>SUPORTE</Text>
-                    <MenuItem icon="people-outline" label="Ver Equipe" screen="HomeAdmin" />
-                    <MenuItem icon="swap-horizontal-outline" label="Trocar Perfil (Impersonate)" screen="AdminSelector" />
+                            <View style={styles.divider} />
 
-                    <View style={styles.divider} />
-                    
-                    <Text style={styles.sectionTitle}>CONFIGURAÇÕES</Text>
-                    <MenuItem icon="settings-outline" label="Configurações Globais" screen="HomeAdmin" />
+                            <Text style={styles.sectionTitle}>SUPORTE</Text>
+                            <MenuItem icon="people-outline" label="Ver Equipe" screen="HomeAdmin" />
+                            <MenuItem icon="swap-horizontal-outline" label="Trocar Perfil (Impersonate)" screen="AdminSelector" />
+
+                            <View style={styles.divider} />
+
+                            <Text style={styles.sectionTitle}>CONFIGURAÇÕES</Text>
+                            <MenuItem icon="settings-outline" label="Configurações Globais" screen="HomeAdmin" />
+                        </>
+                    ) : (
+                        <View style={{ paddingHorizontal: 20, paddingVertical: 16 }}>
+                            <Text style={{ color: '#D4AF37', fontWeight: 'bold', fontSize: 13, marginBottom: 6 }}>
+                                MÓDULO EM PREPARAÇÃO
+                            </Text>
+                            <Text style={{ color: 'rgba(255,255,255,0.75)', fontSize: 13, lineHeight: 19 }}>
+                                O Portal de Gestão (Admin) será liberado na Fase 2 do lançamento AgroGB.
+                            </Text>
+                        </View>
+                    )}
                 </ScrollView>
 
                 <View style={styles.footer}>

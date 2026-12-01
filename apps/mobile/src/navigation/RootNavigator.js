@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createStackNavigator } from '@react-navigation/stack';
 import { useAuth } from '../context/AuthContext';
+import FEATURE_FLAGS from '../config/featureFlags';
 
 import SplashScreen from '../screens/SplashScreen';
 import LoginScreen from '../screens/LoginScreen';
@@ -106,7 +107,12 @@ export default function RootNavigator() {
             <Stack.Screen name="Plantio" component={PlantioScreen} />
             <Stack.Screen name="Custos" component={CustosScreen} />
             <Stack.Screen name="Descarte" component={DescarteScreen} />
-            <Stack.Screen name="Cadastro" component={CadastroScreen} />
+            {!FEATURE_FLAGS.OCULTAR_TELAS_LEGADAS && (
+                <>
+                    <Stack.Screen name="Cadastro" component={CadastroScreen} />
+                    <Stack.Screen name="Talhoes" component={TalhoesScreen} />
+                </>
+            )}
             <Stack.Screen name="Clientes" component={ClientesScreen} />
             <Stack.Screen name="Culturas" component={CulturasScreen} />
             <Stack.Screen name="Relatorios" component={RelatoriosScreen} />
@@ -120,25 +126,36 @@ export default function RootNavigator() {
             <Stack.Screen name="AdubacaoList" component={AdubacaoListScreen} />
             <Stack.Screen name="AdubacaoForm" component={AdubacaoFormScreen} />
             <Stack.Screen name="AdubacaoDetail" component={AdubacaoDetailScreen} />
-            <Stack.Screen name="Talhoes" component={TalhoesScreen} />
             <Stack.Screen name="Fornecedores" component={FornecedoresScreen} />
             <Stack.Screen name="Irrigacao" component={IrrigacaoScreen} />
             <Stack.Screen name="Fertirrigacao" component={FertirrigacaoScreen} />
             <Stack.Screen name="Aplicacoes" component={AplicacoesScreen} />
             <Stack.Screen name="FinanceiroLancamentos" component={FinanceiroLancamentosScreen} />
             <Stack.Screen name="CentroCustos" component={CentroCustosScreen} />
-            <Stack.Screen name="Equipes" component={EquipesScreen} />
-            <Stack.Screen name="BIRelatoriosAvancados" component={BIRelatoriosAvancadosScreen} />
             <Stack.Screen name="PlanoAdubacao" component={PlanoAdubacaoScreen} />
             <Stack.Screen name="RecipeForm" component={RecipeFormScreen} />
             <Stack.Screen name="Encomendas" component={EncomendasScreen} />
             <Stack.Screen name="NovaEncomenda" component={NovaEncomendaScreen} />
-            <Stack.Screen name="Intelligence" component={IntelligenceScreen} />
             <Stack.Screen name="Settings" component={SettingsScreen} />
-            <Stack.Screen name="Audit" component={AuditScreen} />
-            <Stack.Screen name="AgronomistLink" component={AgronomistLinkScreen} />
-            <Stack.Screen name="CreateRecommendation" component={CreateRecommendationScreen} />
-            <Stack.Screen name="RecommendationsList" component={RecommendationsListScreen} />
+
+            {/* Fase 2: Agrônomo e Gestão */}
+            {FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO && (
+                <>
+                    <Stack.Screen name="Equipes" component={EquipesScreen} />
+                    <Stack.Screen name="Audit" component={AuditScreen} />
+                    <Stack.Screen name="AgronomistLink" component={AgronomistLinkScreen} />
+                    <Stack.Screen name="CreateRecommendation" component={CreateRecommendationScreen} />
+                    <Stack.Screen name="RecommendationsList" component={RecommendationsListScreen} />
+                </>
+            )}
+
+            {/* Fase 3: IA e BI Avançado */}
+            {FEATURE_FLAGS.FASE_3_IA_E_AVANCADO && (
+                <>
+                    <Stack.Screen name="BIRelatoriosAvancados" component={BIRelatoriosAvancadosScreen} />
+                    <Stack.Screen name="Intelligence" component={IntelligenceScreen} />
+                </>
+            )}
         </Stack.Navigator>
     );
 }

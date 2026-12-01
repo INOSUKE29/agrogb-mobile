@@ -7,6 +7,7 @@ import { executeQuery } from '../database/database';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { LinearGradient } from 'expo-linear-gradient';
+import FEATURE_FLAGS from '../config/featureFlags';
 
 const { width } = Dimensions.get('window');
 const DRAWER_WIDTH = width * 0.75;
@@ -97,27 +98,42 @@ export default function SidebarAgronomo({ visible, onClose }) {
 
                     <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
                         
-                        <Text style={styles.sectionTitle}>TÉCNICO & CAMPO</Text>
-                        <MenuItem icon="stats-chart" label="Meus Indicadores" screen="ConsultorDashboard" />
-                        <MenuItem icon="people-outline" label="Clientes" screen="Clientes" />
-                        <MenuItem icon="home-outline" label="Propriedades" screen="Propriedades" />
-                        <MenuItem icon="map-outline" label="Áreas / Talhões" screen="TalhoesAgronomo" />
-                        <MenuItem icon="camera-outline" label="Monitoramento" screen="Monitoramento" />
-                        <MenuItem icon="medkit-outline" label="Diagnósticos" screen="Diagnosticos" />
-                        <MenuItem icon="earth-outline" label="Manejo" screen="AgronomistReceitas" />
-                        <MenuItem icon="shield-checkmark-outline" label="Aplicações" screen="AgronomistReceitas" />
+                        {FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO ? (
+                            <>
+                                <Text style={styles.sectionTitle}>TÉCNICO & CAMPO</Text>
+                                <MenuItem icon="stats-chart" label="Meus Indicadores" screen="ConsultorDashboard" />
+                                <MenuItem icon="people-outline" label="Clientes" screen="Clientes" />
+                                <MenuItem icon="home-outline" label="Propriedades" screen="Propriedades" />
+                                <MenuItem icon="map-outline" label="Áreas / Talhões" screen="TalhoesAgronomo" />
+                                <MenuItem icon="camera-outline" label="Monitoramento" screen="Monitoramento" />
+                                <MenuItem icon="medkit-outline" label="Diagnósticos" screen="Diagnosticos" />
+                                <MenuItem icon="earth-outline" label="Manejo" screen="AgronomistReceitas" />
+                                <MenuItem icon="shield-checkmark-outline" label="Aplicações" screen="AgronomistReceitas" />
 
-                        <View style={styles.divider} />
-                        <Text style={styles.sectionTitle}>RECOMENDAÇÃO</Text>
-                        <MenuItem icon="receipt-outline" label="Receitas" screen="AgronomistReceitas" />
-                        <MenuItem icon="document-text-outline" label="Prescrições" screen="CreateRecommendation" />
-                        <MenuItem icon="library-outline" label="Biblioteca Global" screen="BibliotecaGlobal" />
+                                <View style={styles.divider} />
+                                <Text style={styles.sectionTitle}>RECOMENDAÇÃO</Text>
+                                <MenuItem icon="receipt-outline" label="Receitas" screen="AgronomistReceitas" />
+                                <MenuItem icon="document-text-outline" label="Prescrições" screen="CreateRecommendation" />
+                                {FEATURE_FLAGS.FASE_3_IA_E_AVANCADO && (
+                                    <MenuItem icon="library-outline" label="Biblioteca Global" screen="BibliotecaGlobal" />
+                                )}
+                            </>
+                        ) : (
+                            <View style={{ paddingHorizontal: 20, paddingVertical: 16 }}>
+                                <Text style={{ color: '#10B981', fontWeight: 'bold', fontSize: 13, marginBottom: 6 }}>
+                                    MÓDULO EM PREPARAÇÃO
+                                </Text>
+                                <Text style={{ color: 'rgba(255,255,255,0.75)', fontSize: 13, lineHeight: 19 }}>
+                                    Os recursos exclusivos do Portal do Agrônomo serão liberados na Fase 2.
+                                </Text>
+                            </View>
+                        )}
 
                         <View style={styles.divider} />
                         <Text style={styles.sectionTitle}>CONFIGURAÇÕES</Text>
                         <MenuItem icon="person-outline" label="Meu Perfil" screen="Profile" />
-                        <MenuItem icon="settings-outline" label="Ajustes do App" screen="Home" />
-                        <MenuItem icon="cloud-offline-outline" label="Sincronização" screen="Home" />
+                        <MenuItem icon="settings-outline" label="Ajustes do App" screen="Settings" />
+                        <MenuItem icon="cloud-offline-outline" label="Sincronização" screen="Sync" />
 
                     </ScrollView>
 
