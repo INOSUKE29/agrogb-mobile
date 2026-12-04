@@ -17,4 +17,10 @@ Backups/
 Output/
 apps/desktop/release/
 patch_*.js
+!apps/mobile/scripts/patch_expo_gradle.js
 apps/desktop/check_db*.js
+keystore_base64.txt
+*.keystore
+*.jks
+apps/mobile/mockups/*.rar
+apps/mobile/mockups/*.zip

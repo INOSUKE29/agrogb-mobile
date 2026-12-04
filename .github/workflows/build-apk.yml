@@ -16,7 +16,13 @@ jobs:
   build:
     name: Gerar APK Android via Gradle
     runs-on: ubuntu-latest
-    
+
+    env:
+      # Isola o app mobile do workspace da raiz e desativa hooks locais do Husky na CI
+      NPM_CONFIG_WORKSPACES: "false"
+      HUSKY: "0"
+      CI: "true"
+
     defaults:
       run:
         working-directory: apps/mobile
@@ -38,8 +44,17 @@ jobs:
           cache: 'npm'
           cache-dependency-path: apps/mobile/package-lock.json
 
-      - name: 📦 Instalando Dependências do AgroGB
-        run: npm ci || (npm install --package-lock-only --no-audit --no-fund && npm ci)
+      - name: 📦 Instalando Dependências do AgroGB (Isolado do Workspace Raiz)
+        run: npm ci --workspaces=false --no-audit --no-fund
+
+      - name: 🔧 Aplicando Patch Expo Gradle
+        run: node scripts/patch_expo_gradle.js
+
+      - name: 🔍 Validando Bundle JS Android (Metro)
+        run: |
+          rm -rf /tmp/agrogb-bundle-check
+          npx expo export --platform android --output-dir /tmp/agrogb-bundle-check
+          rm -rf /tmp/agrogb-bundle-check
 
       - name: 🧹 Limpando Cache do Metro
         run: rm -rf node_modules/.cache
@@ -72,7 +87,7 @@ jobs:
             apps/mobile/android/build/reports/
           retention-days: 1
 
-      - name: 🔐 Processando Keystore Dinâmico e Otimizando (Zipalign + Signer)
+      - name: 🔐 Alinhando, Assinando e Verificando o APK (Zipalign + Apksigner)
         working-directory: apps/mobile/android/app/build/outputs/apk/release
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE }}
@@ -80,40 +95,66 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "⚠️ Secret ANDROID_KEYSTORE não encontrado. O APK permanecerá assinado em Debug."
-            # Mudar o nome apenas para não quebrar a proxima etapa de artefato
-            mv app-release.apk app-release-unsigned.apk
+          set -euo pipefail
+
+          # 1. Localizar APK gerado pelo Gradle
+          if [ -f "app-release.apk" ]; then
+            SOURCE_APK="app-release.apk"
+          elif [ -f "app-release-unsigned.apk" ]; then
+            SOURCE_APK="app-release-unsigned.apk"
           else
-            echo "🔒 Secret encontrado! Aplicando Zipalign e Apksigner criptográfico."
-            
-            # 1. Obter utilitários do build-tools instalado
-            BUILD_TOOLS_DIR=$ANDROID_HOME/build-tools/34.0.0
-            
-            # 2. Zipalign (Alinhamento OBRIGATÓRIO de 4 bytes)
-            $BUILD_TOOLS_DIR/zipalign -v -p 4 app-release.apk app-release-aligned.apk
-            
-            # 3. Decodificando Keystore temporário do Base64
+            echo "❌ Nenhum APK release encontrado em $(pwd):"
+            ls -la
+            exit 1
+          fi
+          echo "✅ APK base localizado: $SOURCE_APK"
+
+          # 2. Localizar automaticamente a versão mais recente do Android build-tools
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$BUILD_TOOLS_DIR" ] || [ ! -x "$BUILD_TOOLS_DIR/zipalign" ] || [ ! -x "$BUILD_TOOLS_DIR/apksigner" ]; then
+            echo "❌ build-tools (zipalign/apksigner) não encontrado em $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          echo "🔧 Usando build-tools: $BUILD_TOOLS_DIR"
+
+          # 3. Alinhamento obrigatório de 4 bytes (zipalign)
+          "$BUILD_TOOLS_DIR/zipalign" -f -v -p 4 "$SOURCE_APK" app-release-aligned.apk
+
+          # 4. Assinatura (Release oficial via Secrets ou chave temporária de teste para instalação no celular)
+          if [ -n "${KEYSTORE_B64:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            echo "🔒 Secrets de assinatura completos. Assinando APK Release oficial."
             echo "$KEYSTORE_B64" | base64 --decode > release.keystore
-            
-            # 4. Assinando
-            $BUILD_TOOLS_DIR/apksigner sign --ks release.keystore \
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks release.keystore \
               --ks-key-alias "$KEY_ALIAS" \
               --ks-pass "pass:$KEYSTORE_PASSWORD" \
               --key-pass "pass:$KEY_PASSWORD" \
-              --out app-release-signed.apk \
+              --out AgroGB-v1.0.0-release.apk \
               app-release-aligned.apk
-              
-            # Substitui para que o artefato final seja a versão assinada
-            mv app-release-signed.apk app-release-unsigned.apk
-            
-            # Limpeza do keystore por segurança
-            rm release.keystore
+            rm -f release.keystore
+          else
+            echo "⚠️ Secrets de keystore ausentes ou incompletos. Assinando com chave de teste (debug/QA) para permitir instalação no celular."
+            keytool -genkeypair -v -keystore qa-test.keystore \
+              -storepass android -keypass android -alias agrogb-qa \
+              -keyalg RSA -keysize 2048 -validity 365 \
+              -dname "CN=AgroGB QA, OU=Mobile, O=AgroGB, L=BR, S=SP, C=BR"
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks qa-test.keystore \
+              --ks-key-alias agrogb-qa \
+              --ks-pass pass:android \
+              --key-pass pass:android \
+              --out AgroGB-v1.0.0-release.apk \
+              app-release-aligned.apk
+            rm -f qa-test.keystore
           fi
+
+          # 5. Verificação criptográfica obrigatória do APK final
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose AgroGB-v1.0.0-release.apk
+          ls -lh AgroGB-v1.0.0-release.apk
 
       - name: 📤 Salvando o APK Otimizado no GitHub
         uses: actions/upload-artifact@v4
         with:
           name: AgroGB-v1.0.0-Release
-          path: apps/mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          path: apps/mobile/android/app/build/outputs/apk/release/AgroGB-v1.0.0-release.apk
           retention-days: 15
