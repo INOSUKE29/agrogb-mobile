@@ -39,7 +39,7 @@ jobs:
           cache-dependency-path: apps/mobile/package-lock.json
 
       - name: 📦 Instalando Dependências do AgroGB
-        run: npm ci
+        run: npm ci || (npm install --package-lock-only --no-audit --no-fund && npm ci)
 
       - name: 🧹 Limpando Cache do Metro
         run: rm -rf node_modules/.cache
