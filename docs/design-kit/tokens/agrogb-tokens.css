@@ -1,0 +1,59 @@
+/* ==========================================================================
+   AgroGB Design Kit — Tokens Oficiais (Espelho de SolarLightTheme.js)
+   Identidade visual de alto contraste para leitura sob sol forte no campo.
+   ========================================================================== */
+
+:root {
+  /* Cabeçalhos / Hero / Login (Verde-Floresta) */
+  --agrogb-login-bg: #0D1B14;
+  --agrogb-hero-start: #166534;
+  --agrogb-hero-mid: #114226;
+  --agrogb-hero-end: #0D1B14;
+  --agrogb-header-gradient: linear-gradient(160deg, #166534 0%, #114226 55%, #0D1B14 100%);
+
+  /* Corpo e Superfícies (Alto Contraste) */
+  --agrogb-bg: #F8FAFC;
+  --agrogb-surface: #FFFFFF;
+  --agrogb-card: #FFFFFF;
+  --agrogb-card-alt: #F1F5F9;
+  --agrogb-border: #E2E8F0;
+  --agrogb-input-border: #CBD5E1;
+
+  /* Ações e Destaque */
+  --agrogb-primary: #15803D;
+  --agrogb-primary-dark: #166534;
+  --agrogb-accent: #22C55E;
+  --agrogb-green-mint: #86EFAC;
+
+  /* Tipografia sobre claro */
+  --agrogb-text-primary: #0F172A;
+  --agrogb-text-secondary: #475569;
+  --agrogb-text-muted: #64748B;
+  --agrogb-text-on-primary: #FFFFFF;
+  --agrogb-footer-tagline: #CBD5E1;
+
+  /* Status e Confiança */
+  --agrogb-trust-bg: #ECFDF5;
+  --agrogb-trust-border: #A7F3D0;
+  --agrogb-trust-text: #065F46;
+  --agrogb-amber-bg: #FEF3C7;
+  --agrogb-amber: #D97706;
+  --agrogb-danger: #EF4444;
+  --agrogb-danger-bg: #FEE2E2;
+
+  /* Acessibilidade e Métricas Mobile (ADS #18) */
+  --agrogb-font-min: 16px;
+  --agrogb-touch-min: 48px;
+  --agrogb-radius-sm: 12px;
+  --agrogb-radius-md: 16px;
+  --agrogb-radius-lg: 18px;
+  --agrogb-radius-hero: 26px;
+
+  /* Sombras */
+  --agrogb-shadow-card: 0 3px 10px rgba(15, 23, 42, 0.06);
+  --agrogb-shadow-dock: 0 -6px 18px rgba(15, 23, 42, 0.08);
+  --agrogb-shadow-fab: 0 6px 14px rgba(21, 128, 61, 0.35);
+
+  /* Versão Unificada */
+  --agrogb-version: "v1.0.0 Beta";
+}

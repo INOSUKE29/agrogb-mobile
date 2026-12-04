@@ -1,26 +1,34 @@
-# DIRETRIZES GERAIS DA IA (AGROGB)
+# DIRETRIZES GERAIS DA IA (AGROGB) — MODO ECONÔMICO E GOVERNANÇA
 
-Você, como assistente de IA atuando neste workspace (AgroGB), **DEVE** seguir rigorosamente as regras abaixo. Nenhuma modificação de código está isenta destas regras.
+Você, como assistente de IA atuando neste workspace (AgroGB), **DEVE** seguir rigorosamente as regras abaixo. Nenhuma modificação de código está isenta destas diretrizes.
 
-## REGRAS INQUEBRÁVEIS DE ARQUITETURA E DESENVOLVIMENTO
+## 1. MODO ECONÔMICO OBRIGATÓRIO (ECONOMIA DE CONTEXTO E ESCOPO)
+
+1. **PROIBIÇÃO DE VARREDURA GERAL DO REPOSITÓRIO:**
+   - É proibido listar recursivamente ou inspecionar arquivos fora do escopo solicitado.
+   - Leia **APENAS** os arquivos explicitamente listados pelo usuário em `Leia APENAS:` (ou diretamente necessários ao arquivo-alvo informado).
+2. **PROIBIÇÃO DE EXECUÇÃO GLOBAL DE LINT E TESTES PELO AGENTE:**
+   - **NÃO** execute `lint`, `eslint` ou `jest` globais no repositório — a validação de lint e testes será executada pelo usuário diretamente no PowerShell, salvo solicitação explícita em contrário.
+3. **RESPOSTA FINAL ENXUTA:**
+   - Entregue apenas a lista exata de arquivos criados/alterados (com links) e o **Status do Gate** (`CANDIDATO A APROVAÇÃO` ou `BLOQUEADO`), sem resumos extensos.
+4. **BLOQUEIO DE ALTERAÇÕES FORA DO ESCOPO:**
+   - É estritamente proibido alterar rotas (`AppNavigator` / `App.js`), tabelas SQLite, schema/RLS do Supabase ou outros módulos sem pedido explícito.
+
+## 2. REGRAS INQUEBRÁVEIS DE ARQUITETURA E DESENVOLVIMENTO
 
 1. **MAPEAMENTO PRÉVIO OBRIGATÓRIO:**
-   - Nenhuma nova tela, componente ou funcionalidade principal pode ser criada ou codificada sem que exista uma **Especificação Funcional** prévia correspondente no diretório `docs/telas/`.
-
+   - Nenhuma nova tela, componente ou funcionalidade principal pode ser criada sem especificação prévia em `docs/telas/`.
 2. **CRIAÇÃO DE CAMPOS E BANCO DE DADOS:**
-   - Nenhum campo novo pode ser adicionado ao sistema sem definir claramente: *Origem, Destino, Tipo, Regra de Validação (Lógica e Técnica) e Finalidade*.
-   - Nenhuma tabela do banco de dados local (SQLite) ou nuvem (Supabase) pode ser alterada sem verificar a Matriz de Rastreabilidade (`docs/dados/08_MATRIZ_DE_RASTREABILIDADE.md`) para entender o impacto cruzado.
-
+   - Nenhum campo novo pode ser adicionado sem definir *Origem, Destino, Tipo, Regra de Validação e Finalidade*.
+   - Nenhuma tabela SQLite ou Supabase pode ser alterada sem checar `docs/dados/08_MATRIZ_DE_RASTREABILIDADE.md`.
 3. **CONSULTA ANTES DE AÇÃO:**
-   - **Antes** de alterar o código de qualquer tela existente, você DEVE buscar e ler a documentação da referida tela dentro do repositório `docs/telas/` ou `docs/modulos/` para garantir que o ciclo de vida, as permissões e o formato dos dados sejam respeitados e não ocorram quebras acidentais do fluxo ou do modo *Offline-First* (`sync_outbox`).
-
-4. **QUALIDADE DE CONCLUSÃO:**
-   - Nenhuma funcionalidade pode ser considerada "concluída" ou apresentada ao usuário sem passar por testes funcionais lógicos. A IA não pode improvisar ou adotar atalhos (*mockups* vazios, telas bonitas porém inertes). Todo botão e todo formulário *DEVE* estar ligado à persistência de dados.
-
-5. **EXPERIÊNCIA DE USUÁRIO (UX) E VALIDAÇÃO:**
-   - Para formulários: Validações invasivas acontecem no `Blur` ou `Submit`, NUNCA no `onChangeText`.
-   - Modais de busca (ex: `SmartAutocomplete`) usam gavetas inferiores animadas (BottomSheet).
-   - Inputs de texto (ex: barra de pesquisa) que ficam sobre fundos escuros **devem** ser forçados a ter fundo branco/claro com texto contrastante (preto).
+   - Consulte `docs/regras/REGRAS_DE_OURO_E_ESTILOS.md` e a especificação da tela antes de alterar UI ou fluxo *Offline-First* (`sync_outbox` / `SyncWorker.js`).
+4. **QUALIDADE E PERSISTÊNCIA REAL:**
+   - Proibido entregar mockups inertes ou código morto/comentado (zero patch sobre patch). Botões e formulários devem estar ligados à persistência real.
+5. **UX, ACESSIBILIDADE E VALIDAÇÃO:**
+   - Validações invasivas acontecem apenas em `onBlur` ou `onSubmit`, nunca em `onChangeText`.
+   - Modais de busca (`SmartAutocomplete`) usam BottomSheet animado.
+   - Inputs de texto utilizam sempre alto contraste via `SolarLightTheme` / `ThemeContext` (fundo `#FFFFFF`, texto `#0F172A`, placeholder `#64748B`, fonte `>= 16px`, touch target `>= 48x48dp`).
 
 ---
-*Assinado: Sistema de Controle Arquitetural AgroGB (Governança)*
+*Referências complementares: `docs/regras/REGRAS_DE_OURO_E_ESTILOS.md`, `docs/REGRAS_DE_OURO_AGROGB.md` e `docs/AGROGB_DEVELOPMENT_STANDARD.md`.*

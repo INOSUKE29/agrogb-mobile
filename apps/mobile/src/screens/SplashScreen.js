@@ -1,183 +1,227 @@
-import React, { useEffect } from 'react';
-import { StyleSheet, View, Text, ImageBackground, Image, Dimensions } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import * as Animatable from 'react-native-animatable';
-import { StatusBar } from 'expo-status-bar';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+    Animated,
+    Image,
+    StatusBar,
+    StyleSheet,
+    Text,
+    View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+import { useTheme } from '../theme/ThemeContext';
 
-const { width, height } = Dimensions.get('window');
+const OFFICIAL_LOGO = require('../../assets/logo_agrogb_oficial.png');
+
+const SPLASH_TAGLINES = [
+    { prefix: 'Gestão ', highlight: 'inteligente', suffix: ' para o campo' },
+    { prefix: 'Seus dados ', highlight: 'seguros', suffix: ', online ou offline' },
+    { prefix: 'Preparando ', highlight: 'ambiente local', suffix: ' da propriedade...' },
+];
+
+const APP_VERSION = 'v1.0.0 Beta';
+const SPLASH_DURATION_MS = 2800;
 
 export default function SplashScreen({ onFinish }) {
-    useEffect(() => {
-        // Simula carregamento de recursos/sessão
-        const timer = setTimeout(() => {
-            if (onFinish) onFinish();
-        }, 3500); // 3.5 segundos para o efeito premium
+    const { colors } = useTheme();
+    const [taglineIndex, setTaglineIndex] = useState(0);
+    const progressAnim = useRef(new Animated.Value(0)).current;
+    const fadeAnim = useRef(new Animated.Value(0)).current;
 
-        return () => clearTimeout(timer);
-    }, [onFinish]);
+    useEffect(() => {
+        Animated.timing(fadeAnim, {
+            toValue: 1,
+            duration: 600,
+            useNativeDriver: true,
+        }).start();
+
+        Animated.timing(progressAnim, {
+            toValue: 1,
+            duration: SPLASH_DURATION_MS - 300,
+            useNativeDriver: false,
+        }).start();
+
+        const taglineInterval = setInterval(() => {
+            setTaglineIndex((prev) => (prev + 1) % SPLASH_TAGLINES.length);
+        }, 950);
+
+        const finishTimer = setTimeout(() => {
+            if (typeof onFinish === 'function') {
+                onFinish();
+            }
+        }, SPLASH_DURATION_MS);
+
+        return () => {
+            clearInterval(taglineInterval);
+            clearTimeout(finishTimer);
+        };
+    }, [fadeAnim, onFinish, progressAnim]);
+
+    const barWidth = progressAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: ['8%', '100%'],
+    });
+
+    const currentTagline = SPLASH_TAGLINES[taglineIndex];
 
     return (
-        <View style={styles.container}>
-            <StatusBar style="light" transparent />
-            <ImageBackground 
-                source={require('../../assets/splash_premium.jpg')} 
-                style={styles.background}
-                resizeMode="cover"
-            >
-                <LinearGradient
-                    colors={['transparent', 'rgba(0,0,0,0.8)', '#000']}
-                    style={styles.gradient}
+        <SafeAreaView style={[styles.container, { backgroundColor: colors.loginBg }]}>
+            <StatusBar barStyle="light-content" backgroundColor={colors.loginBg} />
+
+            <View pointerEvents="none" style={styles.bgArtTop}>
+                <Svg width="100%" height="280" viewBox="0 0 412 280" fill="none">
+                    <Path
+                        d="M0 190 Q 110 145 215 180 T 412 166"
+                        stroke={colors.accent}
+                        strokeWidth="2"
+                        opacity={0.14}
+                    />
+                    <Path
+                        d="M0 218 Q 130 172 245 204 T 412 192"
+                        stroke={colors.accent}
+                        strokeWidth="1.5"
+                        opacity={0.12}
+                    />
+                    <Path
+                        d="M0 244 Q 150 200 265 228 T 412 218"
+                        stroke={colors.accent}
+                        strokeWidth="1.5"
+                        opacity={0.1}
+                    />
+                </Svg>
+            </View>
+
+            <View pointerEvents="none" style={styles.bgArtBottom}>
+                <Svg width="100%" height="200" viewBox="0 0 412 200" fill="none">
+                    <Path
+                        d="M0 120 Q 120 75 230 108 T 412 96"
+                        stroke={colors.accent}
+                        strokeWidth="1.6"
+                        opacity={0.1}
+                    />
+                    <Path
+                        d="M0 154 Q 145 110 260 140 T 412 128"
+                        stroke={colors.accent}
+                        strokeWidth="1.4"
+                        opacity={0.08}
+                    />
+                </Svg>
+            </View>
+
+            <Animated.View style={[styles.centerContent, { opacity: fadeAnim }]}>
+                <View pointerEvents="none" style={[styles.logoGlowOuter, { backgroundColor: colors.logoGlow }]} />
+                <View pointerEvents="none" style={[styles.logoGlowInner, { backgroundColor: colors.loginGlowInner }]} />
+                <Image
+                    testID="splash-official-logo"
+                    source={OFFICIAL_LOGO}
+                    style={styles.logoImage}
+                    resizeMode="contain"
+                    accessibilityLabel="Logotipo oficial AgroGB"
+                />
+
+                <Text
+                    testID="splash-tagline"
+                    style={[styles.tagline, { color: colors.footerTagline }]}
                 >
-                    <View style={styles.content}>
-                        <Animatable.View 
-                            animation="fadeInDown" 
-                            duration={1500} 
-                            style={styles.logoContainer}
-                        >
-                            <View style={styles.logoCircle}>
-                                <Image 
-                                    source={require('../../assets/icon.png')} 
-                                    style={styles.logo}
-                                    resizeMode="contain"
-                                />
-                            </View>
-                        </Animatable.View>
+                    {currentTagline.prefix}
+                    <Text style={{ color: colors.accent, fontWeight: '800' }}>
+                        {currentTagline.highlight}
+                    </Text>
+                    {currentTagline.suffix}
+                </Text>
 
-                        <Animatable.View 
-                            animation="fadeInUp" 
-                            duration={1500} 
-                            delay={500}
-                            style={styles.textContainer}
-                        >
-                            <Text style={styles.title}>AgroGB</Text>
-                            <Text style={styles.subtitle}>ENTERPRISE DIAMOND PRO</Text>
-                            
-                            <View style={styles.versionBadge}>
-                                <Text style={styles.versionText}>v7.0 STABLE</Text>
-                            </View>
-                        </Animatable.View>
+                <View style={[styles.loaderTrack, { backgroundColor: colors.splashTrackBg }]}>
+                    <Animated.View
+                        testID="splash-progress-bar"
+                        style={[
+                            styles.loaderFill,
+                            {
+                                width: barWidth,
+                                backgroundColor: colors.accent,
+                            },
+                        ]}
+                    />
+                </View>
+            </Animated.View>
 
-                        <Animatable.View 
-                            animation="fadeIn" 
-                            duration={1000} 
-                            delay={2000}
-                            style={styles.footer}
-                        >
-                            <Text style={styles.footerText}>SISTEMA DE GESTÃO RURAL INTELIGENTE</Text>
-                            <View style={styles.loaderBarContainer}>
-                                <Animatable.View 
-                                    animation={{
-                                        from: { width: 0 },
-                                        to: { width: '100%' }
-                                    }}
-                                    duration={3000}
-                                    easing="ease-in-out"
-                                    style={styles.loaderBar}
-                                />
-                            </View>
-                        </Animatable.View>
-                    </View>
-                </LinearGradient>
-            </ImageBackground>
-        </View>
+            <View style={styles.footer}>
+                <Text testID="splash-version" style={[styles.versionText, { color: colors.textMuted }]}>
+                    AgroGB • {APP_VERSION}
+                </Text>
+            </View>
+        </SafeAreaView>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#000',
-    },
-    background: {
-        flex: 1,
-        width: width,
-        height: height,
-    },
-    gradient: {
-        flex: 1,
-        justifyContent: 'center',
+        justifyContent: 'space-between',
         alignItems: 'center',
+        paddingHorizontal: 28,
+        paddingVertical: 28,
     },
-    content: {
+    bgArtTop: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+    },
+    bgArtBottom: {
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+    },
+    centerContent: {
         flex: 1,
         width: '100%',
         justifyContent: 'center',
         alignItems: 'center',
-        paddingHorizontal: 40,
     },
-    logoContainer: {
-        marginBottom: 30,
+    logoGlowOuter: {
+        position: 'absolute',
+        width: 260,
+        height: 260,
+        borderRadius: 130,
     },
-    logoCircle: {
-        width: 120,
-        height: 120,
-        borderRadius: 60,
-        backgroundColor: 'rgba(255,255,255,0.15)',
-        justifyContent: 'center',
-        alignItems: 'center',
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.3)',
+    logoGlowInner: {
+        position: 'absolute',
+        width: 186,
+        height: 186,
+        borderRadius: 93,
+    },
+    logoImage: {
+        width: 210,
+        height: 210,
+        marginBottom: 14,
+    },
+    tagline: {
+        fontSize: 16,
+        fontWeight: '600',
+        textAlign: 'center',
+        lineHeight: 23,
+        paddingHorizontal: 14,
+        marginBottom: 26,
+    },
+    loaderTrack: {
+        width: 196,
+        height: 5,
+        borderRadius: 999,
         overflow: 'hidden',
     },
-    logo: {
-        width: 80,
-        height: 80,
-    },
-    textContainer: {
-        alignItems: 'center',
-    },
-    title: {
-        fontSize: 42,
-        fontWeight: '900',
-        color: '#FFF',
-        letterSpacing: 4,
-        textShadowColor: 'rgba(0, 0, 0, 0.75)',
-        textShadowOffset: { width: -1, height: 1 },
-        textShadowRadius: 10,
-    },
-    subtitle: {
-        fontSize: 12,
-        fontWeight: '700',
-        color: '#10B981',
-        letterSpacing: 3,
-        marginTop: 5,
-    },
-    versionBadge: {
-        backgroundColor: 'rgba(255,255,255,0.1)',
-        paddingHorizontal: 12,
-        paddingVertical: 4,
-        borderRadius: 20,
-        marginTop: 20,
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.2)',
-    },
-    versionText: {
-        fontSize: 10,
-        fontWeight: '900',
-        color: '#FFF',
+    loaderFill: {
+        height: '100%',
+        borderRadius: 999,
     },
     footer: {
-        position: 'absolute',
-        bottom: 60,
         width: '100%',
         alignItems: 'center',
+        paddingBottom: 6,
     },
-    footerText: {
-        fontSize: 10,
-        fontWeight: '800',
-        color: 'rgba(255,255,255,0.5)',
-        letterSpacing: 2,
-        marginBottom: 15,
+    versionText: {
+        fontSize: 12,
+        fontWeight: '700',
+        letterSpacing: 0.4,
     },
-    loaderBarContainer: {
-        width: '80%',
-        height: 3,
-        backgroundColor: 'rgba(255,255,255,0.1)',
-        borderRadius: 2,
-        overflow: 'hidden',
-    },
-    loaderBar: {
-        height: '100%',
-        backgroundColor: '#10B981',
-    }
 });

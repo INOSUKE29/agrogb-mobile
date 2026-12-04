@@ -1,49 +1,61 @@
-import React, { useState, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Dimensions, StatusBar as RNStatusBar, InteractionManager } from 'react-native';
+import React, { useState, useCallback, useEffect } from 'react';
+import {
+    InteractionManager,
+    RefreshControl,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import WeatherWidget from '../components/WeatherWidget';
-import { getDashboardStats } from '../database/database';
-import { syncTable } from '../services/supabase';
+import NetInfo from '@react-native-community/netinfo';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import SidebarAgricultor from '../components/SidebarAgricultor';
+
+import { executeQuery, getDashboardStats } from '../database/database';
+import { SyncWorker } from '../services/SyncWorker';
 import { useTheme } from '../theme/ThemeContext';
-import { useDashboardData } from '../hooks/useDashboardData';
 import { useAuth } from '../context/AuthContext';
-import ProductionChart from '../components/dashboard/ProductionChart';
-import FEATURE_FLAGS from '../config/featureFlags';
+import { useWeather } from '../context/WeatherContext';
+import { MODULE_ICONS } from '../constants/iconMap';
+import SidebarDrawer from '../components/SidebarDrawer';
+import BottomDock from '../components/BottomDock';
+import ServicesSheet from '../components/ui/ServicesSheet';
 
-const { width } = Dimensions.get('window');
+const CARD_WIDTH = 168;
+const CARD_GAP = 12;
 
-const AGRICULTOR_ATALHOS = [
-    { id: "add_cliente", label: "Adicionar Novo Cliente", icon: "person-add", screen: "ClienteForm", color: "#EC4899" },
-    FEATURE_FLAGS.FASE_3_IA_E_AVANCADO
-        ? { id: "add_insumo", label: "Novo Insumo", icon: "cube", screen: "BibliotecaForm", color: "#3B82F6" }
-        : { id: "estoque", label: "Estoque", icon: "cube", screen: "Estoque", color: "#3B82F6" },
-    { id: "add_venda", label: "Lançar Venda", icon: "cart", screen: "VendaForm", color: "#10B981" },
-    { id: "add_colheita", label: "Nova Colheita", icon: "basket", screen: "Colheita", color: "#F59E0B" },
-    { id: "add_encomenda", label: "Nova Encomenda", icon: "cube", screen: "NovaEncomenda", color: "#8B5CF6" },
-    FEATURE_FLAGS.OCULTAR_TELAS_LEGADAS
-        ? { id: "areas", label: "Áreas / Talhões", icon: "map", screen: "Areas", color: "#06B6D4" }
-        : { id: "catalogo", label: "Acessar Cadastro", icon: "library", screen: "Cadastro", color: "#06B6D4" },
-];
+function getInitials(name) {
+    const parts = String(name || 'BP')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+    if (parts.length === 0) return 'BP';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export default function HomeAgricultorScreen({ navigation }) {
-    const { theme } = useTheme();
-    const { user } = useAuth();
-    const { data: dashboardData } = useDashboardData();
-    const isDark = theme?.theme_mode === 'dark';
+    const { colors, metrics, touchTarget } = useTheme();
+    const { user, role } = useAuth();
+    const { weather } = useWeather() || {};
 
-    const THEME = {
-        bg: theme?.colors?.bg ?? '#091829',
-        headerBg: theme?.colors?.headerBg ?? ['#0D8C39', '#18B34A'],
-        cardBg: theme?.colors?.card ?? '#FFFFFF',
-        textMain: theme?.colors?.text ?? '#1F2937',
-        textSub: theme?.colors?.textMuted ?? '#6B7280',
-        primary: theme?.colors?.primary ?? '#059669',
-        accent: theme?.colors?.accent ?? '#10B981',
-        alert: theme?.colors?.warning ?? '#F59E0B'
-    };
+    const minTouchHeight = touchTarget?.minHeight || 48;
+    const minTouchWidth = touchTarget?.minWidth || 48;
+
+    const [status, setStatus] = useState('loading'); // 'loading' | 'success' | 'empty' | 'error'
+    const [errorMessage, setErrorMessage] = useState('');
+    const [refreshing, setRefreshing] = useState(false);
+    const [isOnline, setIsOnline] = useState(true);
+    const [pendingSyncCount, setPendingSyncCount] = useState(0);
+    const [farmName, setFarmName] = useState('');
+    const [showSummarySheet, setShowSummarySheet] = useState(true);
+    const [activeCarouselIdx, setActiveCarouselIdx] = useState(0);
+    const [drawerVisible, setDrawerVisible] = useState(false);
+    const [servicesVisible, setServicesVisible] = useState(false);
 
     const [stats, setStats] = useState({
         saldo: 0,
@@ -54,234 +66,1333 @@ export default function HomeAgricultorScreen({ navigation }) {
         pendentes: 0,
         alertasPendentes: 0,
         atendimentosHoje: 0,
-        recomendacoesPendentes: 0
+        recomendacoesPendentes: 0,
     });
-    const [drawerVisible, setDrawerVisible] = useState(false);
-    const [isReady, setIsReady] = useState(false); 
 
-    const loadStats = async () => {
-        const data = await getDashboardStats();
-        setStats(data);
+    useEffect(() => {
+        let mounted = true;
+        const unsubscribe = NetInfo.addEventListener((netState) => {
+            if (mounted) {
+                setIsOnline(netState?.isConnected !== false);
+            }
+        });
+
+        return () => {
+            mounted = false;
+            unsubscribe?.();
+        };
+    }, []);
+
+    const loadDashboardData = useCallback(async ({ isPullRefresh = false } = {}) => {
+        if (isPullRefresh) {
+            setRefreshing(true);
+        } else {
+            setStatus((prev) => (prev === 'success' ? prev : 'loading'));
+        }
+        setErrorMessage('');
+
+        try {
+            const [netState, dashboardStats] = await Promise.all([
+                NetInfo.fetch(),
+                getDashboardStats(),
+            ]);
+
+            setIsOnline(netState?.isConnected !== false);
+
+            const normalizedStats = {
+                saldo: Number(dashboardStats?.saldo || 0),
+                colheitaHoje: Number(dashboardStats?.colheitaHoje || 0),
+                vendasHoje: Number(dashboardStats?.vendasHoje || 0),
+                plantioAtivo: Number(dashboardStats?.plantioAtivo || 0),
+                maquinasAlert: Number(dashboardStats?.maquinasAlert || 0),
+                pendentes: Number(dashboardStats?.pendentes || 0),
+                alertasPendentes: Number(dashboardStats?.alertasPendentes || 0),
+                atendimentosHoje: Number(dashboardStats?.atendimentosHoje || 0),
+                recomendacoesPendentes: Number(dashboardStats?.recomendacoesPendentes || 0),
+            };
+            setStats(normalizedStats);
+
+            try {
+                const outboxRes = await executeQuery(
+                    "SELECT COUNT(*) as total FROM sync_outbox WHERE status != 'CONCLUIDO'"
+                );
+                if (outboxRes?.rows?.length > 0) {
+                    setPendingSyncCount(Number(outboxRes.rows.item(0).total || 0));
+                }
+            } catch (outboxErr) {
+                console.warn('[HomeAgricultorScreen] Falha ao ler sync_outbox:', outboxErr?.message || outboxErr);
+            }
+
+            try {
+                const farmRes = await executeQuery(
+                    'SELECT nome FROM v2_fazendas WHERE is_deleted IS NULL OR is_deleted = 0 ORDER BY id ASC LIMIT 1'
+                );
+                if (farmRes?.rows?.length > 0) {
+                    setFarmName(farmRes.rows.item(0).nome || '');
+                } else {
+                    const legacyFarmRes = await executeQuery('SELECT nome FROM fazendas ORDER BY id ASC LIMIT 1');
+                    setFarmName(legacyFarmRes?.rows?.length > 0 ? legacyFarmRes.rows.item(0).nome || '' : '');
+                }
+            } catch (farmErr) {
+                console.warn('[HomeAgricultorScreen] Falha ao ler propriedade:', farmErr?.message || farmErr);
+            }
+
+            const hasOperationalData =
+                normalizedStats.plantioAtivo > 0 ||
+                normalizedStats.colheitaHoje > 0 ||
+                normalizedStats.pendentes > 0 ||
+                normalizedStats.vendasHoje > 0 ||
+                normalizedStats.saldo !== 0;
+
+            setStatus(hasOperationalData ? 'success' : 'empty');
+
+            if (isPullRefresh && netState?.isConnected !== false) {
+                SyncWorker.run().catch((syncErr) => {
+                    console.warn('[HomeAgricultorScreen] Falha ao acionar SyncWorker:', syncErr?.message || syncErr);
+                });
+            }
+        } catch (err) {
+            console.error('[HomeAgricultorScreen] Erro ao carregar resumo:', err?.message || err);
+            setErrorMessage(
+                'Ocorreu uma falha ao ler os indicadores locais do banco de dados. Toque em "Tentar novamente" para recarregar o painel.'
+            );
+            setStatus('error');
+        } finally {
+            setRefreshing(false);
+        }
+    }, []);
+
+    useFocusEffect(
+        useCallback(() => {
+            const task = InteractionManager.runAfterInteractions(() => {
+                loadDashboardData();
+            });
+            return () => task.cancel();
+        }, [loadDashboardData])
+    );
+
+    const handleSyncPillPress = () => {
+        if (isOnline && pendingSyncCount > 0) {
+            SyncWorker.run().catch((err) => {
+                console.warn('[HomeAgricultorScreen] Erro ao disparar sync manual:', err?.message || err);
+            });
+        }
+        navigation.navigate('Sync');
     };
 
-    const autoSync = async () => {
-        const tables = ['colheitas', 'vendas', 'compras', 'plantio', 'custos', 'descarte', 'clientes', 'culturas', 'cadastro', 'maquinas', 'manutencao_frota', 'v2_monitoramentos', 'analise_ia', 'v2_monitoramentos_midia'];
-        for (const tab of tables) {
-            syncTable(tab).catch(err => console.log('Background sync error', tab, err));
+    const handleDockSelect = (tabId) => {
+        if (tabId === 'inicio') return;
+        if (tabId === 'campo') {
+            navigation.navigate('Plantio');
+            return;
+        }
+        if (tabId === 'monitorar') {
+            navigation.navigate('Monitoramento');
+            return;
+        }
+        if (tabId === 'financeiro' || tabId === 'extrato') {
+            navigation.navigate('FinanceiroDashboard');
+            return;
+        }
+        if (tabId === 'talhoes') {
+            navigation.navigate('Areas');
+            return;
+        }
+        if (tabId === 'servicos') {
+            setServicesVisible(true);
         }
     };
 
-    useFocusEffect(useCallback(() => {
-        const task = InteractionManager.runAfterInteractions(() => {
-            setIsReady(true);
-            setTimeout(() => {
-                loadStats();
-                autoSync();
-            }, 50);
-        });
-        return () => task.cancel();
-    }, []));
+    const producerName = user?.nome || user?.name || 'Produtor';
+    const roleLabel = String(role || '').toUpperCase() === 'AGRONOMO' ? 'Agrônomo' : 'Produtor';
 
-    const screenWidth = Dimensions.get('window').width;
-    const numColumns = 3;
-    const cardWidth = (screenWidth - 40 - ((numColumns - 1) * 16)) / numColumns;
+    const tempValue =
+        weather?.temp !== undefined && weather?.temp !== null
+            ? `${Math.round(weather.temp)}°C`
+            : '14°C';
+    const weatherCondition = weather?.description || weather?.condition || 'Clima de campo';
+    const rainChance =
+        weather?.rainChance !== undefined && weather?.rainChance !== null
+            ? `${Math.round(weather.rainChance)}%`
+            : weather?.humidity !== undefined && weather?.humidity !== null
+            ? `${Math.round(weather.humidity)}%`
+            : '15%';
+    const windSpeed =
+        weather?.windSpeed !== undefined && weather?.windSpeed !== null
+            ? `${Math.round(weather.windSpeed)} km/h`
+            : '9 km/h';
+    const primaryWeatherAlert =
+        Array.isArray(weather?.alerts) && weather.alerts.length > 0
+            ? weather.alerts[0]?.event || 'Alerta Climático'
+            : stats.alertasPendentes > 0
+            ? `${stats.alertasPendentes} Alerta(s)`
+            : 'Clima Estável';
 
-    const formatBRL = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const mostAccessedShortcuts = [
+        { id: 'plantio', label: 'Plantio', icon: MODULE_ICONS.plantio, screen: 'Plantio' },
+        { id: 'colheita', label: 'Colheita', icon: MODULE_ICONS.colheita, screen: 'Colheita' },
+        { id: 'pedidos', label: 'Pedidos', icon: MODULE_ICONS.pedidos, screen: 'Encomendas' },
+        { id: 'talhoes', label: 'Talhões', icon: MODULE_ICONS.talhoes, screen: 'Areas' },
+        { id: 'estoque', label: 'Estoque', icon: MODULE_ICONS.estoque, screen: 'Estoque' },
+        { id: 'agenda', label: 'Agenda', icon: MODULE_ICONS.agenda, screen: 'Tasks' },
+        { id: 'insumos', label: 'Insumos', icon: MODULE_ICONS.insumos, screen: 'Cadastro' },
+        {
+            id: 'personalizar',
+            label: 'Personalizar',
+            icon: MODULE_ICONS.personalizar,
+            isAlt: true,
+            onPress: () => setServicesVisible(true),
+        },
+    ];
+
+    const summaryCards = [
+        {
+            id: 'talhoes',
+            icon: MODULE_ICONS.talhoes,
+            tag: 'Ativos',
+            title: `${stats.plantioAtivo} talhões ativos`,
+            subtitle: 'Acompanhamento em dia',
+            footer: 'Abrir talhões',
+            amber: false,
+            onPress: () => navigation.navigate('Areas'),
+        },
+        {
+            id: 'colheita',
+            icon: MODULE_ICONS.colheita,
+            tag: 'Hoje',
+            title: `${stats.colheitaHoje} kg`,
+            subtitle: 'Colheita registrada hoje',
+            footer: 'Ver colheita',
+            amber: false,
+            onPress: () => navigation.navigate('Colheita'),
+        },
+        {
+            id: 'agenda',
+            icon: 'water-outline',
+            tag: 'Agenda',
+            title: `${stats.pendentes} atividades`,
+            subtitle: 'Manejo e pulverização',
+            footer: 'Ver agenda',
+            amber: false,
+            onPress: () => navigation.navigate('Tasks'),
+        },
+        {
+            id: 'alertas',
+            icon: 'warning-outline',
+            tag: stats.alertasPendentes > 0 || pendingSyncCount > 0 ? 'Alerta' : 'Em dia',
+            title:
+                stats.alertasPendentes > 0
+                    ? `${stats.alertasPendentes} aviso(s)`
+                    : pendingSyncCount > 0
+                    ? `${pendingSyncCount} na fila`
+                    : 'Tudo em dia',
+            subtitle:
+                stats.alertasPendentes > 0
+                    ? 'Atenção recomendada'
+                    : isOnline
+                    ? 'Sincronização ativa'
+                    : 'Aguardando rede',
+            footer: stats.alertasPendentes > 0 ? 'Ler aviso' : 'Abrir fila',
+            amber: true,
+            onPress: () =>
+                navigation.navigate(stats.alertasPendentes > 0 ? 'Pendencias' : 'Sync'),
+        },
+    ];
+
+    const handleCarouselScroll = (event) => {
+        const offsetX = event?.nativeEvent?.contentOffset?.x || 0;
+        const idx = Math.round(offsetX / (CARD_WIDTH + CARD_GAP));
+        const clamped = Math.max(0, Math.min(summaryCards.length - 1, idx));
+        if (clamped !== activeCarouselIdx) {
+            setActiveCarouselIdx(clamped);
+        }
+    };
+
+    const renderShortcutButton = (item) => (
+        <TouchableOpacity
+            key={item.id}
+            testID={`home-shortcut-${item.id}`}
+            accessibilityRole="button"
+            onPress={() => (item.onPress ? item.onPress() : navigation.navigate(item.screen))}
+            activeOpacity={0.78}
+            style={styles.shortcutItem}
+        >
+            <LinearGradient
+                colors={item.isAlt ? colors.circleBtnAltGrad : colors.circleBtnGrad}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={[
+                    styles.shortcutCircle,
+                    {
+                        borderColor: item.isAlt ? colors.circleBtnAltBorder : colors.circleBtnBorder,
+                        shadowColor: colors.loginBg,
+                    },
+                ]}
+            >
+                <Ionicons
+                    name={item.icon}
+                    size={item.isAlt ? 24 : 26}
+                    color={item.isAlt ? colors.greenMint : colors.textOnPrimary}
+                />
+            </LinearGradient>
+            <Text style={[styles.shortcutLabel, { color: colors.textOnPrimary }]} numberOfLines={1}>
+                {item.label}
+            </Text>
+        </TouchableOpacity>
+    );
 
     return (
-        <View style={[styles.container, { backgroundColor: THEME.bg }]}>
-            <RNStatusBar barStyle="light-content" backgroundColor={THEME.headerBg[0]} />
+        <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.loginBg }]}>
+            <StatusBar barStyle="light-content" backgroundColor={colors.loginBg} />
 
-            {/* 1. HEADER (Status Instantâneo) */}
-            <LinearGradient colors={THEME.headerBg} style={styles.header}>
-                <View style={styles.headerTop}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 15 }}>
-                            <TouchableOpacity onPress={() => setDrawerVisible(true)} style={styles.profileBtn}>
-                                <Ionicons name="menu" size={30} color="#FFF" />
-                            </TouchableOpacity>
-                            <View>
-                                <Text style={styles.salutation}>Olá, {user?.name || 'Bruno'} 👋</Text>
-                                <Text style={styles.subSalutation}>Bem-vindo ao seu painel</Text>
-                            </View>
-                        </View>
-                        <TouchableOpacity 
-                            onPress={() => navigation.navigate('Pendencias')} 
-                            style={styles.bellBtn}
+            <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={[styles.scrollContent, { backgroundColor: colors.bg }]}
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={() => loadDashboardData({ isPullRefresh: true })}
+                        tintColor={colors.accent}
+                        colors={[colors.primary]}
+                    />
+                }
+            >
+                {/* 1. FAIXA SUPERIOR (#0D1B14) */}
+                <View style={[styles.topStrip, { backgroundColor: colors.loginBg }]}>
+                    <TouchableOpacity
+                        testID="home-open-sidebar"
+                        accessibilityRole="button"
+                        accessibilityLabel="Abrir menu de conta e configurações"
+                        onPress={() => setDrawerVisible(true)}
+                        activeOpacity={0.8}
+                        style={[
+                            styles.profileTrigger,
+                            { minWidth: minTouchWidth, minHeight: minTouchHeight },
+                        ]}
+                    >
+                        <View
+                            style={[
+                                styles.avatarCircle,
+                                {
+                                    backgroundColor: colors.subStripBg,
+                                    borderColor: colors.accent,
+                                    shadowColor: colors.accent,
+                                },
+                            ]}
                         >
-                            <Ionicons name={stats.alertasPendentes > 0 ? "notifications" : "notifications-outline"} size={26} color="#FFF" />
-                            {stats.alertasPendentes > 0 && (
-                                <View style={styles.bellBadge}>
-                                    <Text style={styles.bellBadgeText}>{stats.alertasPendentes}</Text>
+                            <Text style={[styles.avatarText, { color: colors.greenMint }]}>
+                                {getInitials(producerName)}
+                            </Text>
+                        </View>
+                        <View style={styles.brandRow}>
+                            <LinearGradient
+                                colors={colors.miniLogoGrad}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 1 }}
+                                style={[
+                                    styles.miniLogo,
+                                    { borderColor: colors.miniLogoBorder },
+                                ]}
+                            >
+                                <Ionicons name="leaf" size={14} color={colors.textOnPrimary} />
+                            </LinearGradient>
+                            <Text style={[styles.brandText, { color: colors.textOnPrimary }]}>
+                                Agro
+                                <Text style={{ color: colors.accent }}>GB</Text>
+                            </Text>
+                        </View>
+                    </TouchableOpacity>
+
+                    <View style={styles.topRightActions}>
+                        <TouchableOpacity
+                            testID="home-sync-pill"
+                            accessibilityRole="button"
+                            accessibilityLabel="Status de sincronização"
+                            onPress={handleSyncPillPress}
+                            style={[
+                                styles.syncPill,
+                                {
+                                    backgroundColor: isOnline ? colors.syncPillBg : colors.amberBg,
+                                    borderColor: isOnline ? colors.syncPillBorder : colors.warning,
+                                },
+                            ]}
+                        >
+                            <View
+                                style={[
+                                    styles.syncDot,
+                                    {
+                                        backgroundColor: !isOnline
+                                            ? colors.warning
+                                            : pendingSyncCount > 0
+                                            ? colors.warning
+                                            : colors.accent,
+                                    },
+                                ]}
+                            />
+                            <Text
+                                style={[
+                                    styles.syncPillText,
+                                    { color: isOnline ? colors.greenMint : colors.warningDeep },
+                                ]}
+                            >
+                                {!isOnline
+                                    ? 'Offline'
+                                    : pendingSyncCount > 0
+                                    ? `Sync (${pendingSyncCount})`
+                                    : 'Sync'}
+                            </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            testID="home-notifications-button"
+                            accessibilityRole="button"
+                            accessibilityLabel="Notificações e pendências"
+                            onPress={() => navigation.navigate('Pendencias')}
+                            style={[
+                                styles.bellBtn,
+                                { minWidth: minTouchWidth, minHeight: minTouchHeight },
+                            ]}
+                        >
+                            <Ionicons
+                                name={stats.alertasPendentes > 0 ? 'notifications' : 'notifications-outline'}
+                                size={22}
+                                color={colors.textOnPrimary}
+                            />
+                            {stats.alertasPendentes > 0 ? (
+                                <View style={[styles.bellBadge, { backgroundColor: colors.accent }]}>
+                                    <Text style={[styles.bellBadgeText, { color: colors.bellBadgeText }]}>
+                                        {stats.alertasPendentes > 9 ? '9+' : stats.alertasPendentes}
+                                    </Text>
                                 </View>
-                            )}
+                            ) : null}
                         </TouchableOpacity>
                     </View>
-                    <View style={{ marginTop: 15, width: '100%', flexDirection: 'row', alignItems: 'center' }}>
-                        {/* Mini-widget de clima compacto */}
-                        <WeatherWidget compact={true} />
+                </View>
+
+                {/* SUBFAIXA (#14532D): NOME • PROPRIEDADE + PÍLULA PRODUTOR */}
+                <View
+                    style={[
+                        styles.subStrip,
+                        {
+                            backgroundColor: colors.subStripBg,
+                            borderBottomColor: colors.subStripBorder,
+                        },
+                    ]}
+                >
+                    <TouchableOpacity
+                        accessibilityRole="button"
+                        onPress={() => navigation.navigate('Propriedades')}
+                        style={styles.farmTrigger}
+                    >
+                        <Text
+                            style={[styles.subStripText, { color: colors.subStripText }]}
+                            numberOfLines={1}
+                        >
+                            {producerName} • {farmName || 'Definir propriedade'}
+                        </Text>
+                    </TouchableOpacity>
+                    <View style={[styles.rolePill, { backgroundColor: colors.roleBadgeBg }]}>
+                        <Text style={[styles.rolePillText, { color: colors.roleBadgeText }]}>
+                            {roleLabel}
+                        </Text>
                     </View>
                 </View>
-            </LinearGradient>
 
-            <View style={styles.content}>
-                {isReady ? (
-                    <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-
-                        {/* 2. CARDS DE RESUMO (Métricas de Impacto) */}
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.summaryCarousel}>
-                            <View style={[styles.summaryCard, { backgroundColor: theme?.colors?.card || '#1F2937', borderColor: theme?.colors?.border || '#374151' }]}>
-                                <View style={[styles.summaryIcon, { backgroundColor: 'rgba(59, 130, 246, 0.1)' }]}>
-                                    <Ionicons name="wallet" size={22} color="#3B82F6" />
-                                </View>
-                                <Text style={[styles.summaryTitle, { color: THEME.textSub }]}>VENDAS (HOJE)</Text>
-                                <Text style={[styles.summaryValue, { color: THEME.textMain }]}>{formatBRL(stats.vendasHoje || 0)}</Text>
+                {/* 2. HERO VERDE-FLORESTA EM DEGRADÊ (#166534 -> #0D1B14) */}
+                <LinearGradient
+                    colors={colors.heroGradientDuo}
+                    start={{ x: 0.1, y: 0 }}
+                    end={{ x: 0.5, y: 1 }}
+                    style={styles.heroSection}
+                >
+                    {/* CARD TRANSLÚCIDO DE CLIMA */}
+                    <TouchableOpacity
+                        testID="home-weather-bar"
+                        accessibilityRole="button"
+                        accessibilityLabel="Abrir inteligência climática"
+                        activeOpacity={0.85}
+                        onPress={() => navigation.navigate('Intelligence')}
+                        style={[
+                            styles.weatherBar,
+                            {
+                                backgroundColor: colors.weatherCardBg,
+                                borderColor: colors.weatherCardBorder,
+                                shadowColor: colors.loginBg,
+                            },
+                        ]}
+                    >
+                        <View style={styles.weatherLeft}>
+                            <View
+                                style={[
+                                    styles.weatherIco,
+                                    {
+                                        backgroundColor: colors.weatherIcoBg,
+                                        borderColor: colors.weatherIcoBorder,
+                                    },
+                                ]}
+                            >
+                                <Ionicons name="sunny-outline" size={26} color={colors.weatherSun} />
                             </View>
-                            <View style={[styles.summaryCard, { backgroundColor: theme?.colors?.card || '#1F2937', borderColor: theme?.colors?.border || '#374151' }]}>
-                                <View style={[styles.summaryIcon, { backgroundColor: 'rgba(245, 158, 11, 0.1)' }]}>
-                                    <Ionicons name="basket" size={22} color="#F59E0B" />
-                                </View>
-                                <Text style={[styles.summaryTitle, { color: THEME.textSub }]}>COLHEITA</Text>
-                                <Text style={[styles.summaryValue, { color: THEME.textMain }]}>{stats.colheitaHoje || 0} kg</Text>
-                            </View>
-                            <View style={[styles.summaryCard, { backgroundColor: theme?.colors?.card || '#1F2937', borderColor: theme?.colors?.border || '#374151' }]}>
-                                <View style={[styles.summaryIcon, { backgroundColor: 'rgba(16, 185, 129, 0.1)' }]}>
-                                    <Ionicons name="leaf" size={22} color="#10B981" />
-                                </View>
-                                <Text style={[styles.summaryTitle, { color: THEME.textSub }]}>PLANTIO ATIVO</Text>
-                                <Text style={[styles.summaryValue, { color: THEME.textMain }]}>{stats.plantioAtivo || 0} Áreas</Text>
-                            </View>
-                        </ScrollView>
-
-                        {/* 3. BLOCO DE RESOLUÇÃO DE PROBLEMAS */}
-                        <Text style={[styles.sectionTitle, { color: THEME.textSub, marginTop: 30 }]}>QUADRO OPERACIONAL</Text>
-                        <View style={styles.problemBlock}>
-                            <TouchableOpacity style={[styles.problemCard, { backgroundColor: theme?.colors?.card || '#1F2937', borderColor: theme?.colors?.border || '#374151' }]} onPress={() => navigation.navigate('Pendencias')}>
-                                <View style={styles.problemHeader}>
-                                    <Ionicons name="clipboard" size={24} color="#EF4444" />
-                                    <Text style={[styles.problemValue, { color: THEME.textMain }]}>{stats.pendentes || 0}</Text>
-                                </View>
-                                <Text style={[styles.problemLabel, { color: THEME.textSub }]}>Pendências Críticas</Text>
-                            </TouchableOpacity>
-                            
-                            <TouchableOpacity style={[styles.problemCard, { backgroundColor: theme?.colors?.card || '#1F2937', borderColor: theme?.colors?.border || '#374151' }]} onPress={() => navigation.navigate('Intelligence')}>
-                                <View style={styles.problemHeader}>
-                                    <Ionicons name="flash" size={24} color="#F59E0B" />
-                                    <Text style={[styles.problemValue, { color: THEME.textMain }]}>{stats.alertasPendentes || 0}</Text>
-                                </View>
-                                <Text style={[styles.problemLabel, { color: THEME.textSub }]}>Alertas IA (Clima)</Text>
-                            </TouchableOpacity>
-                        </View>
-
-                        {/* 4. AÇÕES RÁPIDAS */}
-                        <Text style={[styles.sectionTitle, { color: THEME.textSub, marginTop: 30 }]}>AÇÕES RÁPIDAS</Text>
-                        <View style={styles.grid}>
-                            {AGRICULTOR_ATALHOS.map((item) => (
-                                <TouchableOpacity
-                                    key={item.id}
-                                    style={[styles.actionCard, { width: cardWidth, backgroundColor: theme?.colors?.cardMenu || '#152235' }]}
-                                    onPress={() => navigation.navigate(item.screen)}
-                                    activeOpacity={0.7}
+                            <View style={styles.weatherTextWrap}>
+                                <Text
+                                    style={[styles.weatherTemp, { color: colors.textOnPrimary }]}
+                                    numberOfLines={1}
                                 >
-                                    <View style={styles.iconCirclePremium}>
-                                        <Ionicons name={item.icon} size={28} color={item.color || '#10B981'} />
-                                    </View>
-                                    <Text style={styles.cardTitle} numberOfLines={2}>{item.label}</Text>
-                                </TouchableOpacity>
-                            ))}
-                        </View>
-
-                        {/* 5. GRÁFICOS E INTELIGÊNCIA */}
-                        <View style={styles.chartSection}>
-                            <Text style={[styles.sectionTitle, { color: THEME.textSub }]}>PRODUÇÃO (ÚLTIMOS 7 DIAS)</Text>
-                            {dashboardData && <ProductionChart data={dashboardData.chartData} />}
-                        </View>
-
-                        {/* 6. ATIVIDADES RECENTES */}
-                        <Text style={[styles.sectionTitle, { color: THEME.textSub }]}>HISTÓRICO RECENTE</Text>
-                        <View style={[styles.timeline, { backgroundColor: theme?.colors?.card || '#1F2937', borderColor: theme?.colors?.border || '#374151' }]}>
-                            <View style={styles.timelineItem}>
-                                <View style={[styles.timelineDot, { backgroundColor: '#10B981' }]} />
-                                <View style={styles.timelineContent}>
-                                    <Text style={[styles.timelineText, { color: THEME.textMain }]}>Sincronização de dados concluída</Text>
-                                    <Text style={[styles.timelineTime, { color: THEME.textSub }]}>Hoje</Text>
-                                </View>
-                            </View>
-                            {/* Linha conectora */}
-                            <View style={[styles.timelineLine, { backgroundColor: theme?.colors?.border || '#374151' }]} />
-                            <View style={styles.timelineItem}>
-                                <View style={[styles.timelineDot, { backgroundColor: '#3B82F6' }]} />
-                                <View style={styles.timelineContent}>
-                                    <Text style={[styles.timelineText, { color: THEME.textMain }]}>Acesso ao sistema via dispositivo móvel</Text>
-                                    <Text style={[styles.timelineTime, { color: THEME.textSub }]}>Hoje</Text>
-                                </View>
+                                    {tempValue} • {weatherCondition}
+                                </Text>
+                                <Text
+                                    style={[styles.weatherSub, { color: colors.weatherSub }]}
+                                    numberOfLines={1}
+                                >
+                                    Chuva {rainChance} • Vento {windSpeed}
+                                </Text>
                             </View>
                         </View>
 
-                        <View style={styles.footer}>
-                            <Text style={styles.version}>AgroGB v8.0 • ERP Agrícola Inteligente</Text>
+                        <View
+                            style={[
+                                styles.alertPill,
+                                {
+                                    backgroundColor: colors.alertPillBg,
+                                    borderColor: colors.alertPillBorder,
+                                },
+                            ]}
+                        >
+                            <Ionicons name="warning-outline" size={14} color={colors.weatherSun} />
+                            <Text
+                                style={[styles.alertPillText, { color: colors.alertPillText }]}
+                                numberOfLines={1}
+                            >
+                                {primaryWeatherAlert}
+                            </Text>
                         </View>
-                    </ScrollView>
-                ) : (
-                    <View style={styles.loadingContainer}>
-                        <View style={[styles.skeletonBlock, { width: '100%', height: 100, marginBottom: 20 }]} />
-                        <View style={[styles.skeletonBlock, { width: '100%', height: 200, marginBottom: 20 }]} />
-                        <View style={[styles.skeletonBlock, { width: '100%', height: 200 }]} />
+                    </TouchableOpacity>
+
+                    {/* SEÇÃO MAIS ACESSADOS — GRADE 4x2 DE BOTÕES CIRCULARES 64x64 */}
+                    <View>
+                        <Text style={[styles.gridLabel, { color: colors.weatherSub }]}>
+                            MAIS ACESSADOS
+                        </Text>
+                        <View style={styles.shortcutGrid}>
+                            {mostAccessedShortcuts.map((item) => renderShortcutButton(item))}
+                        </View>
                     </View>
-                )}
-            </View>
 
-            <SidebarAgricultor visible={drawerVisible} onClose={() => setDrawerVisible(false)} />
-        </View>
+                    {/* BOTÃO PÍLULA BRANCO VER TODOS OS SERVIÇOS */}
+                    <View style={styles.allServicesWrap}>
+                        <TouchableOpacity
+                            testID="home-all-services-button"
+                            accessibilityRole="button"
+                            onPress={() => setServicesVisible(true)}
+                            activeOpacity={0.85}
+                            style={[
+                                styles.allServicesBtn,
+                                {
+                                    backgroundColor: colors.card,
+                                    shadowColor: colors.loginBg,
+                                    minHeight: 42,
+                                },
+                            ]}
+                        >
+                            <Ionicons name="chevron-down" size={16} color={colors.loginBg} />
+                            <Text style={[styles.allServicesText, { color: colors.loginBg }]}>
+                                Ver todos os serviços
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                </LinearGradient>
+
+                {/* 3. SHEET BRANCO RETRÁTIL (#F8FAFC) */}
+                <View
+                    style={[
+                        styles.bodySheet,
+                        {
+                            backgroundColor: colors.bg,
+                            shadowColor: colors.loginBg,
+                        },
+                    ]}
+                >
+                    <View style={[styles.dragHandle, { backgroundColor: colors.inputBorder }]} />
+
+                    {/* BANNER OFFLINE (ESTADO 5) */}
+                    {!isOnline ? (
+                        <View
+                            testID="home-offline-banner"
+                            style={[
+                                styles.offlineBanner,
+                                {
+                                    backgroundColor: colors.amberBg,
+                                    borderColor: colors.warning,
+                                },
+                            ]}
+                        >
+                            <Ionicons
+                                name="cloud-offline-outline"
+                                size={20}
+                                color={colors.warningDeep}
+                            />
+                            <Text style={[styles.offlineText, { color: colors.warningDeep }]}>
+                                Modo Offline • {pendingSyncCount} registro(s) aguardando conexão
+                            </Text>
+                        </View>
+                    ) : null}
+
+                    {/* CABEÇALHO RESUMO DO CAMPO + PÍLULA OCULTAR */}
+                    <View style={styles.secHead}>
+                        <Text style={[styles.secTitle, { color: colors.textPrimary }]}>
+                            Resumo do campo
+                        </Text>
+                        <TouchableOpacity
+                            testID="home-toggle-summary"
+                            accessibilityRole="button"
+                            onPress={() => setShowSummarySheet((prev) => !prev)}
+                            style={[
+                                styles.hideBtn,
+                                { backgroundColor: colors.hideBtnBg },
+                            ]}
+                        >
+                            <Text style={[styles.hideBtnText, { color: colors.hideBtnText }]}>
+                                {showSummarySheet ? 'Ocultar' : 'Exibir'}
+                            </Text>
+                            <Ionicons
+                                name={showSummarySheet ? 'chevron-down' : 'chevron-up'}
+                                size={14}
+                                color={colors.hideBtnText}
+                            />
+                        </TouchableOpacity>
+                    </View>
+
+                    {showSummarySheet ? (
+                        <>
+                            {/* ESTADO 1: LOADING */}
+                            {status === 'loading' ? (
+                                <View testID="home-loading-state" style={styles.skeletonRow}>
+                                    <View
+                                        style={[
+                                            styles.skeletonCard,
+                                            { backgroundColor: colors.bgSec, borderColor: colors.border },
+                                        ]}
+                                    />
+                                    <View
+                                        style={[
+                                            styles.skeletonCard,
+                                            { backgroundColor: colors.bgSec, borderColor: colors.border },
+                                        ]}
+                                    />
+                                </View>
+                            ) : null}
+
+                            {/* ESTADO 4: ERROR ACIONÁVEL */}
+                            {status === 'error' ? (
+                                <View
+                                    testID="home-error-state"
+                                    style={[
+                                        styles.stateCard,
+                                        {
+                                            backgroundColor: colors.dangerBg,
+                                            borderColor: colors.error,
+                                            borderRadius: metrics?.cardRadius || 18,
+                                        },
+                                    ]}
+                                >
+                                    <Ionicons name="alert-circle-outline" size={28} color={colors.error} />
+                                    <Text style={[styles.stateTitle, { color: colors.error }]}>
+                                        Não foi possível carregar o resumo
+                                    </Text>
+                                    <Text style={[styles.stateDesc, { color: colors.textPrimary }]}>
+                                        {errorMessage}
+                                    </Text>
+                                    <TouchableOpacity
+                                        testID="home-retry-button"
+                                        accessibilityRole="button"
+                                        onPress={() => loadDashboardData()}
+                                        style={[
+                                            styles.stateBtn,
+                                            {
+                                                backgroundColor: colors.primary,
+                                                minHeight: minTouchHeight,
+                                            },
+                                        ]}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.stateBtnText,
+                                                { color: colors.textOnPrimary },
+                                            ]}
+                                        >
+                                            Tentar novamente
+                                        </Text>
+                                    </TouchableOpacity>
+                                </View>
+                            ) : null}
+
+                            {/* ESTADO 3: EMPTY */}
+                            {status === 'empty' ? (
+                                <View
+                                    testID="home-empty-state"
+                                    style={[
+                                        styles.stateCard,
+                                        {
+                                            backgroundColor: colors.card,
+                                            borderColor: colors.border,
+                                            borderRadius: metrics?.cardRadius || 18,
+                                        },
+                                    ]}
+                                >
+                                    <Ionicons name="leaf-outline" size={30} color={colors.primary} />
+                                    <Text style={[styles.stateTitle, { color: colors.textPrimary }]}>
+                                        Sua propriedade está pronta para começar
+                                    </Text>
+                                    <Text style={[styles.stateDesc, { color: colors.textSecondary }]}>
+                                        Cadastre seu primeiro talhão ou registre um plantio para acompanhar os indicadores do campo aqui.
+                                    </Text>
+                                    <TouchableOpacity
+                                        testID="home-empty-cta"
+                                        accessibilityRole="button"
+                                        onPress={() => navigation.navigate('Areas')}
+                                        style={[
+                                            styles.stateBtn,
+                                            {
+                                                backgroundColor: colors.primary,
+                                                minHeight: minTouchHeight,
+                                            },
+                                        ]}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.stateBtnText,
+                                                { color: colors.textOnPrimary },
+                                            ]}
+                                        >
+                                            Cadastrar primeiro talhão
+                                        </Text>
+                                    </TouchableOpacity>
+                                </View>
+                            ) : null}
+
+                            {/* ESTADO 2: SUCCESS — CARROSSEL HORIZONTAL TIPO FOLHA */}
+                            {status === 'success' ? (
+                                <View>
+                                    <ScrollView
+                                        horizontal
+                                        showsHorizontalScrollIndicator={false}
+                                        contentContainerStyle={styles.leafTrack}
+                                        onScroll={handleCarouselScroll}
+                                        scrollEventThrottle={32}
+                                        decelerationRate="fast"
+                                    >
+                                        {summaryCards.map((card) => (
+                                            <TouchableOpacity
+                                                key={card.id}
+                                                testID={`home-leaf-card-${card.id}`}
+                                                activeOpacity={0.82}
+                                                onPress={card.onPress}
+                                                style={[
+                                                    styles.leafCard,
+                                                    {
+                                                        backgroundColor: card.amber
+                                                            ? colors.amberCardBg
+                                                            : colors.card,
+                                                        borderColor: card.amber
+                                                            ? colors.amberCardBorder
+                                                            : colors.border,
+                                                        borderLeftColor: card.amber
+                                                            ? colors.warning
+                                                            : colors.primary,
+                                                        shadowColor: colors.textPrimary,
+                                                    },
+                                                ]}
+                                            >
+                                                <View style={styles.leafTop}>
+                                                    <View
+                                                        style={[
+                                                            styles.leafIco,
+                                                            {
+                                                                backgroundColor: card.amber
+                                                                    ? colors.amberBg
+                                                                    : colors.trustBg,
+                                                            },
+                                                        ]}
+                                                    >
+                                                        <Ionicons
+                                                            name={card.icon}
+                                                            size={20}
+                                                            color={
+                                                                card.amber
+                                                                    ? colors.warning
+                                                                    : colors.primary
+                                                            }
+                                                        />
+                                                    </View>
+                                                    <View
+                                                        style={[
+                                                            styles.leafTag,
+                                                            {
+                                                                backgroundColor: card.amber
+                                                                    ? colors.amberBg
+                                                                    : colors.leafTagBg,
+                                                            },
+                                                        ]}
+                                                    >
+                                                        <Text
+                                                            style={[
+                                                                styles.leafTagText,
+                                                                {
+                                                                    color: card.amber
+                                                                        ? colors.warningDeep
+                                                                        : colors.primary,
+                                                                },
+                                                            ]}
+                                                        >
+                                                            {card.tag}
+                                                        </Text>
+                                                    </View>
+                                                </View>
+
+                                                <View>
+                                                    <Text
+                                                        style={[
+                                                            styles.leafTitle,
+                                                            { color: colors.textPrimary },
+                                                        ]}
+                                                        numberOfLines={1}
+                                                    >
+                                                        {card.title}
+                                                    </Text>
+                                                    <Text
+                                                        style={[
+                                                            styles.leafSub,
+                                                            { color: colors.textSecondary },
+                                                        ]}
+                                                        numberOfLines={2}
+                                                    >
+                                                        {card.subtitle}
+                                                    </Text>
+                                                </View>
+
+                                                <View
+                                                    style={[
+                                                        styles.leafFoot,
+                                                        {
+                                                            borderTopColor: card.amber
+                                                                ? colors.amberBg
+                                                                : colors.bgSec,
+                                                        },
+                                                    ]}
+                                                >
+                                                    <Text
+                                                        style={[
+                                                            styles.leafFootText,
+                                                            {
+                                                                color: card.amber
+                                                                    ? colors.warningDeep
+                                                                    : colors.primary,
+                                                            },
+                                                        ]}
+                                                    >
+                                                        {card.footer}
+                                                    </Text>
+                                                    <Ionicons
+                                                        name="chevron-forward"
+                                                        size={14}
+                                                        color={
+                                                            card.amber
+                                                                ? colors.warningDeep
+                                                                : colors.primary
+                                                        }
+                                                    />
+                                                </View>
+                                            </TouchableOpacity>
+                                        ))}
+                                    </ScrollView>
+
+                                    {/* PAGINAÇÃO COM DOTS + ARRASTE PARA O LADO */}
+                                    <View style={styles.carouselFoot}>
+                                        <View style={styles.dotsRow}>
+                                            {summaryCards.map((card, idx) => {
+                                                const isActiveDot = idx === activeCarouselIdx;
+                                                return (
+                                                    <View
+                                                        key={card.id}
+                                                        style={[
+                                                            styles.dot,
+                                                            isActiveDot ? styles.dotActive : null,
+                                                            {
+                                                                backgroundColor: isActiveDot
+                                                                    ? colors.primary
+                                                                    : colors.inputBorder,
+                                                            },
+                                                        ]}
+                                                    />
+                                                );
+                                            })}
+                                        </View>
+                                        <View style={styles.swipeHintRow}>
+                                            <Text
+                                                style={[
+                                                    styles.swipeHintText,
+                                                    { color: colors.textMuted },
+                                                ]}
+                                            >
+                                                Arraste para o lado ({summaryCards.length})
+                                            </Text>
+                                            <Ionicons
+                                                name="chevron-forward"
+                                                size={13}
+                                                color={colors.textMuted}
+                                            />
+                                        </View>
+                                    </View>
+                                </View>
+                            ) : null}
+                        </>
+                    ) : null}
+                </View>
+            </ScrollView>
+
+            <BottomDock activeTab="inicio" onSelectTab={handleDockSelect} />
+
+            <SidebarDrawer
+                visible={drawerVisible}
+                onClose={() => setDrawerVisible(false)}
+                navigation={navigation}
+            />
+
+            <ServicesSheet
+                visible={servicesVisible}
+                onClose={() => setServicesVisible(false)}
+                onSelectScreen={(screen) => navigation.navigate(screen)}
+                onSelectDockTab={handleDockSelect}
+            />
+        </SafeAreaView>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#F3F4F6' },
-    header: { paddingHorizontal: 20, paddingTop: 50, paddingBottom: 30, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
-    headerTop: { flexDirection: 'column', alignItems: 'flex-start' },
-    salutation: { fontSize: 18, color: '#FFFFFF', fontWeight: 'bold' },
-    subSalutation: { fontSize: 12, color: '#D1FAE5' },
-    profileBtn: { padding: 8, backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 12 },
-    bellBtn: { padding: 6, position: 'relative' },
-    bellBadge: { position: 'absolute', top: 2, right: 4, backgroundColor: '#EF4444', minWidth: 16, height: 16, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-    bellBadgeText: { color: '#FFF', fontSize: 9, fontWeight: 'bold' },
-
-    content: { flex: 1, marginTop: -20 },
-    scroll: { padding: 20 },
-
-    summaryCarousel: { paddingBottom: 20, flexDirection: 'row', gap: 24 },
-    summaryCard: { width: 140, padding: 20, borderRadius: 16, borderWidth: 1, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 3 },
-    summaryIcon: { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
-    summaryTitle: { fontSize: 10, fontWeight: 'bold', marginBottom: 4, letterSpacing: 0.5 },
-    summaryValue: { fontSize: 16, fontWeight: 'bold' },
-
-    sectionTitle: { fontSize: 13, fontWeight: '900', marginBottom: 20, marginTop: 40, letterSpacing: 1 },
-    
-    problemBlock: { flexDirection: 'row', justifyContent: 'space-between', gap: 16 },
-    problemCard: { flex: 1, padding: 20, borderRadius: 16, borderWidth: 1, elevation: 1 },
-    problemHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-    problemValue: { fontSize: 24, fontWeight: 'bold' },
-    problemLabel: { fontSize: 13, fontWeight: '600' },
-
-    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, paddingBottom: 10 },
-    actionCard: { borderRadius: 20, padding: 12, height: 120, alignItems: 'center', justifyContent: 'center', elevation: 2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
-    iconCirclePremium: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#FFFFFF', shadowColor: 'rgba(0,0,0,0.1)', shadowOffset: {width: 0, height: 2}, shadowOpacity: 1, shadowRadius: 4, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
-    cardTitle: { fontSize: 11, fontWeight: 'bold', textAlign: 'center', color: '#FFFFFF' },
-
-    chartSection: { marginVertical: 48 }, // Espaçamento exigido de ~50px acima e abaixo
-
-    timeline: { padding: 20, borderRadius: 16, borderWidth: 1 },
-    timelineItem: { flexDirection: 'row', alignItems: 'flex-start' },
-    timelineDot: { width: 12, height: 12, borderRadius: 6, marginTop: 4, zIndex: 2 },
-    timelineLine: { width: 2, height: 24, marginLeft: 5, marginVertical: -4, zIndex: 1 },
-    timelineContent: { marginLeft: 16, flex: 1 },
-    timelineText: { fontSize: 13, fontWeight: '500' },
-    timelineTime: { fontSize: 11, marginTop: 4 },
-
-    loadingContainer: { padding: 20 },
-    skeletonBlock: { backgroundColor: 'rgba(150,150,150,0.15)', borderRadius: 12 },
-
-    footer: { marginTop: 40, alignItems: 'center', paddingBottom: 20 },
-    version: { color: '#9CA3AF', fontSize: 10, fontWeight: 'bold' }
+    safeArea: {
+        flex: 1,
+    },
+    scrollContent: {
+        flexGrow: 1,
+        paddingBottom: 112,
+    },
+    topStrip: {
+        paddingHorizontal: 18,
+        paddingVertical: 11,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+    profileTrigger: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 11,
+    },
+    avatarCircle: {
+        width: 42,
+        height: 42,
+        borderRadius: 21,
+        borderWidth: 2,
+        alignItems: 'center',
+        justifyContent: 'center',
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.38,
+        shadowRadius: 8,
+        elevation: 4,
+    },
+    avatarText: {
+        fontSize: 14.5,
+        fontWeight: '800',
+    },
+    brandRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 7,
+    },
+    miniLogo: {
+        width: 26,
+        height: 26,
+        borderRadius: 8,
+        borderWidth: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    brandText: {
+        fontSize: 18.5,
+        fontWeight: '800',
+        letterSpacing: 0.2,
+    },
+    topRightActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+    },
+    syncPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 11,
+        paddingVertical: 5,
+        borderRadius: 999,
+        borderWidth: 1,
+    },
+    syncDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 3.5,
+    },
+    syncPillText: {
+        fontSize: 11.5,
+        fontWeight: '700',
+    },
+    bellBtn: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        position: 'relative',
+    },
+    bellBadge: {
+        position: 'absolute',
+        top: 6,
+        right: 6,
+        minWidth: 17,
+        height: 17,
+        borderRadius: 8.5,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 3,
+    },
+    bellBadgeText: {
+        fontSize: 10,
+        fontWeight: '800',
+    },
+    subStrip: {
+        paddingHorizontal: 18,
+        paddingVertical: 8,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 10,
+        borderBottomWidth: 1,
+    },
+    farmTrigger: {
+        flex: 1,
+    },
+    subStripText: {
+        fontSize: 12.5,
+        fontWeight: '600',
+    },
+    rolePill: {
+        paddingHorizontal: 10,
+        paddingVertical: 3,
+        borderRadius: 999,
+    },
+    rolePillText: {
+        fontSize: 11,
+        fontWeight: '700',
+    },
+    heroSection: {
+        paddingHorizontal: 18,
+        paddingTop: 18,
+        paddingBottom: 40,
+        gap: 22,
+    },
+    weatherBar: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        borderWidth: 1,
+        borderRadius: 18,
+        paddingVertical: 16,
+        paddingHorizontal: 15,
+        gap: 10,
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.16,
+        shadowRadius: 12,
+        elevation: 4,
+    },
+    weatherLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 13,
+        flex: 1,
+    },
+    weatherIco: {
+        width: 46,
+        height: 46,
+        borderRadius: 14,
+        borderWidth: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    weatherTextWrap: {
+        flex: 1,
+    },
+    weatherTemp: {
+        fontSize: 18,
+        fontWeight: '800',
+        letterSpacing: -0.3,
+    },
+    weatherSub: {
+        fontSize: 12,
+        fontWeight: '500',
+        marginTop: 3,
+    },
+    alertPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        borderWidth: 1,
+        borderRadius: 12,
+        paddingVertical: 7,
+        paddingHorizontal: 10,
+        maxWidth: 132,
+    },
+    alertPillText: {
+        fontSize: 11,
+        fontWeight: '800',
+    },
+    gridLabel: {
+        fontSize: 12,
+        fontWeight: '700',
+        letterSpacing: 0.7,
+        marginBottom: 13,
+    },
+    shortcutGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'space-between',
+        rowGap: 18,
+    },
+    shortcutItem: {
+        width: '24%',
+        alignItems: 'center',
+        gap: 7,
+    },
+    shortcutCircle: {
+        width: 64,
+        height: 64,
+        borderRadius: 32,
+        borderWidth: 1.5,
+        alignItems: 'center',
+        justifyContent: 'center',
+        shadowOffset: { width: 0, height: 5 },
+        shadowOpacity: 0.2,
+        shadowRadius: 10,
+        elevation: 4,
+    },
+    shortcutLabel: {
+        fontSize: 12,
+        fontWeight: '600',
+        textAlign: 'center',
+    },
+    allServicesWrap: {
+        alignItems: 'center',
+    },
+    allServicesBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 7,
+        paddingVertical: 9,
+        paddingHorizontal: 22,
+        borderRadius: 999,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.24,
+        shadowRadius: 10,
+        elevation: 5,
+    },
+    allServicesText: {
+        fontSize: 13,
+        fontWeight: '800',
+    },
+    bodySheet: {
+        flex: 1,
+        borderTopLeftRadius: 26,
+        borderTopRightRadius: 26,
+        marginTop: -18,
+        paddingTop: 11,
+        paddingBottom: 20,
+        shadowOffset: { width: 0, height: -8 },
+        shadowOpacity: 0.16,
+        shadowRadius: 18,
+        elevation: 8,
+    },
+    dragHandle: {
+        width: 44,
+        height: 4.5,
+        borderRadius: 999,
+        alignSelf: 'center',
+        marginBottom: 12,
+    },
+    offlineBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        marginHorizontal: 18,
+        marginBottom: 14,
+        paddingHorizontal: 14,
+        paddingVertical: 11,
+        borderRadius: 14,
+        borderWidth: 1,
+    },
+    offlineText: {
+        flex: 1,
+        fontSize: 13.5,
+        fontWeight: '700',
+    },
+    secHead: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 18,
+        marginBottom: 13,
+    },
+    secTitle: {
+        fontSize: 16,
+        fontWeight: '800',
+    },
+    hideBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 11,
+        paddingVertical: 5,
+        borderRadius: 999,
+    },
+    hideBtnText: {
+        fontSize: 11.5,
+        fontWeight: '700',
+    },
+    skeletonRow: {
+        flexDirection: 'row',
+        gap: 12,
+        paddingHorizontal: 18,
+    },
+    skeletonCard: {
+        flex: 1,
+        height: 158,
+        borderRadius: 18,
+        borderWidth: 1,
+    },
+    stateCard: {
+        marginHorizontal: 18,
+        borderWidth: 1,
+        padding: 20,
+        alignItems: 'center',
+        gap: 8,
+    },
+    stateTitle: {
+        fontSize: 16,
+        fontWeight: '800',
+        textAlign: 'center',
+    },
+    stateDesc: {
+        fontSize: 14,
+        lineHeight: 20,
+        textAlign: 'center',
+    },
+    stateBtn: {
+        marginTop: 8,
+        paddingHorizontal: 22,
+        borderRadius: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    stateBtnText: {
+        fontSize: 15,
+        fontWeight: '800',
+    },
+    leafTrack: {
+        gap: CARD_GAP,
+        paddingLeft: 18,
+        paddingRight: 18,
+        paddingTop: 2,
+        paddingBottom: 6,
+    },
+    leafCard: {
+        width: CARD_WIDTH,
+        minHeight: 158,
+        borderRadius: 18,
+        borderWidth: 1,
+        borderLeftWidth: 4,
+        padding: 14,
+        justifyContent: 'space-between',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.06,
+        shadowRadius: 10,
+        elevation: 2,
+    },
+    leafTop: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+    leafIco: {
+        width: 38,
+        height: 38,
+        borderRadius: 11,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    leafTag: {
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 999,
+    },
+    leafTagText: {
+        fontSize: 10,
+        fontWeight: '800',
+    },
+    leafTitle: {
+        fontSize: 15,
+        fontWeight: '800',
+        lineHeight: 18,
+    },
+    leafSub: {
+        fontSize: 12,
+        fontWeight: '600',
+        marginTop: 4,
+        lineHeight: 15,
+    },
+    leafFoot: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingTop: 8,
+        borderTopWidth: 1,
+    },
+    leafFootText: {
+        fontSize: 11,
+        fontWeight: '700',
+    },
+    carouselFoot: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 18,
+        paddingTop: 10,
+    },
+    dotsRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    dot: {
+        width: 6,
+        height: 6,
+        borderRadius: 3,
+    },
+    dotActive: {
+        width: 20,
+        borderRadius: 999,
+    },
+    swipeHintRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    swipeHintText: {
+        fontSize: 11.5,
+        fontWeight: '700',
+    },
 });

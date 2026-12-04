@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=430, initial-scale=1.0" />
+  <title>AgroGB — Molde Base de Tela Interna</title>
+  <link rel="stylesheet" href="../tokens/agrogb-tokens.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
+    body {
+      width: 430px; min-height: 932px; background: var(--agrogb-bg);
+      color: var(--agrogb-text-primary); position: relative; padding-bottom: 96px;
+    }
+
+    /* Cabeçalho rolável junto com o corpo (Regra de Ouro) */
+    .header-hero {
+      background: var(--agrogb-header-gradient);
+      color: var(--agrogb-text-on-primary);
+      padding: 20px 20px 42px; position: relative; overflow: hidden;
+    }
+    .header-row {
+      display: flex; align-items: center; justify-content: space-between;
+      min-height: var(--agrogb-touch-min); gap: 12px;
+    }
+    .back-btn {
+      min-width: var(--agrogb-touch-min); min-height: var(--agrogb-touch-min);
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: var(--agrogb-radius-sm); background: rgba(255, 255, 255, 0.12);
+      color: var(--agrogb-text-on-primary); border: none;
+    }
+    .header-title { font-size: 20px; font-weight: 800; flex: 1; }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+      border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: rgba(34, 197, 94, 0.18); border: 1px solid rgba(134, 239, 172, 0.5);
+      color: var(--agrogb-green-mint);
+    }
+    .wave { position: absolute; bottom: -1px; left: 0; width: 100%; height: 28px; }
+
+    /* Corpo principal */
+    .content { padding: 14px 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+
+    /* Input padrão (fundo #FFFFFF, texto #0F172A, >= 16px, >= 48dp) */
+    .search-box {
+      display: flex; align-items: center; gap: 10px;
+      min-height: var(--agrogb-touch-min); padding: 0 14px;
+      background: var(--agrogb-surface); border: 1.5px solid var(--agrogb-input-border);
+      border-radius: var(--agrogb-radius-sm);
+    }
+    .search-box input {
+      border: none; outline: none; width: 100%; font-size: var(--agrogb-font-min);
+      color: var(--agrogb-text-primary); background: transparent;
+    }
+    .search-box input::placeholder { color: var(--agrogb-text-muted); }
+
+    /* Card padrão */
+    .card {
+      background: var(--agrogb-card); border: 1px solid var(--agrogb-border);
+      border-radius: var(--agrogb-radius-lg); padding: 16px;
+      box-shadow: var(--agrogb-shadow-card);
+    }
+    .card-title { font-size: 17px; font-weight: 800; color: var(--agrogb-text-primary); margin-bottom: 6px; }
+    .card-sub { font-size: var(--agrogb-font-min); color: var(--agrogb-text-secondary); line-height: 1.4; }
+
+    /* Botão primário >= 48dp */
+    .btn-primary {
+      width: 100%; min-height: 52px; border: none; border-radius: var(--agrogb-radius-sm);
+      background: var(--agrogb-primary); color: var(--agrogb-text-on-primary);
+      font-size: var(--agrogb-font-min); font-weight: 700; cursor: pointer;
+    }
+
+    /* Bloco de referência dos 5 estados obrigatórios */
+    .states-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .state-badge {
+      display: inline-block; font-size: 12px; font-weight: 800; padding: 3px 9px;
+      border-radius: 999px; margin-bottom: 6px;
+    }
+    .st-offline { background: var(--agrogb-amber-bg); color: var(--agrogb-amber); }
+    .st-error { background: var(--agrogb-danger-bg); color: var(--agrogb-danger); }
+    .st-empty { background: var(--agrogb-card-alt); color: var(--agrogb-text-secondary); }
+    .st-guard { background: var(--agrogb-trust-bg); color: var(--agrogb-trust-text); }
+
+    .version { text-align: center; font-size: 12px; color: var(--agrogb-text-muted); margin-top: 8px; }
+
+    /* Dock inferior fixo (Início, Campo, Monitorar, Financeiro, Serviços) */
+    .dock {
+      position: fixed; bottom: 0; left: 0; width: 430px; height: 76px;
+      background: var(--agrogb-surface); border-top: 1px solid var(--agrogb-border);
+      border-top-left-radius: var(--agrogb-radius-hero);
+      border-top-right-radius: var(--agrogb-radius-hero);
+      box-shadow: var(--agrogb-shadow-dock);
+      display: flex; align-items: center; justify-content: space-around; padding: 0 8px;
+    }
+    .d-item {
+      min-width: var(--agrogb-touch-min); min-height: var(--agrogb-touch-min);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 4px; font-size: 11px; font-weight: 600; color: var(--agrogb-text-muted);
+    }
+    .d-item.active { color: var(--agrogb-primary); font-weight: 700; }
+    .fab-wrap { position: relative; top: -18px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .fab {
+      width: 58px; height: 58px; border-radius: 50%;
+      background: linear-gradient(145deg, var(--agrogb-accent), var(--agrogb-primary));
+      border: 4px solid var(--agrogb-bg); box-shadow: var(--agrogb-shadow-fab);
+      display: flex; align-items: center; justify-content: center; color: #FFF;
+    }
+    .fab-label { font-size: 11px; font-weight: 700; color: var(--agrogb-primary); }
+  </style>
+</head>
+<body>
+  <header class="header-hero">
+    <div class="header-row">
+      <button class="back-btn" aria-label="Voltar">&lsaquo;</button>
+      <h1 class="header-title">Título da Tela Interna</h1>
+      <span class="sync-pill">• Sync OK</span>
+    </div>
+    <svg class="wave" viewBox="0 0 430 28" preserveAspectRatio="none">
+      <path d="M0,12 C120,30 280,-4 430,14 L430,28 L0,28 Z" fill="rgba(248,250,252,0.28)" />
+      <path d="M0,18 C140,2 300,30 430,12 L430,28 L0,28 Z" fill="#F8FAFC" />
+    </svg>
+  </header>
+
+  <main class="content">
+    <div class="search-box">
+      <input type="text" placeholder="Buscar registro (validação só no Blur/Submit)..." />
+    </div>
+
+    <!-- Estado Success (Conteúdo Principal) -->
+    <section class="card">
+      <div class="card-title">Bloco Operacional Principal (Success)</div>
+      <p class="card-sub">
+        Toda nova tela usa <strong>SolarLightTheme</strong> via <code>ThemeContext</code> (zero hex hardcoded),
+        fonte &ge; 16px e alvos de toque &ge; 48x48dp.
+      </p>
+    </section>
+
+    <!-- Bloco Protegido por PermissionGuard (somente quando envolver Financeiro) -->
+    <section class="card">
+      <span class="state-badge st-guard">&lt;PermissionGuard permission="financial"&gt;</span>
+      <div class="card-title">Resumo Financeiro (Oculto para AGRONOMO)</div>
+      <p class="card-sub">Blocos financeiros são renderizados apenas para perfis autorizados.</p>
+    </section>
+
+    <!-- Slots dos demais estados obrigatórios: Loading, Empty, Error, Offline -->
+    <section class="states-grid">
+      <div class="card">
+        <span class="state-badge st-empty">Loading / Empty</span>
+        <p class="card-sub">Exibir Skeleton claro no carregamento ou CTA orientativo quando não houver dados.</p>
+      </div>
+      <div class="card">
+        <span class="state-badge st-error">Error Acionável</span>
+        <p class="card-sub">Título + Problema + Solução + botão "Tentar novamente" (proibido erro genérico).</p>
+      </div>
+      <div class="card">
+        <span class="state-badge st-offline">Offline-First</span>
+        <p class="card-sub">Salva no SQLite + <code>sync_outbox</code> e sincroniza via <code>SyncWorker.js</code>.</p>
+      </div>
+    </section>
+
+    <button class="btn-primary">Ação Principal</button>
+    <div class="version">AgroGB • v1.0.0 Beta</div>
+  </main>
+
+  <nav class="dock" aria-label="Navegação inferior">
+    <div class="d-item">Início</div>
+    <div class="d-item active">Campo</div>
+    <div class="fab-wrap">
+      <div class="fab">📷</div>
+      <span class="fab-label">Monitorar</span>
+    </div>
+    <div class="d-item">Financeiro</div>
+    <div class="d-item">Serviços</div>
+  </nav>
+</body>
+</html>

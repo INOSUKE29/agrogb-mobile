@@ -1,15 +1,81 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 import { getAppSettings, updateAppSetting } from '../database/database';
-import { themeLight } from './themeLight';
+import { SolarLightTheme } from './SolarLightTheme';
 import { themeDark } from './themeDark';
 import { theme as legacyTheme } from './styles/theme';
 
-const ThemeContext = createContext();
+const ThemeContext = createContext(null);
+
+const resolveEffectiveMode = (themeConfig, systemColorScheme) => {
+    if (themeConfig === 'dark') {
+        return 'dark';
+    }
+    if (themeConfig === 'system') {
+        return systemColorScheme === 'dark' ? 'dark' : 'light';
+    }
+    return 'light';
+};
+
+const buildMergedTheme = (themeConfig, effectiveMode) => {
+    const isDark = effectiveMode === 'dark';
+    const activeTheme = isDark ? themeDark : SolarLightTheme;
+    const baseModeTokens = isDark ? legacyTheme.dark : legacyTheme.light;
+
+    const mergedColors = {
+        ...SolarLightTheme.colors,
+        ...legacyTheme.colors,
+        ...baseModeTokens,
+        ...activeTheme.colors,
+        // Regra de Ouro de Contraste em Inputs (sempre fundo #FFFFFF, texto #0F172A, placeholder #64748B)
+        inputBg: '#FFFFFF',
+        bgInput: '#FFFFFF',
+        inputBackground: '#FFFFFF',
+        inputText: '#0F172A',
+        textInput: '#0F172A',
+        placeholder: '#64748B',
+        textPlaceholder: '#64748B',
+    };
+
+    const mergedMetrics = {
+        ...legacyTheme.metrics,
+        ...SolarLightTheme.metrics,
+        ...(activeTheme.metrics || {}),
+    };
+
+    const mergedInputs = {
+        ...SolarLightTheme.inputs,
+        ...(activeTheme.inputs || {}),
+    };
+
+    const mergedTypography = {
+        ...legacyTheme.typography,
+        ...SolarLightTheme.typography,
+        ...(activeTheme.typography || {}),
+    };
+
+    return {
+        ...legacyTheme,
+        ...activeTheme,
+        id: themeConfig,
+        name: activeTheme.name || (isDark ? 'Escuro' : SolarLightTheme.name),
+        mode: effectiveMode,
+        dark: isDark,
+        theme_mode: themeConfig,
+        resolved_theme_mode: effectiveMode,
+        primary_color: mergedColors.primary,
+        colors: mergedColors,
+        metrics: mergedMetrics,
+        inputs: mergedInputs,
+        touchTarget: SolarLightTheme.touchTarget,
+        typography: mergedTypography,
+    };
+};
 
 export const ThemeProvider = ({ children }) => {
     const systemColorScheme = useColorScheme();
-    const [themeConfig, setThemeConfig] = useState('dark'); // FONT: Forçando Dark Slate por padrão
+    // Padrão aprovado para leitura sob sol forte no campo (SolarLightTheme)
+    const [themeConfig, setThemeConfig] = useState('light');
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -30,62 +96,99 @@ export const ThemeProvider = ({ children }) => {
     };
 
     const setTheme = async (mode) => {
+        const normalizedMode = mode || 'light';
         try {
-            await updateAppSetting('theme_mode', mode);
-            setThemeConfig(mode);
+            await updateAppSetting('theme_mode', normalizedMode);
+            setThemeConfig(normalizedMode);
         } catch (error) {
             console.error('Erro ao salvar tema:', error);
         }
     };
 
-    const effectiveMode = themeConfig === 'system' 
-        ? 'dark' // Fallback forçado para dark
-        : themeConfig;
-        
-    const activeTheme = effectiveMode === 'dark' ? themeDark : themeLight;
-    
-    // Mesclar temas para manter retrocompatibilidade com telas antigas
-    const mergedTheme = {
-        ...legacyTheme,
-        colors: {
-            ...legacyTheme.colors,
-            ...activeTheme.colors
-        }
-    };
+    const effectiveMode = resolveEffectiveMode(themeConfig, systemColorScheme);
+    const mergedTheme = buildMergedTheme(themeConfig, effectiveMode);
+    const isDark = effectiveMode === 'dark';
 
     return (
-        <ThemeContext.Provider value={{
-            theme: mergedTheme,
-            themeMode: themeConfig,
-            effectiveTheme: effectiveMode,
-            colors: mergedTheme.colors,
-            setTheme,
-            isDark: effectiveMode === 'dark',
-            isDarkMode: effectiveMode === 'dark'
-        }}>
+        <ThemeContext.Provider
+            value={{
+                theme: mergedTheme,
+                themeMode: themeConfig,
+                effectiveTheme: effectiveMode,
+                colors: mergedTheme.colors,
+                metrics: mergedTheme.metrics,
+                inputs: mergedTheme.inputs,
+                touchTarget: mergedTheme.touchTarget,
+                typography: mergedTheme.typography,
+                setTheme,
+                saveTheme: setTheme,
+                isDark,
+                isDarkMode: isDark,
+            }}
+        >
             {!loading && children}
         </ThemeContext.Provider>
     );
 };
 
 export const AVAILABLE_THEMES = [
-    { id: 'system', label: 'Sistema', icon: 'settings-outline' },
-    { id: 'light', label: 'Claro', icon: 'sunny-outline' },
-    { id: 'dark', label: 'Escuro', icon: 'moon-outline' },
+    {
+        id: 'light',
+        value: 'light',
+        name: 'Alto Contraste (Campo)',
+        label: 'Claro (Campo)',
+        icon: 'sunny-outline',
+        primary: '#15803D',
+        colors: { primary: '#15803D' },
+    },
+    {
+        id: 'solar',
+        value: 'solar',
+        name: 'Solar (Campo)',
+        label: 'Solar (Campo)',
+        icon: 'partly-sunny-outline',
+        primary: '#15803D',
+        colors: { primary: '#15803D' },
+    },
+    {
+        id: 'dark',
+        value: 'dark',
+        name: 'Escuro',
+        label: 'Escuro',
+        icon: 'moon-outline',
+        primary: '#18B34A',
+        colors: { primary: '#18B34A' },
+    },
+    {
+        id: 'system',
+        value: 'system',
+        name: 'Sistema',
+        label: 'Sistema',
+        icon: 'settings-outline',
+        primary: '#15803D',
+        colors: { primary: '#15803D' },
+    },
 ];
 
 export const useTheme = () => {
     const context = useContext(ThemeContext);
     if (!context) {
+        const fallbackTheme = buildMergedTheme('light', 'light');
+        const noop = () => {};
         return {
-            theme: { ...legacyTheme, colors: { ...legacyTheme.colors, ...themeDark.colors } },
-            effectiveTheme: 'dark',
-            colors: { ...legacyTheme.colors, ...themeDark.colors },
-            setTheme: () => { },
-            isDark: true,
-            isDarkMode: true
+            theme: fallbackTheme,
+            themeMode: 'light',
+            effectiveTheme: 'light',
+            colors: fallbackTheme.colors,
+            metrics: fallbackTheme.metrics,
+            inputs: fallbackTheme.inputs,
+            touchTarget: fallbackTheme.touchTarget,
+            typography: fallbackTheme.typography,
+            setTheme: noop,
+            saveTheme: noop,
+            isDark: false,
+            isDarkMode: false,
         };
     }
     return context;
 };
-

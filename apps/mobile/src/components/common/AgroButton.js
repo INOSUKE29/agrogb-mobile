@@ -6,115 +6,138 @@ import { useTheme } from '../../theme/ThemeContext';
 export default function AgroButton({
     title,
     onPress,
-    variant = 'primary', // primary, secondary, outline, danger, icon
-    iconName, // For variant='icon' or appending to text
-    iconPosition = 'left', // 'left' or 'right'
+    variant = 'primary', // primary, secondary, secondaryOutline, outline, danger, icon
+    iconName,
+    icon,
+    iconPosition = 'left',
     loading = false,
+    loadingText,
     disabled = false,
+    uppercase = true,
+    testID,
     style,
-    textStyle
+    textStyle,
 }) {
-    const { theme } = useTheme();
-    const activeColors = theme?.colors || {};
-    const isDark = theme?.dark || false;
+    const { colors, metrics, touchTarget, isDark } = useTheme();
+    const resolvedIcon = iconName || icon;
 
-    // Default height for standardization
-    const standardHeight = theme?.metrics?.buttonHeight || 55;
-    const standardRadius = theme?.metrics?.radius || 12;
+    const minTouchHeight = touchTarget?.minHeight || 48;
+    const minTouchWidth = touchTarget?.minWidth || 48;
+    const standardHeight = Math.max(metrics?.buttonHeight || 52, minTouchHeight);
+    const standardRadius = metrics?.radius || 12;
 
-    // Cores Dinâmicas baseadas no tema e variante
-    let bg = activeColors.primary || '#10B981';
-    let txt = '#FFFFFF';
+    let bg = colors.primary;
+    let txt = colors.textOnPrimary;
     let border = 'transparent';
     let borderWidth = 0;
 
     switch (variant) {
         case 'secondary':
-            bg = isDark ? 'rgba(255, 255, 255, 0.05)' : '#F3F4F6';
-            txt = isDark ? '#E5E7EB' : '#4B5563';
-            border = 'transparent';
+            bg = colors.cardAlt;
+            txt = colors.textSecondary;
+            border = colors.border;
+            borderWidth = 1;
+            break;
+        case 'secondaryOutline':
+            bg = colors.surface;
+            txt = colors.textPrimary;
+            border = colors.textPrimary;
+            borderWidth = 1.5;
             break;
         case 'outline':
             bg = 'transparent';
-            txt = activeColors.primary || '#10B981';
-            border = activeColors.primary || '#10B981';
+            txt = colors.primary;
+            border = colors.primary;
             borderWidth = 1.5;
             break;
         case 'danger':
-            bg = activeColors.dangerBg || '#FEE2E2';
-            txt = activeColors.error || '#EF4444';
+            bg = colors.dangerBg;
+            txt = colors.error;
             border = 'transparent';
             break;
         case 'icon':
-            bg = isDark ? 'rgba(255, 255, 255, 0.08)' : '#E5E7EB';
-            txt = isDark ? '#FFFFFF' : '#1F2937';
+            bg = colors.cardAlt;
+            txt = isDark ? colors.textOnPrimary : colors.textPrimary;
             border = 'transparent';
             break;
         case 'primary':
         default:
-            bg = activeColors.primary || '#10B981';
-            txt = '#FFFFFF';
+            bg = colors.primary;
+            txt = colors.textOnPrimary;
             border = 'transparent';
             break;
     }
 
-    // Estado desativado dinâmico por tema
     if (disabled) {
-        bg = isDark ? 'rgba(255, 255, 255, 0.05)' : '#E2E8F0';
-        txt = isDark ? '#6B7280' : '#94A3B8';
-        border = isDark ? 'rgba(255, 255, 255, 0.1)' : 'transparent';
-        if (variant === 'outline') {
-            bg = 'transparent';
-            borderWidth = 1.5;
-        }
+        bg = colors.buttonDisabledBg;
+        txt = colors.buttonDisabledText;
+        border = variant === 'outline' || variant === 'secondaryOutline' ? colors.border : 'transparent';
+        borderWidth = variant === 'outline' || variant === 'secondaryOutline' ? 1.5 : 0;
     }
 
-    // Estilo base do container
     const containerStyle = [
         styles.container,
         {
             backgroundColor: bg,
             borderColor: border,
-            borderWidth: borderWidth,
+            borderWidth,
             borderRadius: variant === 'icon' && !title ? standardHeight / 2 : standardRadius,
-            height: standardHeight,
+            minHeight: standardHeight,
+            minWidth: minTouchWidth,
             width: variant === 'icon' && !title ? standardHeight : 'auto',
             paddingHorizontal: variant === 'icon' && !title ? 0 : 20,
-            justifyContent: 'center',
-            alignItems: 'center',
+            shadowColor: colors.textPrimary,
         },
-        style
+        style,
     ];
+
+    const formattedTitle = title
+        ? uppercase
+            ? title.toUpperCase()
+            : title
+        : '';
 
     const renderContent = () => {
         if (loading) {
-            return <ActivityIndicator color={txt} size="small" />;
+            return (
+                <View style={styles.contentRow}>
+                    <ActivityIndicator color={txt} size="small" />
+                    {loadingText ? (
+                        <Text style={[styles.text, { color: txt }, styles.loadingLabel, textStyle]}>
+                            {uppercase ? loadingText.toUpperCase() : loadingText}
+                        </Text>
+                    ) : null}
+                </View>
+            );
         }
 
         if (variant === 'icon' && !title) {
-            return <Ionicons name={iconName} size={24} color={txt} />;
+            return <Ionicons name={resolvedIcon} size={24} color={txt} />;
         }
 
         return (
             <View style={styles.contentRow}>
-                {iconName && iconPosition === 'left' && (
-                    <Ionicons name={iconName} size={20} color={txt} style={styles.iconLeft} />
-                )}
+                {resolvedIcon && iconPosition === 'left' ? (
+                    <Ionicons name={resolvedIcon} size={20} color={txt} style={styles.iconLeft} />
+                ) : null}
                 <Text style={[styles.text, { color: txt }, textStyle]}>
-                    {title ? title.toUpperCase() : ''}
+                    {formattedTitle}
                 </Text>
-                {iconName && iconPosition === 'right' && (
-                    <Ionicons name={iconName} size={20} color={txt} style={styles.iconRight} />
-                )}
+                {resolvedIcon && iconPosition === 'right' ? (
+                    <Ionicons name={resolvedIcon} size={20} color={txt} style={styles.iconRight} />
+                ) : null}
             </View>
         );
     };
 
     return (
         <TouchableOpacity
+            testID={testID}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: Boolean(disabled || loading), busy: Boolean(loading) }}
             style={containerStyle}
             onPress={onPress}
-            activeOpacity={0.8}
+            activeOpacity={0.82}
             disabled={disabled || loading}
         >
             {renderContent()}
@@ -124,28 +147,31 @@ export default function AgroButton({
 
 const styles = StyleSheet.create({
     container: {
-        marginVertical: 10,
-        // Standard shadow for all buttons to keep consistency
-        shadowColor: '#000',
+        marginVertical: 6,
+        justifyContent: 'center',
+        alignItems: 'center',
         shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
+        shadowOpacity: 0.08,
         shadowRadius: 4,
         elevation: 2,
     },
     contentRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'center'
+        justifyContent: 'center',
     },
     text: {
-        fontSize: 14,
-        fontWeight: 'bold',
-        letterSpacing: 1.2,
+        fontSize: 16,
+        fontWeight: '700',
+        letterSpacing: 0.3,
+    },
+    loadingLabel: {
+        marginLeft: 10,
     },
     iconLeft: {
         marginRight: 8,
     },
     iconRight: {
         marginLeft: 8,
-    }
+    },
 });

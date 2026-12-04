@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=430, initial-scale=1.0" />
+  <title>AgroGB — Todos os Serviços</title>
+  <link rel="stylesheet" href="../../tokens/agrogb-tokens.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
+    body {
+      width: 430px; min-height: 932px; background: var(--agrogb-bg);
+      color: var(--agrogb-text-primary); padding-bottom: 92px;
+    }
+    .header-wrap {
+      background: var(--agrogb-header-gradient); color: var(--agrogb-text-on-primary);
+      padding: 20px 20px 42px; position: relative; overflow: hidden;
+    }
+    .h-left { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 800; min-height: var(--agrogb-touch-min); }
+    .wave-svg { position: absolute; bottom: -1px; left: 0; width: 100%; height: 28px; }
+    .body { padding: 14px 20px 0; }
+    .search-mini {
+      background: var(--agrogb-surface); border: 1.5px solid var(--agrogb-input-border);
+      border-radius: var(--agrogb-radius-sm); min-height: var(--agrogb-touch-min);
+      padding: 0 14px; display: flex; align-items: center; gap: 10px;
+      color: var(--agrogb-text-muted); font-size: var(--agrogb-font-min); margin-bottom: 18px;
+    }
+    .sec-title { font-size: 17px; font-weight: 800; color: var(--agrogb-text-primary); margin-bottom: 14px; }
+    .grid-4x4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px 10px; }
+    .g-item { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .g-card {
+      width: 64px; height: 64px; border-radius: var(--agrogb-radius-lg);
+      background: var(--agrogb-surface); border: 1px solid var(--agrogb-border);
+      box-shadow: var(--agrogb-shadow-card);
+      display: flex; align-items: center; justify-content: center;
+      color: var(--agrogb-primary); font-weight: 800; font-size: 12px;
+    }
+    .g-label { font-size: 12px; font-weight: 600; color: var(--agrogb-text-secondary); text-align: center; }
+    .version { text-align: center; font-size: 12px; color: var(--agrogb-text-muted); margin-top: 22px; }
+    .dock {
+      position: fixed; bottom: 0; left: 0; width: 430px; height: 76px;
+      background: var(--agrogb-surface); border-top: 1px solid var(--agrogb-border);
+      border-top-left-radius: var(--agrogb-radius-hero); border-top-right-radius: var(--agrogb-radius-hero);
+      box-shadow: var(--agrogb-shadow-dock);
+      display: flex; align-items: center; justify-content: space-around; padding: 0 8px;
+    }
+    .d-item {
+      min-width: var(--agrogb-touch-min); min-height: var(--agrogb-touch-min);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 600; color: var(--agrogb-text-muted);
+    }
+    .d-item.active { color: var(--agrogb-primary); font-weight: 700; }
+    .fab-wrap { position: relative; top: -18px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .fab {
+      width: 58px; height: 58px; border-radius: 50%;
+      background: linear-gradient(145deg, var(--agrogb-accent), var(--agrogb-primary));
+      border: 4px solid var(--agrogb-bg); box-shadow: var(--agrogb-shadow-fab);
+      display: flex; align-items: center; justify-content: center; color: #FFF; font-weight: 800;
+    }
+    .fab-label { font-size: 11px; font-weight: 700; color: var(--agrogb-primary); }
+  </style>
+</head>
+<body>
+  <header class="header-wrap">
+    <div class="h-left">&lsaquo; Todos os Serviços</div>
+    <svg class="wave-svg" viewBox="0 0 430 28" preserveAspectRatio="none">
+      <path d="M0,12 C120,30 280,-4 430,14 L430,28 L0,28 Z" fill="rgba(248,250,252,0.28)" />
+      <path d="M0,18 C140,2 300,30 430,12 L430,28 L0,28 Z" fill="#F8FAFC" />
+    </svg>
+  </header>
+
+  <main class="body">
+    <div class="search-mini">Buscar serviço no AgroGB...</div>
+    <h2 class="sec-title">Módulos disponíveis</h2>
+    <section class="grid-4x4">
+      <div class="g-item"><div class="g-card">AGE</div><span class="g-label">Agenda</span></div>
+      <div class="g-item"><div class="g-card">CLI</div><span class="g-label">Clientes</span></div>
+      <div class="g-item"><div class="g-card">CLM</div><span class="g-label">Clima</span></div>
+      <div class="g-item"><div class="g-card">COL</div><span class="g-label">Colheita</span></div>
+      <div class="g-item"><div class="g-card">CUL</div><span class="g-label">Culturas</span></div>
+      <div class="g-item"><div class="g-card">DES</div><span class="g-label">Descarte</span></div>
+      <div class="g-item"><div class="g-card">EST</div><span class="g-label">Estoque</span></div>
+      <div class="g-item" data-permission="financial"><div class="g-card">EXT</div><span class="g-label">Extrato</span></div>
+      <div class="g-item" data-permission="financial"><div class="g-card">FIN</div><span class="g-label">Financeiro</span></div>
+      <div class="g-item"><div class="g-card">INS</div><span class="g-label">Insumos</span></div>
+      <div class="g-item"><div class="g-card">MON</div><span class="g-label">Monitorar</span></div>
+      <div class="g-item"><div class="g-card">PED</div><span class="g-label">Pedidos</span></div>
+      <div class="g-item"><div class="g-card">PLA</div><span class="g-label">Plantio</span></div>
+      <div class="g-item"><div class="g-card">REL</div><span class="g-label">Relatórios</span></div>
+      <div class="g-item"><div class="g-card">SYN</div><span class="g-label">Sync Offline</span></div>
+      <div class="g-item"><div class="g-card">TAL</div><span class="g-label">Talhões</span></div>
+    </section>
+    <div class="version">AgroGB • v1.0.0 Beta</div>
+  </main>
+
+  <nav class="dock" aria-label="Barra inferior">
+    <div class="d-item">Início</div>
+    <div class="d-item">Campo</div>
+    <div class="fab-wrap"><div class="fab">+</div><span class="fab-label">Monitorar</span></div>
+    <div class="d-item" data-permission="financial">Financeiro</div>
+    <div class="d-item active">Serviços</div>
+  </nav>
+</body>
+</html>

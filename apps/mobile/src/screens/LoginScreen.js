@@ -1,682 +1,822 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+    View,
+    Text,
+    TouchableOpacity,
+    StyleSheet,
+    Alert,
+    KeyboardAvoidingView,
+    ScrollView,
+    Platform,
+    Image,
+    StatusBar,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, Text, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform, Dimensions, Image, StatusBar, ImageBackground, Animated, Modal } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { executeQuery } from '../database/database';
-import AgroInput from '../components/common/AgroInput';
+import NetInfo from '@react-native-community/netinfo';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
-import { translateAuthError } from '../utils/errorHelpers';
-import { getSupabase } from '../services/supabase';
+import Svg, { Path } from 'react-native-svg';
+import { Ionicons } from '@expo/vector-icons';
+
+import AgroInput from '../components/common/AgroInput';
+import AgroButton from '../components/common/AgroButton';
+import { executeQuery } from '../database/database';
+import { AuthService } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
-import FriendlyModal from '../components/common/FriendlyModal';
-import SafeBlurView from '../components/ui/SafeBlurView';
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 
-const { width, height } = Dimensions.get('window');
-const LOGO = require('../../assets/icon.png');
-const RURAL_BG = require('../../assets/farm_bg.png');
+const OFFICIAL_LOGO = require('../../assets/logo_agrogb_oficial.png');
 const AGROGB_BIO_STORAGE = 'agrogb_biometric_credentials';
+const REMEMBER_ACCESS_KEY = '@agrogb_remember_access';
+const REMEMBERED_EMAIL_KEY = '@agrogb_remembered_email';
+const LOGIN_TIMEOUT_MS = 15000;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const withTimeout = (promise, ms) => {
-    return new Promise((resolve, reject) => {
+const withTimeout = (promise, ms) =>
+    new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
-            reject(new Error(`Timeout de ${ms/1000}s excedido. O servidor demorou muito para responder.`));
+            reject(new Error('LOGIN_TIMEOUT'));
         }, ms);
         promise
-            .then(value => { clearTimeout(timer); resolve(value); })
-            .catch(reason => { clearTimeout(timer); reject(reason); });
+            .then((value) => {
+                clearTimeout(timer);
+                resolve(value);
+            })
+            .catch((reason) => {
+                clearTimeout(timer);
+                reject(reason);
+            });
     });
-};
+
+export function validateLoginEmail(rawEmail) {
+    const trimmed = (rawEmail || '').trim();
+    if (!trimmed) {
+        return 'E-mail obrigatório. Digite o e-mail cadastrado na sua conta (ex.: nome@fazenda.com.br).';
+    }
+    if (!EMAIL_REGEX.test(trimmed)) {
+        return 'Formato de e-mail inválido. Verifique se o endereço contém "@" e domínio (ex.: nome@dominio.com).';
+    }
+    return '';
+}
+
+export function validateLoginPassword(rawPassword) {
+    const trimmed = (rawPassword || '').trim();
+    if (!trimmed) {
+        return 'Senha obrigatória. Digite sua senha de acesso para entrar no sistema.';
+    }
+    if (trimmed.length < 6) {
+        return 'Senha muito curta. Digite pelo menos 6 caracteres ou toque em "Esqueci minha senha".';
+    }
+    return '';
+}
+
+export function buildActionableLoginError(rawError) {
+    const msg = String(rawError?.message || rawError || '').toLowerCase();
+
+    if (msg.includes('invalid login credentials') || msg.includes('invalid credentials')) {
+        return {
+            icon: 'alert-circle-outline',
+            title: 'E-mail ou senha incorretos',
+            message:
+                'Os dados informados não conferem com nenhuma conta ativa. Revise a digitação ou use "Esqueci minha senha" para redefinir seu acesso.',
+        };
+    }
+
+    if (msg.includes('email not confirmed')) {
+        return {
+            icon: 'mail-unread-outline',
+            title: 'Confirmação de e-mail pendente',
+            message:
+                'Sua conta aguarda confirmação de cadastro. Abra sua caixa de entrada e clique no link enviado pelo AgroGB antes de entrar.',
+        };
+    }
+
+    if (msg.includes('rate limit')) {
+        return {
+            icon: 'time-outline',
+            title: 'Muitas tentativas em sequência',
+            message:
+                'Por proteção da sua conta, aguarde alguns minutos antes de tentar entrar novamente ou redefina sua senha.',
+        };
+    }
+
+    if (
+        msg.includes('login_timeout') ||
+        msg.includes('network request failed') ||
+        msg.includes('failed to fetch') ||
+        msg.includes('offline')
+    ) {
+        return {
+            icon: 'cloud-offline-outline',
+            title: 'Falha de conexão com o servidor',
+            message:
+                'Não foi possível validar suas credenciais devido à falta ou oscilação de internet. Conecte-se a uma rede Wi-Fi ou móvel e tente novamente.',
+        };
+    }
+
+    return {
+        icon: 'alert-circle-outline',
+        title: 'Não foi possível concluir o acesso',
+        message:
+            'O serviço de autenticação não respondeu no momento. Verifique sua conexão com a internet e tente entrar novamente.',
+    };
+}
 
 export default function LoginScreen({ navigation }) {
     const { login, loadSession } = useAuth();
-    const [usuario, setUsuario] = useState('');
+    const { colors, metrics, touchTarget } = useTheme();
+
+    const [email, setEmail] = useState('');
     const [senha, setSenha] = useState('');
+    const [rememberAccess, setRememberAccess] = useState(true);
+    const [emailError, setEmailError] = useState('');
+    const [passwordError, setPasswordError] = useState('');
+    const [feedback, setFeedback] = useState(null);
     const [loading, setLoading] = useState(false);
     const [loadingState, setLoadingState] = useState('');
     const [isBiometricSupported, setIsBiometricSupported] = useState(false);
-    
-    // Animação do Logo
-    const [logoTranslateY] = useState(new Animated.Value(-Dimensions.get('window').height)); // Começa fora da tela, em cima
-    const [formOpacity] = useState(new Animated.Value(0));
-    
-    // Master Key State (Removido por segurança)
-    
-    // Diagnostic Panel State
-    const [diagTapCount, setDiagTapCount] = useState(0);
-    const [lastDiagTap, setLastDiagTap] = useState(0);
-    const [showDiagnosticPanel, setShowDiagnosticPanel] = useState(false);
-    const [diagnosticData, setDiagnosticData] = useState(null);
+    const [hasBiometricKey, setHasBiometricKey] = useState(false);
 
-    const [alertConfig, setAlertConfig] = useState({
-        visible: false,
-        emoji: '🧐',
-        title: 'Atenção',
-        message: '',
-        buttonText: 'Entendi 👍'
-    });
-
-    const showAlert = (emoji, title, message, buttonText = 'Entendi 👍') => {
-        setAlertConfig({
-            visible: true,
-            emoji,
-            title,
-            message,
-            buttonText
-        });
-    };
+    const isSubmittingRef = useRef(false);
+    const minTouchHeight = touchTarget?.minHeight || 48;
+    const minTouchWidth = touchTarget?.minWidth || 48;
 
     useEffect(() => {
-        checkBiometrics();
-        initApp();
-        
-        // Sequência da Animação: Desce devagar, pausa, sobe e mostra form
-        Animated.sequence([
-            // 1. Desce até o meio da tela devagar (2 segundos)
-            Animated.timing(logoTranslateY, {
-                toValue: Dimensions.get('window').height * 0.25,
-                duration: 2000,
-                useNativeDriver: true
-            }),
-            // 2. Pausa para o cliente admirar a marca
-            Animated.delay(1200),
-            // 3. Sobe o logo para a posição original e revela o form
-            Animated.parallel([
-                Animated.timing(logoTranslateY, {
-                    toValue: 0,
-                    duration: 800,
-                    useNativeDriver: true
-                }),
-                Animated.timing(formOpacity, {
-                    toValue: 1,
-                    duration: 1000,
-                    useNativeDriver: true
-                })
-            ])
-        ]).start();
+        let isMounted = true;
+
+        const bootstrapPreferencesAndBiometrics = async () => {
+            try {
+                const [savedRemember, savedEmail] = await Promise.all([
+                    AsyncStorage.getItem(REMEMBER_ACCESS_KEY),
+                    AsyncStorage.getItem(REMEMBERED_EMAIL_KEY),
+                ]);
+
+                if (!isMounted) return;
+
+                const shouldRemember = savedRemember !== 'false';
+                setRememberAccess(shouldRemember);
+                if (shouldRemember && savedEmail) {
+                    setEmail(savedEmail);
+                }
+            } catch (prefErr) {
+                console.warn('[LoginScreen] Falha ao restaurar preferência de e-mail:', prefErr?.message || prefErr);
+            }
+
+            try {
+                const compatible = await LocalAuthentication.hasHardwareAsync();
+                const enrolled = compatible ? await LocalAuthentication.isEnrolledAsync() : false;
+                const storedBio = enrolled ? await SecureStore.getItemAsync(AGROGB_BIO_STORAGE) : null;
+
+                if (!isMounted) return;
+
+                setIsBiometricSupported(Boolean(compatible && enrolled));
+                setHasBiometricKey(Boolean(storedBio));
+            } catch (bioErr) {
+                console.warn('[LoginScreen] Biometria indisponível na inicialização:', bioErr?.message || bioErr);
+            }
+        };
+
+        bootstrapPreferencesAndBiometrics();
+
+        return () => {
+            isMounted = false;
+        };
     }, []);
 
-    const checkBiometrics = async () => {
-        const compatible = await LocalAuthentication.hasHardwareAsync();
-        const types = await LocalAuthentication.supportedAuthenticationTypesAsync();
-        setIsBiometricSupported(compatible && types.length > 0);
+    const handleEmailBlur = () => {
+        const sanitized = email.trim();
+        if (sanitized !== email) {
+            setEmail(sanitized);
+        }
+        setEmailError(validateLoginEmail(sanitized));
     };
 
-    const initApp = async () => {
-        // 1. Verificar se já existe uma sessão ativa
-        const userJson = await AsyncStorage.getItem('user_session');
-        if (userJson) {
-            try {
-                const sessionObj = JSON.parse(userJson);
-                if (sessionObj && sessionObj.role === 'PENDENTE') {
-                    navigation.replace('OnboardingProfile');
-                    return;
-                }
-            } catch (e) {
-                console.log('Erro ao ler sessao:', e);
-            }
-            navigation.replace('Home');
+    const handlePasswordBlur = () => {
+        setPasswordError(validateLoginPassword(senha));
+    };
+
+    const syncLocalOperationalUserCache = async (authSession, cleanEmail) => {
+        const finalEmail = (authSession.email || cleanEmail || '').trim().toLowerCase();
+        const role = authSession.role || 'PENDENTE';
+        const nivel = role === 'AGRONOMO' || role === 'ADMIN' ? 'AGRONOMO' : 'USUARIO';
+        const nomeCompleto = authSession.nome_completo || 'USUÁRIO AGROGB';
+        const nowIso = new Date().toISOString();
+
+        const localCheck = await executeQuery('SELECT uuid FROM usuarios WHERE uuid = ?', [authSession.id]);
+
+        if (localCheck?.rows?.length > 0) {
+            await executeQuery(
+                'UPDATE usuarios SET senha = NULL, nivel = ?, role = ?, email = ?, nome_completo = ?, last_updated = ? WHERE uuid = ?',
+                [nivel, role, finalEmail, nomeCompleto, nowIso, authSession.id]
+            );
+        } else {
+            await executeQuery(
+                'INSERT INTO usuarios (uuid, usuario, senha, nivel, role, email, nome_completo, telefone, endereco, last_updated) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)',
+                [
+                    authSession.id,
+                    authSession.usuario || finalEmail.split('@')[0],
+                    nivel,
+                    role,
+                    finalEmail,
+                    nomeCompleto,
+                    '',
+                    '',
+                    nowIso,
+                ]
+            );
+        }
+    };
+
+    const persistRememberPreference = async (cleanEmail) => {
+        await AsyncStorage.setItem(REMEMBER_ACCESS_KEY, rememberAccess ? 'true' : 'false');
+        if (rememberAccess) {
+            await AsyncStorage.setItem(REMEMBERED_EMAIL_KEY, cleanEmail);
+        } else {
+            await AsyncStorage.removeItem(REMEMBERED_EMAIL_KEY);
+        }
+    };
+
+    const promptBiometricEnrollmentIfEligible = async (userId) => {
+        if (!rememberAccess || !isBiometricSupported || hasBiometricKey) {
             return;
         }
 
-        // 2. Se não houver sessão, checar se a biometria está configurada,
-        // MAS não forçaremos o auto-login imediato para evitar o loop de "Sessão Zumbi" após logout.
-        // O usuário precisará clicar explicitamente em "Entrar com Biometria".
         try {
-            const bioCreds = await SecureStore.getItemAsync(AGROGB_BIO_STORAGE);
-            if (bioCreds && isBiometricSupported) {
-                console.log('Chave biométrica detectada. O usuário pode usá-la se quiser, mas sem auto-login invasivo.');
+            const existingKey = await SecureStore.getItemAsync(AGROGB_BIO_STORAGE);
+            if (existingKey) {
+                return;
             }
-        } catch (e) {
-            console.log('Erro ao checar auto-bio:', e);
-            // CORREÇÃO AUDITORIA BIOMETRIA: Nunca deletar a chave no initApp apenas porque o SecureStore demorou ou falhou.
-            // O erro 'Could not decrypt' no Android muitas vezes é temporário se a tela estiver bloqueada ou em transição.
-        }
 
-        // Admin inicial removido da raiz por segurança (Sprint Zero)
+            Alert.alert(
+                'Desbloqueio Rápido',
+                'Deseja usar sua biometria nos próximos acessos para desbloquear sua sessão com segurança?',
+                [
+                    { text: 'Agora não', style: 'cancel' },
+                    {
+                        text: 'Ativar biometria',
+                        onPress: async () => {
+                            try {
+                                const auth = await LocalAuthentication.authenticateAsync({
+                                    promptMessage: 'Confirme sua biometria para ativar',
+                                });
+                                if (auth.success) {
+                                    await SecureStore.setItemAsync(
+                                        AGROGB_BIO_STORAGE,
+                                        JSON.stringify({ uuid: userId }),
+                                        { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }
+                                    );
+                                    setHasBiometricKey(true);
+                                }
+                            } catch (enrollErr) {
+                                console.warn('[LoginScreen] Falha ao vincular biometria:', enrollErr?.message || enrollErr);
+                            }
+                        },
+                    },
+                ]
+            );
+        } catch (readErr) {
+            console.warn('[LoginScreen] Não foi possível verificar chave biométrica:', readErr?.message || readErr);
+        }
     };
 
-    const handleLogin = async (bypassBiometricPrompt = false) => {
-        const userTrim = (usuario || '').trim().replace(/\s/g, '').toUpperCase();
-        const passTrim = (senha || '').trim();
-
-        if (!userTrim || !passTrim) {
-            showAlert('✍️', 'Campos Vazios', 'Por favor, preencha o seu e-mail/telefone e a sua senha para entrar no AgroGB! 😉');
+    const handleLogin = async () => {
+        if (isSubmittingRef.current || loading) {
             return;
         }
 
+        const cleanEmail = email.trim().toLowerCase();
+        const cleanPassword = senha.trim();
+
+        if (cleanEmail !== email) {
+            setEmail(cleanEmail);
+        }
+
+        const nextEmailError = validateLoginEmail(cleanEmail);
+        const nextPasswordError = validateLoginPassword(cleanPassword);
+
+        setEmailError(nextEmailError);
+        setPasswordError(nextPasswordError);
+
+        if (nextEmailError || nextPasswordError) {
+            setFeedback({
+                icon: 'alert-circle-outline',
+                title: 'Campos pendentes de revisão',
+                message: 'Corrija as orientações destacadas em E-mail ou Senha antes de tocar em Entrar.',
+            });
+            return;
+        }
+
+        setFeedback(null);
+        isSubmittingRef.current = true;
         setLoading(true);
-        setLoadingState('Validando...');
+        setLoadingState('Verificando conexão...');
+
         try {
-            // 1. (Bypass de admin local removido - Sprint Zero)
-
-            const supabase = getSupabase();
-            let targetEmail = null;
-            let targetPhone = null;
-
-            const inputClean = userTrim.toLowerCase();
-            const phoneClean = userTrim.replace(/\D/g, ''); // Apenas os números
-
-            // 2. RESOLUÇÃO DE CREDENCIAIS (E-mail, Telefone ou Username)
-            if (inputClean.includes('@')) {
-                // Caso A: É um E-mail
-                targetEmail = inputClean;
-            } else if (phoneClean.length >= 8 && /^\d+$/.test(phoneClean)) {
-                // Caso B: É um Telefone
-                // Primeiro tentamos achar o e-mail correspondente localmente
-                try {
-                    const localUser = await executeQuery(
-                        `SELECT email FROM usuarios WHERE (REPLACE(REPLACE(REPLACE(REPLACE(telefone, ' ', ''), '(', ''), ')', ''), '-', '') = ? OR telefone = ?) AND is_deleted = 0`,
-                        [phoneClean, userTrim]
-                    );
-                    if (localUser.rows.length > 0) {
-                        targetEmail = localUser.rows.item(0).email;
-                    } else {
-                        // Se não achar local, tenta formatar o telefone para o padrão DDI do Supabase (+55)
-                        let formattedPhone = phoneClean;
-                        if (phoneClean.length === 10 || phoneClean.length === 11) {
-                            formattedPhone = '+55' + phoneClean;
-                        } else if (!phoneClean.startsWith('+')) {
-                            formattedPhone = '+' + phoneClean;
-                        }
-                        targetPhone = formattedPhone;
-                    }
-                } catch (err) {
-                    targetPhone = phoneClean;
-                }
-            } else {
-                // Caso C: É um Username
-                // Primeiro tentamos achar o e-mail correspondente localmente
-                try {
-                    const localUser = await executeQuery(
-                        `SELECT email FROM usuarios WHERE LOWER(usuario) = ? AND is_deleted = 0`,
-                        [inputClean]
-                    );
-                    if (localUser.rows.length > 0) {
-                        targetEmail = localUser.rows.item(0).email;
-                    } else {
-                        // Caso não ache local (aparelho novo), consulta remotamente na tabela profiles
-                        const { data: remoteProfile } = await supabase
-                            .from('profiles')
-                            .select('email')
-                            .eq('username', inputClean)
-                            .maybeSingle();
-                        
-                        if (remoteProfile && remoteProfile.email) {
-                            targetEmail = remoteProfile.email;
-                        } else {
-                            targetEmail = inputClean;
-                        }
-                    }
-                } catch (err) {
-                    targetEmail = inputClean;
-                }
+            const netState = await NetInfo.fetch();
+            if (netState && netState.isConnected === false) {
+                setFeedback({
+                    icon: 'cloud-offline-outline',
+                    title: 'Sem conexão com a internet',
+                    message:
+                        'O login inicial com senha exige conexão para validar seu token no servidor. Conecte-se à internet; depois de autenticado, seus dados funcionam offline.',
+                });
+                return;
             }
 
-            // 3. AUTENTICAÇÃO SUPABASE COM FALLBACK OFFLINE
-            let authSession = null;
-            let authError = null;
+            setLoadingState('Validando acesso...');
+            const loginResult = await withTimeout(
+                AuthService.loginWithEmail(cleanEmail, cleanPassword),
+                LOGIN_TIMEOUT_MS
+            );
 
-            try {
-                setLoadingState('Acessando servidor...');
-                const { AuthService } = require('../services/authService');
-                
-                console.log('🔄 [Rastreamento] Iniciando Login Remoto (15s Timeout)...');
-                const loginResult = await withTimeout(
-                    AuthService.loginWithEmail(targetEmail || targetPhone || inputClean, passTrim), 
-                    15000
-                );
-                console.log('✅ [Rastreamento] LOGIN OK');
-                authSession = loginResult.session;
-                setLoadingState('Preparando ambiente...');
-            } catch (onlineError) {
-                console.log('📡 Falha de rede ou credenciais inválidas.', onlineError?.message || onlineError);
-                // Autenticação exige conexão.
-                throw new Error('Falha no login. Verifique suas credenciais e sua conexão com a internet. (Login via senha agora exige conexão).');
-            }
+            const authSession = loginResult.session;
+            setLoadingState('Preparando ambiente...');
 
-            // 4. LOGIN BEM-SUCEDIDO: Atualizar SQLite local (sincronização APENAS CACHE VISUAL/OPERACIONAL)
-            const localCheck = await executeQuery('SELECT * FROM usuarios WHERE uuid = ?', [authSession.id]);
-            const finalEmail = authSession.email || targetEmail || '';
-            
-            const userPayload = {
-                uuid: authSession.id,
-                usuario: authSession.usuario,
-                senha: null,
-                nivel: (authSession.role === 'AGRONOMO' || authSession.role === 'ADMIN') ? 'AGRONOMO' : 'USUARIO',
-                role: authSession.role,
-                nome_completo: authSession.nome_completo || 'USUÁRIO AGROGB',
-                email: finalEmail.toLowerCase(),
-                telefone: '',
-                endereco: ''
-            };
+            await syncLocalOperationalUserCache(authSession, cleanEmail);
+            await persistRememberPreference(cleanEmail);
 
-            if (localCheck.rows.length > 0) {
-                await executeQuery(
-                    `UPDATE usuarios SET senha = NULL, nivel = ?, role = ?, email = ?, nome_completo = ?, telefone = ?, endereco = ?, last_updated = ? WHERE uuid = ?`,
-                    [userPayload.nivel, userPayload.role, userPayload.email, userPayload.nome_completo, userPayload.telefone, userPayload.endereco, new Date().toISOString(), userPayload.uuid]
-                );
-            } else {
-                await executeQuery(
-                    `INSERT INTO usuarios (uuid, usuario, senha, nivel, role, email, nome_completo, telefone, endereco, last_updated) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
-                    [userPayload.uuid, userPayload.usuario, userPayload.nivel, userPayload.role, userPayload.email, userPayload.nome_completo, userPayload.telefone, userPayload.endereco, new Date().toISOString()]
-                );
-            }
-
-            // Chama o login do AuthContext passando os dados da sessão Supabase em vez do SQLite
             await login({
                 id: authSession.id,
+                email: authSession.email || cleanEmail,
                 usuario: authSession.usuario,
                 nome: authSession.nome_completo,
                 role: authSession.role,
-                token: authSession.token, // se houver necessidade
-                timestamp: new Date().getTime()
+                token: authSession.token,
+                timestamp: Date.now(),
             });
 
-            if (authSession.role === 'PENDENTE') {
-                // A transição de tela ocorrerá automaticamente pelo App.js (que o mandará para ClientTabs ou Dashboard, e lá ele fará onboarding)
-                return; 
+            if (authSession.role !== 'PENDENTE') {
+                await promptBiometricEnrollmentIfEligible(authSession.id);
             }
-
-            // Pergunta biometria se aplicável
-            if (!bypassBiometricPrompt && isBiometricSupported) {
-                try {
-                    const bioEnabled = await SecureStore.getItemAsync(AGROGB_BIO_STORAGE);
-                    if (!bioEnabled) {
-                        Alert.alert(
-                            '🚀 Acesso Rápido',
-                            'Deseja ativar o login por biometria (Digital/FaceID) para entrar automaticamente nos próximos acessos?',
-                            [
-                                { text: 'Agora não', style: 'cancel', onPress: () => {
-                                    console.log('✅ [Rastreamento] IGNORANDO BIO. APLICATIVO SERÁ MONTADO PELO APP.JS...');
-                                }},
-                                {
-                                    text: 'ATIVAR AGORA',
-                                    onPress: async () => {
-                                        try {
-                                            const auth = await LocalAuthentication.authenticateAsync({
-                                                promptMessage: 'Confirme sua biometria para ativar',
-                                            });
-                                            if (auth.success) {
-                                                // Grava de forma segura usando o UUID ao invés da senha puramente
-                                                await SecureStore.setItemAsync(AGROGB_BIO_STORAGE, JSON.stringify({ uuid: authSession.id }), {
-                                                    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY
-                                                });
-                                                Alert.alert('Sucesso', 'Login biométrico ativado!', [{
-                                                    text: 'OK', 
-                                                    onPress: () => {
-                                                        console.log('✅ [Rastreamento] BIO ATIVADA. APLICATIVO SERÁ MONTADO PELO APP.JS...');
-                                                    }
-                                                }]);
-                                            } else {
-                                                console.log('✅ [Rastreamento] BIO CANCELADA/FALHOU. APLICATIVO SERÁ MONTADO PELO APP.JS...');
-                                            }
-                                        } catch (e) {
-                                            console.log('Erro biometria prompt:', e);
-                                        }
-                                    }
-                                }
-                            ]
-                        );
-                        return; // Aguarda resposta do Alert
-                    }
-                } catch (storeError) {
-                    // CORREÇÃO: Não apagar a chave em caso de erro no momento da verificação para evitar sessão zumbi.
-                    if (storeError.message && storeError.message.includes('Could not decrypt')) {
-                        console.log('Erro de descriptografia detectado, mas a chave NÃO foi apagada para evitar perda prematura.');
-                    }
-                }
-            }
-            
-            console.log('✅ [Rastreamento] FIM DO HANDLE LOGIN. O APP.JS DESMONTARÁ ESTA TELA EM MILISSEGUNDOS...');
-            
-        } catch (e) {
-            const friendlyMsg = translateAuthError(e.message || e.toString());
-            showAlert('🧐', 'Acesso Negado', friendlyMsg + ' Que tal tentar de novo com bastante calma? Se precisar, você pode recuperar sua senha abaixo.');
+        } catch (err) {
+            setFeedback(buildActionableLoginError(err));
         } finally {
+            isSubmittingRef.current = false;
             setLoading(false);
             setLoadingState('');
         }
     };
 
-    const handleBiometricLogin = async (isAutoLogin = false) => {
+    const handleBiometricUnlock = async () => {
+        if (isSubmittingRef.current || loading) {
+            return;
+        }
+
+        setFeedback(null);
+        isSubmittingRef.current = true;
+        setLoading(true);
+        setLoadingState('Desbloqueando sessão...');
+
         try {
-            setLoading(true);
-            setLoadingState('Analisando hardware...');
-            
-            const hasHardware = await LocalAuthentication.hasHardwareAsync();
-            if (!hasHardware) {
-                showAlert('📱', 'Aviso de Hardware', 'Seu aparelho não possui biometria.');
-                return;
-            }
-
-            const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-            if (!isEnrolled) {
-                showAlert('⚙️', 'Biometria Ausente', 'Acesse as configurações do seu aparelho e cadastre uma impressão ou Face ID.');
-                return;
-            }
-
-            setLoadingState('Lendo Cofre...');
-            let rawCreds = null;
-            try {
-                rawCreds = await SecureStore.getItemAsync(AGROGB_BIO_STORAGE);
-            } catch (secErr) {
-                console.log('Erro crítico no SecureStore:', secErr.message);
-                if (secErr.message && secErr.message.includes('Could not decrypt')) {
-                    showAlert('🔑', 'Chave de Segurança', 'Falha ao ler biometria (pode estar temporariamente inacessível).');
-                    return;
-                }
-                throw secErr;
-            }
-
+            const rawCreds = await SecureStore.getItemAsync(AGROGB_BIO_STORAGE);
             if (!rawCreds) {
-                if (!isAutoLogin) showAlert('ℹ️', 'Atenção', 'Nenhuma biometria vinculada. Faça login com e-mail/telefone e senha primeiro para salvá-la.');
+                setFeedback({
+                    icon: 'finger-print-outline',
+                    title: 'Biometria ainda não vinculada',
+                    message: 'Entre primeiro com seu e-mail e senha para vincular o desbloqueio biométrico neste aparelho.',
+                });
                 return;
             }
 
-            setLoadingState('Autenticando...');
             const auth = await LocalAuthentication.authenticateAsync({
-                promptMessage: 'Acesso AgroGB',
-                fallbackLabel: 'Usar Senha/PIN',
-                disableDeviceFallback: false
+                promptMessage: 'Desbloquear acesso AgroGB',
+                fallbackLabel: 'Usar PIN do aparelho',
+                disableDeviceFallback: false,
             });
 
-            if (auth.success) {
-                const creds = JSON.parse(rawCreds);
-                
-                if (creds.uuid) {
-                    // Biometria destrancou com sucesso. Agora delegamos ao AuthContext
-                    // a responsabilidade de verificar se a sessão JWT está no SecureStore
-                    // e se o TTL ainda é válido para a role.
-                    setLoadingState('Verificando token de segurança...');
-                    await loadSession();
-                    
-                    // Se o loadSession não jogar o usuário para a Home, é porque falhou/expirou
-                    setTimeout(() => {
-                        setLoading(false);
-                        setLoadingState('');
-                    }, 2000);
-                    return;
-                } else {
-                    showAlert('⚠️', 'Biometria Desatualizada', 'O formato da sua biometria é antigo. Faça login com senha novamente para atualizar o sistema.');
-                }
-                setLoading(false);
-            } else {
-                // Usuário cancelou ou falhou, limpar loading
-                setLoading(false);
-                setLoadingState('');
+            if (!auth.success) {
+                return;
             }
-        } catch (e) {
-            console.log('Erro de catch global da bio:', e);
-            if (!isAutoLogin) {
-                showAlert('❌', 'Erro', 'Falha ao processar biometria: ' + (e.message || 'Desconhecido'));
+
+            const parsedCreds = JSON.parse(rawCreds);
+            if (!parsedCreds?.uuid) {
+                setFeedback({
+                    icon: 'key-outline',
+                    title: 'Sessão biométrica expirada',
+                    message: 'Faça login com seu e-mail e senha conectados à internet para renovar seu token de segurança.',
+                });
+                return;
             }
+
+            await loadSession();
+        } catch (bioErr) {
+            setFeedback({
+                icon: 'alert-circle-outline',
+                title: 'Não foi possível ler a biometria',
+                message: 'Use seu e-mail e senha abaixo para acessar normalmente sua conta.',
+            });
+            console.warn('[LoginScreen] Erro no desbloqueio biométrico:', bioErr?.message || bioErr);
         } finally {
+            isSubmittingRef.current = false;
             setLoading(false);
             setLoadingState('');
         }
     };
-
-    const handleLogoTap = () => {
-        // Backdoor Removido (Sprint Zero)
-    };
-
-    const handleFooterTap = async () => {
-        const now = new Date().getTime();
-        if (now - lastDiagTap < 800) {
-            const newCount = diagTapCount + 1;
-            setDiagTapCount(newCount);
-            if (newCount >= 4) {
-                setDiagTapCount(0);
-                await gatherDiagnosticData();
-                setShowDiagnosticPanel(true);
-            }
-        } else {
-            setDiagTapCount(1);
-        }
-        setLastDiagTap(now);
-    };
-
-    const gatherDiagnosticData = async () => {
-        try {
-            let storeStatus = 'OK';
-            let bioKeyPresent = false;
-            try {
-                const val = await SecureStore.getItemAsync(AGROGB_BIO_STORAGE);
-                if (val) bioKeyPresent = true;
-            } catch (e) {
-                storeStatus = 'CORROMPIDO (' + e.message + ')';
-            }
-            
-            setDiagnosticData({
-                biometriaHardware: isBiometricSupported ? 'SUPORTADO' : 'NÃO SUPORTADO',
-                secureStoreStatus: storeStatus,
-                chaveBiometricaSalva: bioKeyPresent ? 'SIM' : 'NÃO',
-                ultimoLoginLocal: await AsyncStorage.getItem('user_session') ? 'EXISTE SESSÃO ZUMBI' : 'LIMPO'
-            });
-        } catch (e) {
-            console.log(e);
-        }
-    };
-
-    // handleSupremeLogin removido por questões de segurança (Sprint Zero)
-
-    const { theme } = useTheme();
-    const activeColors = theme?.colors || {};
 
     return (
-        <ImageBackground source={RURAL_BG} style={styles.container} resizeMode="cover">
-            <View style={styles.overlay} />
-            <StatusBar barStyle="light-content" />
-            <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.inner}>
-                
-                <Animated.View style={[styles.header, { transform: [{ translateY: logoTranslateY }] }]}>
-                    <TouchableOpacity activeOpacity={1} onPress={handleLogoTap} style={styles.logoContainer}>
-                        <Image source={LOGO} style={styles.logo} resizeMode="cover" />
-                    </TouchableOpacity>
-                    <Text style={styles.brandName}>AgroGB</Text>
-                    <Text style={styles.tagline}>Gestão Inteligente Rural</Text>
-                </Animated.View>
+        <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.loginBg }]}>
+            <StatusBar barStyle="light-content" backgroundColor={colors.loginBg} />
 
-                <Animated.View style={{ opacity: formOpacity }}>
-                    <BlurView intensity={20} tint="dark" style={styles.formCard}>
+            <View pointerEvents="none" style={styles.bgArtContainer}>
+                <Svg width="100%" height="300" viewBox="0 0 412 300" fill="none">
+                    <Path d="M0 240 Q 100 190 210 225 T 412 210" stroke={colors.accent} strokeWidth="2" opacity={0.14} />
+                    <Path d="M0 265 Q 120 215 240 245 T 412 235" stroke={colors.accent} strokeWidth="1.5" opacity={0.14} />
+                    <Path d="M0 290 Q 140 240 260 270 T 412 260" stroke={colors.accent} strokeWidth="1.5" opacity={0.14} />
+                </Svg>
+            </View>
 
-                    <AgroInput
-                        label="Telefone ou E-mail"
-                        placeholder="Ex: 62999999999"
-                        value={usuario}
-                        onChangeText={setUsuario}
-                        icon="person-outline"
-                    />
+            <KeyboardAvoidingView
+                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                style={styles.keyboardContainer}
+            >
+                <ScrollView
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    contentContainerStyle={styles.scrollContent}
+                >
+                    {/* 1. TOPO COM LOGO OFICIAL (SEM REPETIR NOME/SLOGAN EM JSX) */}
+                    <View style={styles.headerSection}>
+                        <View pointerEvents="none" style={[styles.logoGlow, { backgroundColor: colors.logoGlow }]} />
+                        <View pointerEvents="none" style={[styles.logoGlowInner, { backgroundColor: colors.loginGlowInner }]} />
+                        <Image
+                            testID="login-official-logo"
+                            source={OFFICIAL_LOGO}
+                            style={styles.logoImage}
+                            resizeMode="contain"
+                            accessibilityLabel="Logotipo oficial AgroGB"
+                        />
+                    </View>
 
-                    <AgroInput
-                        label="Senha de Acesso"
-                        placeholder="••••••••"
-                        value={senha}
-                        onChangeText={setSenha}
-                        secureTextEntry
-                        icon="lock-closed-outline"
-                    />
-
-                    <TouchableOpacity 
-                        style={[styles.loginBtn, loading && { opacity: 0.7 }]} 
-                        onPress={() => handleLogin()} 
-                        disabled={loading}
+                    {/* 2. CARD BRANCO DE ALTO CONTRASTE */}
+                    <View
+                        style={[
+                            styles.loginCard,
+                            {
+                                backgroundColor: colors.surface,
+                                borderColor: colors.border,
+                                borderRadius: metrics?.heroRadius || 26,
+                                shadowColor: colors.textPrimary,
+                            },
+                        ]}
                     >
-                        <LinearGradient
-                            colors={['#19B34A', '#2BD76D']}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 0 }}
-                            style={styles.loginBtnGradient}
-                        >
-                            <Text style={styles.loginBtnText}>{loading ? (loadingState || 'AUTENTICANDO...') : 'ENTRAR NO SISTEMA'}</Text>
-                            {!loading && <Ionicons name="arrow-forward" size={20} color="#FFF" style={{ marginLeft: 8 }} />}
-                        </LinearGradient>
-                    </TouchableOpacity>
+                        <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                            Bem-vindo de volta!
+                        </Text>
+                        <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>
+                            Faça login para continuar
+                        </Text>
 
-                    {isBiometricSupported && (
-                        <TouchableOpacity style={[styles.bioBtn, loading && { opacity: 0.7 }]} onPress={() => handleBiometricLogin()} disabled={loading}>
-                            <Ionicons name="finger-print" size={26} color="#10B981" />
-                            <Text style={styles.bioBtnText}>{loading && loadingState.includes('Biometria') ? 'Autenticando...' : 'Entrar com Biometria'}</Text>
-                        </TouchableOpacity>
-                    )}
-
-                    <View style={styles.linksRow}>
-                        <TouchableOpacity onPress={() => navigation.navigate('Register')}>
-                            <Text style={styles.linkText}>Novo? <Text style={styles.linkTextBold}>Cadastre-se</Text></Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity onPress={() => navigation.navigate('ForgotPassword')}>
-                            <Text style={styles.linkTextBold}>Recuperar Senha 🗝️</Text>
-                        </TouchableOpacity>
-                    </View>
-                    </BlurView>
-                </Animated.View>
-
-                <View style={styles.footer}>
-                    <TouchableOpacity activeOpacity={1} onPress={handleFooterTap}>
-                        <Text style={styles.footerText}>Versão Pro • 2026</Text>
-                    </TouchableOpacity>
-                </View>
-
-            </KeyboardAvoidingView>
-
-            <FriendlyModal
-                visible={alertConfig.visible}
-                emoji={alertConfig.emoji}
-                title={alertConfig.title}
-                message={alertConfig.message}
-                buttonText={alertConfig.buttonText}
-                onClose={() => setAlertConfig(prev => ({ ...prev, visible: false }))}
-            />
-
-            {/* Modal Mestre Removido por Segurança */}
-
-            {/* MODAL DE DIAGNÓSTICO (BUG #007) */}
-            <Modal visible={showDiagnosticPanel} transparent animationType="slide">
-                <SafeBlurView intensity={40} tint="dark" style={styles.masterModalOverlay}>
-                    <View style={[styles.masterModalContent, { borderColor: '#F59E0B' }]}>
-                        <Ionicons name="construct" size={40} color="#F59E0B" />
-                        <Text style={[styles.masterTitle, { color: '#F59E0B' }]}>DIAGNÓSTICO</Text>
-                        
-                        <View style={styles.diagBox}>
-                            <Text style={styles.diagText}>Hardware Bio: <Text style={{fontWeight: 'bold', color: '#fff'}}>{diagnosticData?.biometriaHardware}</Text></Text>
-                            <Text style={styles.diagText}>Status SecureStore: <Text style={{fontWeight: 'bold', color: '#fff'}}>{diagnosticData?.secureStoreStatus}</Text></Text>
-                            <Text style={styles.diagText}>Credencial Salva: <Text style={{fontWeight: 'bold', color: '#fff'}}>{diagnosticData?.chaveBiometricaSalva}</Text></Text>
-                            <Text style={styles.diagText}>Sessão Cache: <Text style={{fontWeight: 'bold', color: '#fff'}}>{diagnosticData?.ultimoLoginLocal}</Text></Text>
-                        </View>
-
-                        <View style={[styles.masterBtnRow, { marginTop: 15 }]}>
-                            <TouchableOpacity 
-                                onPress={async () => {
-                                    await SecureStore.deleteItemAsync(AGROGB_BIO_STORAGE).catch(()=>{});
-                                    await AsyncStorage.removeItem('user_session').catch(()=>{});
-                                    Alert.alert('Sucesso', 'Chaves limpas forçadamente.');
-                                    gatherDiagnosticData();
-                                }} 
-                                style={[styles.masterCancelBtn, { backgroundColor: '#EF4444' }]}
+                        {feedback ? (
+                            <View
+                                testID="login-feedback-banner"
+                                accessibilityRole="alert"
+                                style={[
+                                    styles.feedbackBanner,
+                                    {
+                                        backgroundColor: colors.dangerBg,
+                                        borderColor: colors.error,
+                                    },
+                                ]}
                             >
-                                <Text style={styles.masterCancelText}>LIMPAR TUDO</Text>
+                                <Ionicons
+                                    name={feedback.icon}
+                                    size={22}
+                                    color={colors.error}
+                                    style={styles.feedbackIcon}
+                                />
+                                <View style={styles.feedbackTextWrap}>
+                                    <Text style={[styles.feedbackTitle, { color: colors.error }]}>
+                                        {feedback.title}
+                                    </Text>
+                                    <Text style={[styles.feedbackMessage, { color: colors.textPrimary }]}>
+                                        {feedback.message}
+                                    </Text>
+                                </View>
+                            </View>
+                        ) : null}
+
+                        <AgroInput
+                            label="E-mail"
+                            uppercaseLabel={false}
+                            placeholder="seu@email.com"
+                            value={email}
+                            onChangeText={setEmail}
+                            onBlur={handleEmailBlur}
+                            error={emailError}
+                            icon="mail-outline"
+                            keyboardType="email-address"
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            editable={!loading}
+                            inputTestID="login-email-input"
+                        />
+
+                        <AgroInput
+                            label="Senha"
+                            uppercaseLabel={false}
+                            placeholder="Digite sua senha"
+                            value={senha}
+                            onChangeText={setSenha}
+                            onBlur={handlePasswordBlur}
+                            error={passwordError}
+                            icon="lock-closed-outline"
+                            secureTextEntry
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            editable={!loading}
+                            inputTestID="login-password-input"
+                            togglePasswordTestID="login-toggle-password"
+                        />
+
+                        <View style={styles.optionsRow}>
+                            <TouchableOpacity
+                                testID="login-remember-checkbox"
+                                accessibilityRole="checkbox"
+                                accessibilityState={{ checked: rememberAccess }}
+                                onPress={() => setRememberAccess((prev) => !prev)}
+                                disabled={loading}
+                                style={[
+                                    styles.rememberTouch,
+                                    {
+                                        minHeight: minTouchHeight,
+                                        minWidth: minTouchWidth,
+                                    },
+                                ]}
+                            >
+                                <Ionicons
+                                    name={rememberAccess ? 'checkbox' : 'square-outline'}
+                                    size={22}
+                                    color={rememberAccess ? colors.primary : colors.placeholder}
+                                />
+                                <Text style={[styles.rememberLabel, { color: colors.textSecondary }]}>
+                                    Lembrar acesso
+                                </Text>
                             </TouchableOpacity>
-                            
-                            <TouchableOpacity onPress={() => setShowDiagnosticPanel(false)} style={[styles.masterConfirmBtn, { backgroundColor: '#F59E0B' }]}>
-                                <Text style={styles.masterConfirmText}>FECHAR</Text>
+
+                            <TouchableOpacity
+                                testID="login-forgot-password-link"
+                                accessibilityRole="link"
+                                onPress={() => navigation.navigate('ForgotPassword')}
+                                disabled={loading}
+                                style={[
+                                    styles.forgotTouch,
+                                    {
+                                        minHeight: minTouchHeight,
+                                        minWidth: minTouchWidth,
+                                    },
+                                ]}
+                            >
+                                <Text style={[styles.forgotLabel, { color: colors.primary }]}>
+                                    Esqueci minha senha
+                                </Text>
                             </TouchableOpacity>
                         </View>
+
+                        <AgroButton
+                            testID="login-submit-button"
+                            title="Entrar"
+                            uppercase={false}
+                            loading={loading}
+                            loadingText={loadingState || 'Validando acesso...'}
+                            disabled={loading}
+                            onPress={handleLogin}
+                            style={styles.primaryBtn}
+                        />
+
+                        {isBiometricSupported && hasBiometricKey ? (
+                            <AgroButton
+                                testID="login-biometric-button"
+                                title="Desbloquear com biometria"
+                                variant="secondary"
+                                iconName="finger-print-outline"
+                                uppercase={false}
+                                disabled={loading}
+                                onPress={handleBiometricUnlock}
+                            />
+                        ) : null}
+
+                        <View style={styles.dividerRow}>
+                            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+                            <Text style={[styles.dividerText, { color: colors.textMuted }]}>ou</Text>
+                            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+                        </View>
+
+                        <AgroButton
+                            testID="login-register-button"
+                            title="Criar conta"
+                            variant="secondaryOutline"
+                            uppercase={false}
+                            disabled={loading}
+                            onPress={() => navigation.navigate('Register')}
+                            style={styles.secondaryBtn}
+                        />
+
+                        {/* SELO DE CONFIANÇA OFFLINE-FIRST */}
+                        <View
+                            testID="login-offline-trust-badge"
+                            style={[
+                                styles.trustBadge,
+                                {
+                                    backgroundColor: colors.trustBg,
+                                    borderColor: colors.trustBorder,
+                                },
+                            ]}
+                        >
+                            <Ionicons
+                                name="shield-checkmark-outline"
+                                size={22}
+                                color={colors.primary}
+                                style={styles.trustIcon}
+                            />
+                            <Text style={[styles.trustText, { color: colors.trustText }]}>
+                                Seus dados ficam salvos offline e sincronizam com segurança
+                            </Text>
+                        </View>
                     </View>
-                </SafeBlurView>
-            </Modal>
-        </ImageBackground>
+
+                    {/* 3. RODAPÉ DISCRETO */}
+                    <View style={styles.footerSection}>
+                        <Text style={[styles.footerTagline, { color: colors.footerTagline }]}>
+                            Gestão inteligente para o campo
+                        </Text>
+                        <Text style={[styles.footerVersion, { color: colors.textMuted }]}>
+                            v1.0.0 Beta
+                        </Text>
+                    </View>
+                </ScrollView>
+            </KeyboardAvoidingView>
+        </SafeAreaView>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
-    background: { flex: 1, width: '100%', height: '100%' },
-    overlay: {
-        ...StyleSheet.absoluteFillObject,
-        backgroundColor: 'rgba(40, 20, 0, 0.45)', // Filtro escurecido com tom quente (pôr do sol)
+    safeArea: {
+        flex: 1,
     },
-    inner: { flex: 1, justifyContent: 'center', padding: 25 },
-    header: { alignItems: 'center', marginBottom: 40 },
-    logoContainer: {
-        backgroundColor: 'transparent',
-        padding: 0,
-        borderRadius: 40,
-        marginBottom: 15,
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.4)',
-        overflow: 'hidden'
+    bgArtContainer: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
     },
-    logo: { width: 120, height: 120 },
-    brandName: { fontSize: 36, fontWeight: '900', color: '#FFF', letterSpacing: 2, textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: {width: 1, height: 1}, textShadowRadius: 10 },
-    tagline: { fontSize: 14, color: '#D1FAE5', fontWeight: '500', marginTop: -5, opacity: 0.9, textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: {width: 1, height: 1}, textShadowRadius: 10 },
-    formCard: { 
-        borderRadius: 35, 
-        padding: 30, 
-        overflow: 'hidden',
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.10)',
-        backgroundColor: 'rgba(18,30,45,0.65)'
+    keyboardContainer: {
+        flex: 1,
     },
-    loginBtn: { 
-        borderRadius: 18, 
-        marginTop: 10,
-        shadowColor: '#10B981',
-        shadowOpacity: 0.3,
-        shadowRadius: 10,
-        elevation: 5,
-        overflow: 'hidden'
+    scrollContent: {
+        flexGrow: 1,
+        justifyContent: 'space-between',
+        paddingHorizontal: 20,
+        paddingTop: 12,
+        paddingBottom: 20,
     },
-    loginBtnGradient: {
-        padding: 20,
-        flexDirection: 'row',
+    headerSection: {
+        alignItems: 'center',
         justifyContent: 'center',
+        paddingTop: 8,
+        paddingBottom: 6,
+        position: 'relative',
+    },
+    logoGlow: {
+        position: 'absolute',
+        width: 240,
+        height: 240,
+        borderRadius: 120,
+    },
+    logoGlowInner: {
+        position: 'absolute',
+        width: 170,
+        height: 170,
+        borderRadius: 85,
+    },
+    logoImage: {
+        width: 200,
+        height: 200,
+    },
+    loginCard: {
+        paddingHorizontal: 22,
+        paddingVertical: 26,
+        borderWidth: 1,
+        shadowOffset: { width: 0, height: 18 },
+        shadowOpacity: 0.35,
+        shadowRadius: 28,
+        elevation: 10,
+    },
+    cardTitle: {
+        fontSize: 22,
+        fontWeight: '800',
+        marginBottom: 4,
+    },
+    cardSubtitle: {
+        fontSize: 14,
+        fontWeight: '400',
+        marginBottom: 16,
+    },
+    feedbackBanner: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        borderWidth: 1,
+        borderRadius: 12,
+        padding: 12,
+        marginBottom: 16,
+    },
+    feedbackIcon: {
+        marginRight: 10,
+        marginTop: 1,
+    },
+    feedbackTextWrap: {
+        flex: 1,
+    },
+    feedbackTitle: {
+        fontSize: 15,
+        fontWeight: '700',
+        marginBottom: 3,
+    },
+    feedbackMessage: {
+        fontSize: 14,
+        lineHeight: 20,
+        fontWeight: '500',
+    },
+    optionsRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
         alignItems: 'center',
-        borderRadius: 18,
+        flexWrap: 'wrap',
+        marginTop: -4,
+        marginBottom: 8,
     },
-    loginBtnText: { color: '#FFF', fontSize: 16, fontWeight: 'bold', letterSpacing: 1 },
-    bioBtn: { 
-        flexDirection: 'row', 
-        alignItems: 'center', 
-        justifyContent: 'center', 
-        padding: 15, 
-        borderRadius: 18, 
-        marginTop: 15, 
-        borderWidth: 1.5, 
-        borderColor: 'rgba(16,185,129,0.3)',
-        backgroundColor: 'rgba(16,185,129,0.05)'
-    },
-    bioBtnText: { color: '#D1FAE5', fontSize: 14, fontWeight: 'bold', marginLeft: 10 },
-    linksRow: { 
-        flexDirection: 'row', 
-        justifyContent: 'space-between', 
+    rememberTouch: {
+        flexDirection: 'row',
         alignItems: 'center',
-        marginTop: 30 
+        paddingRight: 8,
     },
-    linkText: { fontSize: 13, color: '#9CA3AF' },
-    linkTextBold: { color: '#10B981', fontWeight: 'bold', fontSize: 13 },
-    footer: { position: 'absolute', bottom: 30, left: 0, right: 0, alignItems: 'center' },
-    footerText: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: 'bold' },
-    
-    // Master Key Styles
-    masterModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' },
-    masterModalContent: { backgroundColor: 'rgba(17,24,39,0.85)', padding: 30, borderRadius: 20, width: '85%', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(55,65,81,0.5)' },
-    masterTitle: { color: '#FFF', fontSize: 18, fontWeight: '900', marginTop: 15, letterSpacing: 2 },
-    masterSubtitle: { color: '#9CA3AF', fontSize: 12, marginTop: 5, marginBottom: 20 },
-    masterInput: { backgroundColor: '#1F2937', color: '#10B981', fontSize: 24, fontWeight: 'bold', width: '100%', textAlign: 'center', padding: 15, borderRadius: 10, letterSpacing: 5 },
-    masterBtnRow: { flexDirection: 'row', marginTop: 25, width: '100%', justifyContent: 'space-between', gap: 15 },
-    masterCancelBtn: { flex: 1, padding: 15, backgroundColor: '#374151', borderRadius: 10, alignItems: 'center' },
-    masterCancelText: { color: '#FFF', fontWeight: 'bold' },
-    masterConfirmBtn: { flex: 1, padding: 15, backgroundColor: '#10B981', borderRadius: 10, alignItems: 'center' },
-    masterConfirmText: { color: '#FFF', fontWeight: 'bold' },
-    
-    // Diagnostic Styles
-    diagBox: { backgroundColor: 'rgba(0,0,0,0.4)', width: '100%', padding: 15, borderRadius: 10, marginTop: 15, gap: 8 },
-    diagText: { color: '#9CA3AF', fontSize: 12, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace' }
+    rememberLabel: {
+        fontSize: 13.5,
+        fontWeight: '500',
+        marginLeft: 6,
+    },
+    forgotTouch: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        paddingLeft: 8,
+    },
+    forgotLabel: {
+        fontSize: 13.5,
+        fontWeight: '700',
+    },
+    primaryBtn: {
+        marginTop: 4,
+        marginBottom: 4,
+    },
+    dividerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginVertical: 10,
+    },
+    dividerLine: {
+        flex: 1,
+        height: 1,
+    },
+    dividerText: {
+        fontSize: 14,
+        fontWeight: '500',
+        paddingHorizontal: 12,
+    },
+    secondaryBtn: {
+        marginTop: 2,
+        marginBottom: 14,
+    },
+    trustBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderWidth: 1,
+        borderRadius: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+    },
+    trustIcon: {
+        marginRight: 10,
+    },
+    trustText: {
+        flex: 1,
+        fontSize: 13,
+        fontWeight: '600',
+        lineHeight: 18,
+    },
+    footerSection: {
+        alignItems: 'center',
+        marginTop: 18,
+    },
+    footerTagline: {
+        fontSize: 14,
+        fontWeight: '500',
+        marginBottom: 4,
+        textAlign: 'center',
+    },
+    footerVersion: {
+        fontSize: 12,
+        fontWeight: '600',
+        textAlign: 'center',
+    },
 });
-
-

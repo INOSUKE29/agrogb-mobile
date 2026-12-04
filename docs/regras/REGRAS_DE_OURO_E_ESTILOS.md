@@ -1,40 +1,51 @@
-# 🥇 REGRAS DE OURO E PADRÕES DE UX/UI DO AGROGB
+# REGRAS DE OURO E PADRÕES DE UX/UI DO AGROGB
 
-Este documento centraliza as diretrizes absolutas de design, experiência do usuário (UX) e validação técnica que TODOS os desenvolvedores e IA devem seguir ao modificar o código do AgroGB.
-
----
-
-## 1. ESTILO E CORES GERAIS
-
-- **Padrão de Cor Base:** O app possui modo Dark e Light suportados via `ThemeContext` (`theme.colors.background`, `theme.colors.surface`, etc.).
-- **Proibido Hardcoding:** NÃO use cores hexadecimais fixas (`#FFFFFF`, `#000000`) para textos ou fundos, a menos que seja uma exceção forçada justificada. Use os tokens do tema.
+Este documento consolida os invariantes obrigatórios de design, experiência do usuário (UX), arquitetura offline-first, segurança e formulários que TODOS os desenvolvedores e IAs devem respeitar no AgroGB.
 
 ---
 
-## 2. MODAIS E BOTTOM SHEETS (Regra Absoluta)
+## 1. DESIGN, TEMA E LEITURA SOB SOL FORTE
 
-- **Nada de Modais Tela Cheia Básicos:** As telas de busca, seleção de clientes/insumos e `SmartAutocomplete` DEVEM usar o padrão de **BottomSheet (Gaveta inferior)** animado.
-- **Interatividade:** O BottomSheet deve permitir gesto de rolagem para puxar/fechar (`swipe down`).
-
----
-
-## 3. VALIDAÇÃO E ENTRADA DE DADOS (Matriz de Regras)
-
-Para qualquer input de texto no sistema (ex: Vendas, Compras, Login), aplique estas 4 regras de validação imutáveis:
-
-1. **Gatilho Temporal (Trigger):** A validação pesada ou alerta NUNCA deve ocorrer durante a digitação (`onChangeText`). A validação de negócio ocorre no **Blur** (quando sai do campo) ou no **Submit** (botão salvar).
-2. **Sanitização (Segurança):** Entradas de texto sempre sofrem `.trim()`. Valores monetários substituem vírgula por ponto ANTES de parsear.
-3. **Erros Acionáveis:** NUNCA use "Erro ao salvar". Diga o problema e a solução. (Ex: "A quantidade de insumo não pode ser zero. Ajuste o valor.").
-4. **Campos de Busca Visíveis (Problema de Contraste):** Em Modais abertos por cima de fundo escuro (como o modo Dark), os `<TextInput>` de Busca DEVEM possuir obrigatoriamente:
-   - Fundo claro (ex: `#F3F4F6` ou `#FFFFFF` puro).
-   - Texto escuro (`color: #1C1C1E`).
-   - Placeholder com contraste adequado (`#6B7280`).
-   - *(Esta regra previne a invisibilidade do texto digitado no modo escuro).*
+- **Tema Oficial:** Utilizar exclusivamente `SolarLightTheme` via `ThemeContext` (`apps/mobile/src/theme/ThemeContext.js`).
+- **Zero Hex Hardcoded:** É proibido usar cores hexadecimais fixas soltas nas telas; todos os tokens vêm de `colors`, `metrics`, `inputs` e `touchTarget` do `ThemeContext`.
+- **Contraste de Campo:** Cabeçalhos/Hero em verde-floresta (`#166534 -> #114226 -> #0D1B14`), corpo `#F8FAFC`, cards `#FFFFFF` com borda `#E2E8F0`, ações `#15803D`, destaque/sync `#22C55E`, texto `#0F172A` / `#475569`.
+- **Rolagem e Navegação Mobile:** O cabeçalho superior **rola junto** com o conteúdo (`ScrollView`) para preservar área útil; apenas a barra inferior (`BottomDock`) permanece fixa.
+- **Acessibilidade:** Fonte mínima `16px` em labels/inputs e área de toque mínima `48x48dp`.
+- **Modais e BottomSheets:** Buscas e seletores (`SmartAutocomplete`) devem usar gavetas inferiores animadas (BottomSheet) com gesto de fechamento.
 
 ---
 
-## 4. BOTÕES DE AÇÃO E FEEDBACK
+## 2. ESTADOS OBRIGATÓRIOS DE TELA (5 ESTADOS)
 
-- Botões principais de "Salvar", "Lançar" e "Adicionar Novo" DEVEM utilizar gradientes padronizados e ícones indicativos.
-- O aplicativo nunca deve parecer "travado" durante `async/await`. O estado de `loading` (ActivityIndicator) deve bloquear duplos cliques no submit.
-- **Ações Rápidas (Gatilhos de Cópia):** Não remova os botões secundários das telas ("Novo Cliente", "Novo Insumo"). A falta deles quebra o fluxo de trabalho acelerado da fazenda.
+Toda tela e módulo deve contemplar explicitamente os **5 estados**:
+1. **`Loading`:** `ActivityIndicator` ou Skeleton de alto contraste (bloqueando duplo clique no submit).
+2. **`Success`:** Dados reais carregados do SQLite local / serviço.
+3. **`Empty`:** Estado vazio claro com CTA orientativo, sem números fictícios.
+4. **`Error` Acionável:** Título + Problema + Solução + ação de recuperação (proibido `"Erro ao salvar"` ou `"Erro desconhecido"`).
+5. **`Offline`:** Operação funcional lendo/gravando localmente e exibindo status da fila de sincronização sem bloquear a UI.
+
+---
+
+## 3. ARQUITETURA, OFFLINE-FIRST E DADOS
+
+- **Offline-First Unificado:** Mutações sincronizáveis seguem `SQLite local + sync_outbox -> SyncWorker.js -> Supabase`. Nenhuma tela cria loop de sincronização paralelo.
+- **Soft-Delete:** Entidades sincronizáveis usam deleção lógica (`is_deleted = true` booleano nos contratos suportados / `is_deleted = 1` legado mapeado no `SyncWorker.js`), sem `DELETE` físico operacional.
+- **Zero Queries Diretas do Supabase na Tela:** A UI não consulta o Supabase diretamente; utilizar a camada de serviços/repositórios (`View -> Hook -> Service -> Repository/Database`).
+- **Imutabilidade de Escopo:** Não alterar tabelas SQLite, schema Supabase nem rotas em `App.js` / `AppNavigator` sem solicitação explícita.
+
+---
+
+## 4. PERMISSÕES (RBAC) E DOMÍNIOS PROTEGIDOS
+
+- **Separação de Papéis:** Respeitar rigorosamente os perfis `PRODUTOR` (`CLIENTE`/`AGRICULTOR`), `AGRONOMO` e `ADM` via `PermissionService` / `PermissionGuard`, mantendo sigilo financeiro estrito (perfil `AGRONOMO` nunca acessa dados financeiros do produtor) e autoridade final no JWT + RLS do Supabase.
+- **Módulos e Categorias Protegidas:** Preservar integralmente as categorias ativas `BIOESTIMULANTES`, `NUTRICAO_MINERAL` e `SAUDE_ANIMAL`.
+
+---
+
+## 5. FORMULÁRIOS RURAIS E VALIDAÇÃO
+
+1. **Gatilho de Validação:** Validações invasivas ocorrem exclusivamente em `onBlur` ou `onSubmit`, **nunca** em `onChangeText`.
+2. **Sanitização e Padronização:** Aplicar `.trim()` nas entradas de texto; converter automaticamente para **MAIÚSCULAS** nos campos textuais aplicáveis; substituir vírgula por ponto antes de parsear valores numéricos/monetários.
+3. **Máscaras Brasileiras Padrão:** Aplicar máscaras de `CPF`, `CNPJ`, `telefone` e `CEP`.
+4. **Endereço Condicional:** Exibir campos condicionais adequados para endereço **urbano** vs. **rural**.
+5. **Inputs de Alto Contraste:** Todo `<TextInput>` (incluindo busca em modais/tema escuro) mantém fundo `#FFFFFF`, texto `#0F172A` e placeholder `#64748B`.

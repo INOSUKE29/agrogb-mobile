@@ -1,0 +1,21 @@
+# Ignorar capturas, imagens de mockups e artefatos pesados para economizar créditos de indexação
+docs/design-kit/**/*.png
+apps/mobile/mockups_design/**/imagens/
+apps/mobile/mockups_design/**/*.png
+apps/mobile/mockups_design/**/*.jpg
+apps/mobile/mockups_design/**/*.jpeg
+node_modules/
+**/node_modules/
+.expo/
+**/.expo/
+dist/
+**/dist/
+web-build/
+**/web-build/
+android/build/
+**/android/build/
+ios/build/
+**/ios/build/
+*.apk
+*.aab
+*.ipa

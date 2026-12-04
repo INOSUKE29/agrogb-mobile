@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { View, TextInput, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { useTheme } from '../../theme/ThemeContext';
 import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '../../theme/ThemeContext';
 
 export default function AgroInput({
     label,
     value,
     onChangeText,
+    onBlur,
+    onFocus,
     placeholder,
     secureTextEntry,
     keyboardType,
@@ -16,116 +18,171 @@ export default function AgroInput({
     style,
     icon,
     editable = true,
+    uppercaseLabel = true,
+    inputTestID,
+    togglePasswordTestID,
     ...props
 }) {
-    const { theme } = useTheme();
+    const { colors, inputs, touchTarget, isDark } = useTheme();
     const [isFocused, setIsFocused] = useState(false);
     const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
-    const isDark = theme?.theme_mode === 'dark';
-    const activeColors = theme?.colors || {};
-    const primaryColor = activeColors.primary || '#10B981';
-    
-    // Novas Regras Rigorosas de UI/UX (Clean Premium) - FUNDO BRANCO OBRIGATÓRIO
-    // Fundo branco, Borda D1D1D6, Texto Escuro, Placeholder 8E8E93, ignorando o dark mode internamente no input.
-    
-    const inputBg = '#FFFFFF';
-    const borderColor = error ? '#EF4444' : isFocused ? primaryColor : '#D1D1D6';
-    const textColor = '#1C1C1E';
-    const placeholderColor = '#8E8E93';
-    const labelColor = isDark ? '#AEAEB2' : '#6B7280';
-    
-    const actualSecureTextEntry = secureTextEntry && !isPasswordVisible;
+    const minTouchHeight = touchTarget?.minHeight || 48;
+    const minTouchWidth = touchTarget?.minWidth || 48;
+    const resolvedFontSize = Math.max(inputs?.fontSize || 16, 16);
+    const resolvedInputHeight = Math.max(inputs?.height || 52, minTouchHeight);
+
+    const borderColor = error
+        ? colors.error
+        : isFocused
+            ? colors.primary
+            : colors.inputBorder;
+
+    const backgroundColor = !editable
+        ? colors.cardAlt
+        : colors.inputBg;
+
+    const labelColor = isDark ? colors.textSecondary : colors.textPrimary;
+    const actualSecureTextEntry = Boolean(secureTextEntry) && !isPasswordVisible;
+
+    const handleFocus = (event) => {
+        setIsFocused(true);
+        if (onFocus) {
+            onFocus(event);
+        }
+    };
+
+    const handleBlur = (event) => {
+        setIsFocused(false);
+        if (onBlur) {
+            onBlur(event);
+        }
+    };
 
     return (
         <View style={[styles.container, style]}>
-            {label && (
-                <Text style={[styles.label, { color: labelColor }]}>
-                    {label.toUpperCase()}
+            {label ? (
+                <Text
+                    style={[
+                        styles.label,
+                        {
+                            color: labelColor,
+                            fontSize: resolvedFontSize,
+                        },
+                    ]}
+                >
+                    {uppercaseLabel ? label.toUpperCase() : label}
                 </Text>
-            )}
+            ) : null}
 
-            <View style={[
-                styles.inputContainer, 
-                { 
-                    borderColor: borderColor, 
-                    backgroundColor: !editable ? (isDark ? '#2C2C2E' : '#F5F5F7') : inputBg,
-                    borderWidth: isFocused ? 2 : 1,
-                }
-            ]}>
-                {icon && (
-                    <Ionicons 
-                        name={icon} 
-                        size={20} 
-                        color={isFocused ? primaryColor : placeholderColor} 
-                        style={styles.icon} 
+            <View
+                style={[
+                    styles.inputContainer,
+                    {
+                        borderColor,
+                        backgroundColor,
+                        borderWidth: isFocused ? 2 : 1.5,
+                        minHeight: resolvedInputHeight,
+                        borderRadius: inputs?.borderRadius || 12,
+                    },
+                ]}
+            >
+                {icon ? (
+                    <Ionicons
+                        name={icon}
+                        size={20}
+                        color={isFocused ? colors.primary : colors.placeholder}
+                        style={styles.icon}
                     />
-                )}
-                
+                ) : null}
+
                 <TextInput
-                    style={[styles.input, { color: textColor }]}
+                    {...props}
+                    testID={inputTestID || props.testID}
+                    style={[
+                        styles.input,
+                        {
+                            color: colors.inputText,
+                            fontSize: resolvedFontSize,
+                            minHeight: minTouchHeight,
+                        },
+                    ]}
                     value={value}
                     onChangeText={onChangeText}
                     placeholder={placeholder}
-                    placeholderTextColor={placeholderColor}
+                    placeholderTextColor={colors.placeholder}
                     secureTextEntry={actualSecureTextEntry}
                     keyboardType={keyboardType}
                     autoCapitalize={autoCapitalize}
                     maxLength={maxLength}
                     editable={editable}
-                    onFocus={() => setIsFocused(true)}
-                    onBlur={() => setIsFocused(false)}
-                    {...props}
+                    onFocus={handleFocus}
+                    onBlur={handleBlur}
                 />
 
-                {secureTextEntry && (
-                    <TouchableOpacity onPress={() => setIsPasswordVisible(!isPasswordVisible)} style={styles.eyeIcon}>
-                        <Ionicons name={isPasswordVisible ? "eye-off" : "eye"} size={20} color={placeholderColor} />
+                {secureTextEntry ? (
+                    <TouchableOpacity
+                        testID={togglePasswordTestID}
+                        accessibilityRole="button"
+                        accessibilityLabel={isPasswordVisible ? 'Ocultar senha' : 'Mostrar senha'}
+                        onPress={() => setIsPasswordVisible((prev) => !prev)}
+                        style={[
+                            styles.eyeIcon,
+                            {
+                                minWidth: minTouchWidth,
+                                minHeight: minTouchHeight,
+                            },
+                        ]}
+                    >
+                        <Ionicons
+                            name={isPasswordVisible ? 'eye-outline' : 'eye-off-outline'}
+                            size={20}
+                            color={colors.placeholder}
+                        />
                     </TouchableOpacity>
-                )}
+                ) : null}
             </View>
 
-            {error && (
-                <Text style={styles.errorText}>
+            {error ? (
+                <Text style={[styles.errorText, { color: colors.error }]}>
                     {error}
                 </Text>
-            )}
+            ) : null}
         </View>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
-        marginBottom: 16,
+        marginBottom: 14,
         width: '100%',
     },
     label: {
-        fontSize: 11,
-        fontWeight: 'bold',
-        marginBottom: 8,
-        letterSpacing: 0.5,
+        fontWeight: '600',
+        marginBottom: 6,
     },
     inputContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 15,
-        height: 55,
-        borderRadius: 12,
+        paddingLeft: 14,
+        paddingRight: 4,
     },
     icon: {
         marginRight: 10,
     },
     input: {
         flex: 1,
-        fontSize: 15,
-        height: '100%',
+        paddingVertical: 10,
+        paddingRight: 8,
     },
     eyeIcon: {
-        padding: 5,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     errorText: {
-        fontSize: 12,
-        marginTop: 4,
-        color: '#EF4444'
-    }
+        fontSize: 13,
+        fontWeight: '600',
+        marginTop: 5,
+        lineHeight: 18,
+    },
 });

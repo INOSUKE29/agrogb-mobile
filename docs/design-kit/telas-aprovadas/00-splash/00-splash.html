@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=430, initial-scale=1.0" />
+  <title>AgroGB — Splash Screen</title>
+  <link rel="stylesheet" href="../../tokens/agrogb-tokens.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }
+    body {
+      width: 430px; height: 932px; background: var(--agrogb-login-bg);
+      color: var(--agrogb-text-on-primary);
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      padding: 64px 28px 36px; position: relative; overflow: hidden;
+    }
+    .glow {
+      position: absolute; top: 200px; width: 280px; height: 280px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(34, 197, 94, 0.16) 0%, rgba(13, 27, 20, 0) 70%);
+      pointer-events: none;
+    }
+    .center-wrap {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 20px; position: relative; z-index: 1; text-align: center;
+    }
+    .logo { width: 220px; height: 220px; object-fit: contain; }
+    .phrase {
+      font-size: 16px; font-weight: 600; color: var(--agrogb-footer-tagline);
+      max-width: 300px; line-height: 1.45; min-height: 46px;
+    }
+    .loader-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
+    .bar-track {
+      width: 180px; height: 5px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12); overflow: hidden;
+    }
+    .bar-fill {
+      width: 58%; height: 100%; border-radius: 999px;
+      background: linear-gradient(90deg, var(--agrogb-primary), var(--agrogb-accent));
+    }
+    .loading-text { font-size: 13px; color: var(--agrogb-green-mint); font-weight: 600; }
+    .footer { text-align: center; display: flex; flex-direction: column; gap: 4px; z-index: 1; }
+    .tagline { font-size: 13px; color: var(--agrogb-footer-tagline); font-weight: 500; }
+    .version { font-size: 12px; color: var(--agrogb-text-muted); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="glow"></div>
+  <div class="center-wrap">
+    <img class="logo" src="../../assets/logos/logo_agrogb_oficial.png" alt="Logo oficial AgroGB" />
+    <p id="phrase" class="phrase">Da lavoura ao resultado, mesmo sem sinal no campo.</p>
+    <div class="loader-wrap">
+      <div class="bar-track"><div class="bar-fill"></div></div>
+      <span class="loading-text">Preparando ambiente offline-first...</span>
+    </div>
+  </div>
+  <footer class="footer">
+    <span class="tagline">Gestão inteligente para o campo</span>
+    <span class="version">v1.0.0 Beta</span>
+  </footer>
+  <script>
+    const phrases = [
+      'Da lavoura ao resultado, mesmo sem sinal no campo.',
+      'Decisões agronômicas rápidas com seus dados protegidos.',
+      'Gestão rural clara sob sol forte, 100% offline-first.'
+    ];
+    let idx = 0;
+    setInterval(() => {
+      idx = (idx + 1) % phrases.length;
+      document.getElementById('phrase').textContent = phrases[idx];
+    }, 2600);
+  </script>
+</body>
+</html>
