@@ -123,7 +123,16 @@ jobs:
             console.log("✅ Todos os assets obrigatórios validados:", required.length);
           '
 
+      - name: 🔍 Executando ESLint
+        working-directory: apps/mobile
+        run: ./node_modules/.bin/eslint .
+
+      - name: 🧪 Executando Testes (Jest)
+        working-directory: apps/mobile
+        run: ./node_modules/.bin/jest --runInBand --ci
+
       - name: 🔍 Validando Bundle JS Android (Metro)
+        working-directory: apps/mobile
         run: |
           set -euo pipefail
           trap 'rm -rf "$RUNNER_TEMP/agrogb-bundle-check"' EXIT
