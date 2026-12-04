@@ -9,6 +9,10 @@ jobs:
   validate:
     runs-on: ubuntu-latest
 
+    defaults:
+      run:
+        working-directory: apps/mobile
+
     steps:
       - name: Checkout código
         uses: actions/checkout@v4
@@ -16,16 +20,18 @@ jobs:
       - name: Instalar Node
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: '20.18.0'
+          cache: 'npm'
+          cache-dependency-path: apps/mobile/package-lock.json
 
       - name: Instalar dependências
-        run: npm install
+        run: npm ci --workspaces=false --no-audit --no-fund
 
       - name: Rodar ESLint
-        run: npx eslint .
+        run: ./node_modules/.bin/eslint .
 
       - name: Rodar Expo Doctor
-        run: npx expo-doctor
+        run: npx --yes expo-doctor
 
       - name: Verificar buildability (Export)
-        run: npx expo export
+        run: ./node_modules/.bin/expo export --platform android --output-dir /tmp/agrogb-ci-export

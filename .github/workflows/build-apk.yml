@@ -5,7 +5,17 @@ on:
     branches:
       - main
       - master
-  workflow_dispatch: # Permite rodar manualmente
+  workflow_dispatch:
+    inputs:
+      require_release_signing:
+        description: 'Exigir assinatura oficial de produção (falha se faltarem secrets)'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
 
 # Cancela builds antigas pendentes no mesmo branch caso um novo push aconteça
 concurrency:
@@ -16,10 +26,10 @@ jobs:
   build:
     name: Gerar APK Android via Gradle
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     env:
-      # Isola o app mobile do workspace da raiz e desativa hooks locais do Husky na CI
-      NPM_CONFIG_WORKSPACES: "false"
+      # Desativa hooks locais do Husky na CI (isolamento de workspaces fica restrito ao npm ci)
       HUSKY: "0"
       CI: "true"
 
@@ -31,36 +41,100 @@ jobs:
       - name: 📥 Baixando o Código do Repositório
         uses: actions/checkout@v4
 
+      - name: 🛡️ Checagem de Segurança (Bloquear Keystores/Segredos no Git)
+        working-directory: .
+        run: |
+          set -euo pipefail
+          LEAKED=$(git ls-files '*.keystore' '*.jks' '*keystore_base64*' '**/.env' '**/.env.local' | tr '\n' ' ')
+          if [ -n "${LEAKED// }" ]; then
+            echo "❌ Arquivos sensíveis encontrados no Git: $LEAKED"
+            echo "Remova com 'git rm --cached' e adicione ao .gitignore antes de gerar o APK."
+            exit 1
+          fi
+          echo "✅ Nenhum arquivo de keystore ou .env rastreado no Git."
+
       - name: ☕ Configurando Java 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: ⚙️ Preparando NodeJS
+      - name: 🔑 Validação Antecipada da Keystore (Secrets)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          REQUIRE_RELEASE: ${{ inputs.require_release_signing || false }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/check-release.keystore"' EXIT
+          if [ -n "${KEYSTORE_B64:-}" ]; then
+            if [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+              echo "❌ ANDROID_KEYSTORE definido, mas KEY_ALIAS, KEYSTORE_PASSWORD ou KEY_PASSWORD está ausente."
+              exit 1
+            fi
+            echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/check-release.keystore"
+            chmod 600 "$RUNNER_TEMP/check-release.keystore"
+            keytool -list -keystore "$RUNNER_TEMP/check-release.keystore" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+            echo "✅ Keystore e credenciais de assinatura validados com sucesso."
+          elif [ "${REQUIRE_RELEASE}" = "true" ]; then
+            echo "❌ Build oficial exigido (require_release_signing=true), mas ANDROID_KEYSTORE não está configurado."
+            exit 1
+          else
+            echo "⚠️ ANDROID_KEYSTORE não configurado. O APK será gerado como QA com chave temporária."
+          fi
+
+      - name: ⚙️ Preparando NodeJS (Versão Exata)
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20.18.0'
           cache: 'npm'
           cache-dependency-path: apps/mobile/package-lock.json
 
       - name: 📦 Instalando Dependências do AgroGB (Isolado do Workspace Raiz)
-        run: npm ci --workspaces=false --no-audit --no-fund
+        run: |
+          unset NPM_CONFIG_WORKSPACE || true
+          npm ci --workspaces=false --no-audit --no-fund
 
-      - name: 🔧 Aplicando Patch Expo Gradle
+      - name: 🔧 Aplicando e Validando Patch Expo Gradle
         run: node scripts/patch_expo_gradle.js
+
+      - name: 🖼️ Validando Assets Obrigatórios (app.json)
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const appJson = JSON.parse(fs.readFileSync("app.json", "utf8")).expo;
+            const required = [
+              appJson.icon,
+              appJson.splash?.image,
+              appJson.android?.adaptiveIcon?.foregroundImage,
+              appJson.web?.favicon,
+              "./assets/logo_agrogb_oficial.png",
+            ].filter(Boolean);
+            for (const rel of required) {
+              const abs = path.resolve(rel);
+              if (!fs.existsSync(abs) || fs.statSync(abs).size === 0) {
+                console.error("❌ Asset ausente ou vazio:", rel);
+                process.exit(1);
+              }
+            }
+            console.log("✅ Todos os assets obrigatórios validados:", required.length);
+          '
 
       - name: 🔍 Validando Bundle JS Android (Metro)
         run: |
-          rm -rf /tmp/agrogb-bundle-check
-          npx expo export --platform android --output-dir /tmp/agrogb-bundle-check
-          rm -rf /tmp/agrogb-bundle-check
+          set -euo pipefail
+          trap 'rm -rf "$RUNNER_TEMP/agrogb-bundle-check"' EXIT
+          rm -rf "$RUNNER_TEMP/agrogb-bundle-check"
+          ./node_modules/.bin/expo export --platform android --output-dir "$RUNNER_TEMP/agrogb-bundle-check"
 
       - name: 🧹 Limpando Cache do Metro
         run: rm -rf node_modules/.cache
 
       - name: 🚀 Gerando Código Nativo Android (Expo Prebuild)
-        run: npx expo prebuild -p android --clean
+        run: ./node_modules/.bin/expo prebuild -p android --clean
 
       - name: ⚡ Configurando Gradle Cache Avançado
         uses: gradle/actions/setup-gradle@v3
@@ -71,39 +145,55 @@ jobs:
       - name: 🏗️ Construindo o APK Release
         working-directory: apps/mobile/android
         run: |
+          set -euo pipefail
+          java -version
           # Remoção de limites de lint (Formato AGP 8+)
-          echo "android { lint { checkReleaseBuilds false; abortOnError false } }" >> app/build.gradle
-          echo "" >> gradle.properties
+          if ! grep -q "checkReleaseBuilds false" app/build.gradle; then
+            echo "android { lint { checkReleaseBuilds false; abortOnError false } }" >> app/build.gradle
+          fi
           chmod +x ./gradlew
-          ./gradlew assembleRelease --stacktrace
+          ./gradlew assembleRelease --stacktrace --no-daemon
 
       - name: 🚨 Upload Gradle Logs (Se Falhar)
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: Gradle-Error-Logs
+          name: Gradle-Error-Logs-${{ github.run_number }}
+          if-no-files-found: ignore
           path: |
             apps/mobile/android/app/build/reports/
             apps/mobile/android/build/reports/
-          retention-days: 1
+            ~/.gradle/daemon/
+          retention-days: 3
 
       - name: 🔐 Alinhando, Assinando e Verificando o APK (Zipalign + Apksigner)
+        id: sign
         working-directory: apps/mobile/android/app/build/outputs/apk/release
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          REQUIRE_RELEASE: ${{ inputs.require_release_signing || false }}
         run: |
           set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/release.keystore" "$RUNNER_TEMP/qa-test.keystore" "$RUNNER_TEMP/ks.pass" "$RUNNER_TEMP/key.pass" app-release-aligned.apk' EXIT
 
-          # 1. Localizar APK gerado pelo Gradle
+          # 0. Ler versão oficial dinamicamente do app.json e compor identificador único do artefato
+          APP_VERSION=$(node -p "require('${{ github.workspace }}/apps/mobile/app.json').expo.version")
+          SHORT_SHA="${GITHUB_SHA::7}"
+          echo "🏷️ Versão detectada no app.json: v${APP_VERSION} (commit ${SHORT_SHA}, run #${GITHUB_RUN_NUMBER})"
+
+          # 1. Localizar APK gerado pelo Gradle de forma determinística
           if [ -f "app-release.apk" ]; then
             SOURCE_APK="app-release.apk"
           elif [ -f "app-release-unsigned.apk" ]; then
             SOURCE_APK="app-release-unsigned.apk"
           else
-            echo "❌ Nenhum APK release encontrado em $(pwd):"
+            SOURCE_APK=$(find . -maxdepth 2 -type f -name "*.apk" | head -n 1 || true)
+          fi
+          if [ -z "${SOURCE_APK:-}" ] || [ ! -s "$SOURCE_APK" ]; then
+            echo "❌ Nenhum APK release válido encontrado em $(pwd):"
             ls -la
             exit 1
           fi
@@ -117,44 +207,74 @@ jobs:
           fi
           echo "🔧 Usando build-tools: $BUILD_TOOLS_DIR"
 
-          # 3. Alinhamento obrigatório de 4 bytes (zipalign)
+          # 3. Alinhamento obrigatório de 4 bytes (zipalign) e verificação
           "$BUILD_TOOLS_DIR/zipalign" -f -v -p 4 "$SOURCE_APK" app-release-aligned.apk
+          "$BUILD_TOOLS_DIR/zipalign" -c -v 4 app-release-aligned.apk >/dev/null
 
-          # 4. Assinatura (Release oficial via Secrets ou chave temporária de teste para instalação no celular)
+          # 4. Assinatura (Release oficial via Secrets ou chave temporária de QA claramente identificada)
           if [ -n "${KEYSTORE_B64:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
-            echo "🔒 Secrets de assinatura completos. Assinando APK Release oficial."
-            echo "$KEYSTORE_B64" | base64 --decode > release.keystore
+            APK_FILENAME="AgroGB-v${APP_VERSION}-${SHORT_SHA}-r${GITHUB_RUN_NUMBER}-release.apk"
+            ARTIFACT_NAME="AgroGB-v${APP_VERSION}-r${GITHUB_RUN_NUMBER}-Release"
+            echo "🔒 Assinando APK Release oficial: ${APK_FILENAME}"
+            echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+            printf '%s\n' "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/ks.pass"
+            printf '%s\n' "$KEY_PASSWORD" > "$RUNNER_TEMP/key.pass"
+            chmod 600 "$RUNNER_TEMP/release.keystore" "$RUNNER_TEMP/ks.pass" "$RUNNER_TEMP/key.pass"
             "$BUILD_TOOLS_DIR/apksigner" sign \
-              --ks release.keystore \
+              --ks "$RUNNER_TEMP/release.keystore" \
               --ks-key-alias "$KEY_ALIAS" \
-              --ks-pass "pass:$KEYSTORE_PASSWORD" \
-              --key-pass "pass:$KEY_PASSWORD" \
-              --out AgroGB-v1.0.0-release.apk \
+              --ks-pass "file:$RUNNER_TEMP/ks.pass" \
+              --key-pass "file:$RUNNER_TEMP/key.pass" \
+              --out "$APK_FILENAME" \
               app-release-aligned.apk
-            rm -f release.keystore
+          elif [ "${REQUIRE_RELEASE}" = "true" ]; then
+            echo "❌ Assinatura oficial obrigatória, mas secrets de keystore estão incompletos."
+            exit 1
           else
-            echo "⚠️ Secrets de keystore ausentes ou incompletos. Assinando com chave de teste (debug/QA) para permitir instalação no celular."
-            keytool -genkeypair -v -keystore qa-test.keystore \
+            APK_FILENAME="AgroGB-v${APP_VERSION}-${SHORT_SHA}-r${GITHUB_RUN_NUMBER}-qa.apk"
+            ARTIFACT_NAME="AgroGB-v${APP_VERSION}-r${GITHUB_RUN_NUMBER}-QA"
+            echo "⚠️ Assinando com chave QA temporária para teste no celular: ${APK_FILENAME}"
+            keytool -genkeypair -v -keystore "$RUNNER_TEMP/qa-test.keystore" \
               -storepass android -keypass android -alias agrogb-qa \
               -keyalg RSA -keysize 2048 -validity 365 \
               -dname "CN=AgroGB QA, OU=Mobile, O=AgroGB, L=BR, S=SP, C=BR"
+            printf 'android\n' > "$RUNNER_TEMP/ks.pass"
+            chmod 600 "$RUNNER_TEMP/qa-test.keystore" "$RUNNER_TEMP/ks.pass"
             "$BUILD_TOOLS_DIR/apksigner" sign \
-              --ks qa-test.keystore \
+              --ks "$RUNNER_TEMP/qa-test.keystore" \
               --ks-key-alias agrogb-qa \
-              --ks-pass pass:android \
-              --key-pass pass:android \
-              --out AgroGB-v1.0.0-release.apk \
+              --ks-pass "file:$RUNNER_TEMP/ks.pass" \
+              --key-pass "file:$RUNNER_TEMP/ks.pass" \
+              --out "$APK_FILENAME" \
               app-release-aligned.apk
-            rm -f qa-test.keystore
           fi
 
-          # 5. Verificação criptográfica obrigatória do APK final
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose AgroGB-v1.0.0-release.apk
-          ls -lh AgroGB-v1.0.0-release.apk
+          # 5. Verificação criptográfica, integridade ZIP, AndroidManifest e checksum SHA-256
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK_FILENAME"
+          unzip -t "$APK_FILENAME" >/dev/null
+          unzip -l "$APK_FILENAME" | grep -q "AndroidManifest.xml"
+          sha256sum "$APK_FILENAME" > "${APK_FILENAME}.sha256"
+          cat "${APK_FILENAME}.sha256"
 
-      - name: 📤 Salvando o APK Otimizado no GitHub
+          APK_SIZE_BYTES=$(stat -c%s "$APK_FILENAME")
+          if [ "$APK_SIZE_BYTES" -le 0 ]; then
+            echo "❌ APK final está vazio."
+            exit 1
+          fi
+          APK_SIZE_MB=$((APK_SIZE_BYTES / 1024 / 1024))
+          echo "📦 Tamanho do APK final (${APK_FILENAME}): ${APK_SIZE_MB} MB"
+          if [ "$APK_SIZE_MB" -gt 120 ]; then
+            echo "⚠️ Atenção: APK acima de 120 MB — revise assets/dependências antes de publicar na Play Store."
+          fi
+
+          echo "apk_filename=${APK_FILENAME}" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=${ARTIFACT_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: 📤 Salvando o APK Otimizado e Checksum no GitHub
         uses: actions/upload-artifact@v4
         with:
-          name: AgroGB-v1.0.0-Release
-          path: apps/mobile/android/app/build/outputs/apk/release/AgroGB-v1.0.0-release.apk
+          name: ${{ steps.sign.outputs.artifact_name }}
+          path: |
+            apps/mobile/android/app/build/outputs/apk/release/${{ steps.sign.outputs.apk_filename }}
+            apps/mobile/android/app/build/outputs/apk/release/${{ steps.sign.outputs.apk_filename }}.sha256
           retention-days: 15
