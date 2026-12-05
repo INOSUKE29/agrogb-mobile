@@ -6,7 +6,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { LinearGradient } from 'expo-linear-gradient';
 import { LineChart } from 'react-native-chart-kit';
 import ScreenLayout from '../components/layout/ScreenLayout';
-import { WeatherService, DadosClima, Recomendacao, AgronomicMetrics } from '../services/WeatherService';
+import { WeatherService } from '../services/WeatherService';
 
 export default function ClimaScreen() {
     const navigation = useNavigation();

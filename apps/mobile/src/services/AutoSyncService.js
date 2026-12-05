@@ -14,6 +14,7 @@
  */
 
 import { performSync } from './SyncService';
+import { SyncWorker } from './SyncWorker';
 import NetInfo from '@react-native-community/netinfo';
 
 const SYNC_INTERVAL_MS = 2 * 60 * 1000; // 2 minutos
@@ -22,6 +23,7 @@ const DEBOUNCE_MS = 3000; // aguarda 3s após último trigger para evitar spam
 class AutoSyncService {
     constructor() {
         this._interval = null;
+        this._initialTimer = null;
         this._debounceTimer = null;
         this._isSyncing = false;
         this._listeners = [];
@@ -36,7 +38,8 @@ class AutoSyncService {
         console.log('🔁 AutoSyncService: iniciado (Sync agendado para daqui a 15s)');
         
         // Atrasar o sync inicial em 25 segundos (v10.6.2) para não travar o banco durante o login
-        setTimeout(() => {
+        this._initialTimer = setTimeout(() => {
+            this._initialTimer = null;
             this._runSync();
         }, 25000);
 
@@ -56,6 +59,10 @@ class AutoSyncService {
 
     // Para o serviço
     stop() {
+        if (this._initialTimer) {
+            clearTimeout(this._initialTimer);
+            this._initialTimer = null;
+        }
         if (this._interval) {
             clearInterval(this._interval);
             this._interval = null;
@@ -69,6 +76,11 @@ class AutoSyncService {
             this._unsubscribeNetInfo = null;
         }
         console.log('⏹ AutoSyncService: parado');
+    }
+
+    // Enfileira uma mutação offline na sync_outbox via SyncWorker
+    async queueItem(tabela, registroUuid, acao = 'INSERT', payload = {}) {
+        return SyncWorker.enqueue(tabela, registroUuid, acao, payload);
     }
 
     // Gatilho manual — chame após salvar dados

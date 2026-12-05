@@ -1,26 +1,52 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, Modal, Alert, KeyboardAvoidingView, Platform, SafeAreaView, StatusBar } from 'react-native';
+import {
+    View,
+    Text,
+    TouchableOpacity,
+    StyleSheet,
+    Modal,
+    Alert,
+    KeyboardAvoidingView,
+    Platform,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { executeQuery, insertCadernoNota } from '../database/database';
-import { useTheme } from '../theme/ThemeContext';
-import { LinearGradient } from 'expo-linear-gradient';
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroButton,
+    AgroInput,
+    AGRO_COLORS,
+    AGRO_RADIUS,
+    AGRO_SHADOWS,
+} from '../design-system';
 
-// Design System
-import AgroButton from '../components/common/AgroButton';
-import AgroInput from '../components/common/AgroInput';
+const getIconMeta = (tipo) => {
+    switch (tipo) {
+        case 'COLHEITA':
+        case 'ADUBAÇÃO':
+            return { name: tipo === 'COLHEITA' ? 'leaf' : 'flask', color: AGRO_COLORS.primary, bg: AGRO_COLORS.primarySoftBg, variant: 'accent' };
+        case 'VENDA':
+            return { name: 'cash', color: AGRO_COLORS.info, bg: AGRO_COLORS.infoBg, variant: 'default' };
+        case 'CUSTO':
+            return { name: 'trending-down', color: AGRO_COLORS.danger, bg: AGRO_COLORS.dangerBg, variant: 'danger' };
+        case 'COMPRA':
+            return { name: 'cart', color: AGRO_COLORS.amberDark, bg: AGRO_COLORS.amberSoft, variant: 'amber' };
+        case 'PLANTIO':
+            return { name: 'analytics', color: AGRO_COLORS.primary, bg: AGRO_COLORS.primarySoftBg, variant: 'accent' };
+        default:
+            return { name: 'document-text', color: AGRO_COLORS.textSecondary, bg: AGRO_COLORS.surfaceMuted, variant: 'default' };
+    }
+};
 
 export default function CadernoCampoScreen({ navigation }) {
-    const { theme } = useTheme();
-    const isDark = theme?.theme_mode === 'dark';
-    const activeColors = theme?.colors || {};
     const [timeline, setTimeline] = useState([]);
-
     const [loading, setLoading] = useState(true);
     const [modalVisible, setModalVisible] = useState(false);
     const [notaTexto, setNotaTexto] = useState('');
 
-    const loadTimeline = async () => {
+    const loadTimeline = useCallback(async () => {
         setLoading(true);
         try {
             const query = `
@@ -60,22 +86,13 @@ export default function CadernoCampoScreen({ navigation }) {
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
-    useFocusEffect(useCallback(() => { loadTimeline(); }, []));
-
-    const getIcon = (tipo) => {
-        switch (tipo) {
-            case 'COLHEITA': return { name: 'leaf', color: '#10B981', bg: 'rgba(16, 185, 129, 0.15)' };
-            case 'ADUBAÇÃO': return { name: 'flask', color: '#10B981', bg: 'rgba(16, 185, 129, 0.15)' };
-            case 'VENDA': return { name: 'cash', color: '#3B82F6', bg: 'rgba(59, 130, 246, 0.15)' };
-            case 'CUSTO': return { name: 'trending-down', color: '#EF4444', bg: 'rgba(239, 68, 68, 0.15)' };
-            case 'COMPRA': return { name: 'cart', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.15)' };
-            case 'PLANTIO': return { name: 'analytics', color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.15)' };
-            case 'ANOTAÇÃO': return { name: 'document-text', color: '#9CA3AF', bg: 'rgba(156, 163, 175, 0.15)' };
-            default: return { name: 'ellipse', color: '#6B7280', bg: 'rgba(107, 114, 128, 0.15)' };
-        }
-    };
+    useFocusEffect(
+        useCallback(() => {
+            loadTimeline();
+        }, [loadTimeline])
+    );
 
     const handleSaveNota = async () => {
         if (!notaTexto.trim()) {
@@ -84,118 +101,98 @@ export default function CadernoCampoScreen({ navigation }) {
         }
         try {
             await insertCadernoNota({ observacao: notaTexto.trim(), data: new Date().toISOString() });
-            setNotaTexto(''); setModalVisible(false); loadTimeline();
+            setNotaTexto('');
+            setModalVisible(false);
+            loadTimeline();
             Alert.alert('Nota Salva', 'Anotação adicionada ao caderno de campo com sucesso!');
-        } catch (e) { 
-            Alert.alert('Erro', 'Não conseguimos salvar a sua anotação agora.'); 
+        } catch {
+            Alert.alert('Erro', 'Não conseguimos salvar a sua anotação agora.');
         }
     };
 
+    const screenState = loading ? 'loading' : timeline.length === 0 ? 'empty' : 'success';
+
     return (
-        <View style={[styles.container, { backgroundColor: activeColors.bg || '#0B121E' }]}>
-            <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+        <View style={styles.root}>
+            <BaseInternalScreen
+                title="Caderno de Campo"
+                subtitle="Linha do tempo da fazenda"
+                roleLabel="Produtor"
+                onBack={() => navigation.goBack()}
+                state={screenState}
+                stateTitle="Sem registros no momento"
+                stateDescription="Suas colheitas, plantios, movimentações e anotações aparecerão aqui."
+                stateActionLabel="Nova anotação"
+                onStateAction={() => setModalVisible(true)}
+                contentContainerStyle={styles.scrollContent}
+            >
+                {timeline.map((item, index) => {
+                    const iconCfg = getIconMeta(item.tipo);
+                    const date = item.data?.includes('T') ? item.data.split('T')[0] : item.data;
+                    const formattedDate = date ? date.split('-').reverse().join('/') : '--/--/--';
 
-            {/* CABEÇALHO GLASSMORPHISM */}
-            <LinearGradient colors={isDark ? ['#111827', '#0F172A'] : [activeColors.primary || '#10B981', '#059669']} style={styles.header}>
-                <SafeAreaView>
-                    <View style={styles.headerTop}>
-                        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-                            <Ionicons name="arrow-back" size={24} color="#FFF" />
-                        </TouchableOpacity>
-                        <View style={{alignItems: 'center'}}>
-                            <Text style={styles.headerTitle}>CADERNO DE CAMPO</Text>
-                            <Text style={styles.headerSub}>Histórico da Fazenda</Text>
-                        </View>
-                        <TouchableOpacity onPress={() => setModalVisible(true)} style={styles.backBtn}>
-                            <Ionicons name="create-outline" size={24} color="#FFF" />
-                        </TouchableOpacity>
-                    </View>
-                </SafeAreaView>
-            </LinearGradient>
-
-            {loading ? (
-                <View style={styles.center}>
-                    <ActivityIndicator size="large" color="#10B981" />
-                </View>
-            ) : (
-                <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-                    {timeline.length === 0 ? (
-                        <View style={styles.emptyState}>
-                            <Ionicons name="journal-outline" size={64} color="#374151" />
-                            <Text style={styles.emptyText}>Sem registros no momento.</Text>
-                            <Text style={styles.emptySub}>Suas colheitas, vendas e anotações aparecerão aqui.</Text>
-                        </View>
-                    ) : (
-                        timeline.map((item, index) => {
-                            const iconConfig = getIcon(item.tipo);
-                            const date = item.data?.includes('T') ? item.data.split('T')[0] : item.data;
-                            const formattedDate = date ? date.split('-').reverse().join('/') : '--/--/--';
-
-                            return (
-                                <View key={index} style={styles.timelineRow}>
-                                    <View style={styles.timelineLeft}>
-                                        <View style={[styles.iconCircle, { backgroundColor: iconConfig.bg, borderColor: iconConfig.color }]}>
-                                            <Ionicons name={iconConfig.name} size={16} color={iconConfig.color} />
-                                        </View>
-                                        {index < timeline.length - 1 && <View style={styles.verticalLine} />}
-                                    </View>
-
-                                    <View style={styles.timelineContent}>
-                                        <Text style={styles.dateText}>{formattedDate}</Text>
-                                        <LinearGradient 
-                                            colors={isDark ? ['#1F2937', '#111827'] : ['#FFFFFF', '#F9FAFB']} 
-                                            style={[styles.itemCard, { borderLeftColor: iconConfig.color, borderColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' }]}
-                                        >
-                                            <View style={styles.cardHeader}>
-                                                <Text style={[styles.tipoBadge, { color: iconConfig.color }]}>{item.tipo}</Text>
-                                            </View>
-                                            <Text style={[styles.descText, !isDark && { color: '#1F2937' }]}>{item.descricao}</Text>
-                                            {item.observacao && (
-                                                <View style={[styles.obsBox, !isDark && { backgroundColor: '#F3F4F6' }]}>
-                                                    <Ionicons name="chatbubble-ellipses-outline" size={14} color="#6B7280" style={{marginRight: 6, marginTop: 2}} />
-                                                    <Text style={[styles.obsText, !isDark && { color: '#4B5563' }]} selectable>{item.observacao}</Text>
-                                                </View>
-                                            )}
-                                        </LinearGradient>
-                                    </View>
+                    return (
+                        <View key={`${item.tipo}-${index}`} style={styles.timelineRow}>
+                            <View style={styles.timelineLeft}>
+                                <View style={[styles.iconCircle, { backgroundColor: iconCfg.bg, borderColor: iconCfg.color }]}>
+                                    <Ionicons name={iconCfg.name} size={16} color={iconCfg.color} />
                                 </View>
-                            );
-                        })
-                    )}
-                </ScrollView>
-            )}
+                                {index < timeline.length - 1 ? <View style={styles.verticalLine} /> : null}
+                            </View>
 
-            <TouchableOpacity style={styles.fab} onPress={() => setModalVisible(true)}>
-                <LinearGradient colors={['#10B981', '#059669']} style={styles.fabGradient}>
-                    <Ionicons name="pencil" size={28} color="#FFF" />
-                </LinearGradient>
+                            <View style={styles.timelineContent}>
+                                <Text style={styles.dateText}>{formattedDate}</Text>
+                                <AgroCard variant={iconCfg.variant} style={styles.itemCard}>
+                                    <Text style={[styles.tipoBadge, { color: iconCfg.color }]}>{item.tipo}</Text>
+                                    <Text style={styles.descText}>{item.descricao}</Text>
+                                    {item.observacao ? (
+                                        <View style={styles.obsBox}>
+                                            <Ionicons
+                                                name="chatbubble-ellipses-outline"
+                                                size={14}
+                                                color={AGRO_COLORS.textMuted}
+                                            />
+                                            <Text style={styles.obsText} selectable>
+                                                {item.observacao}
+                                            </Text>
+                                        </View>
+                                    ) : null}
+                                </AgroCard>
+                            </View>
+                        </View>
+                    );
+                })}
+            </BaseInternalScreen>
+
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Nova anotação"
+                style={[styles.fab, AGRO_SHADOWS.floating]}
+                onPress={() => setModalVisible(true)}
+            >
+                <Ionicons name="pencil" size={26} color={AGRO_COLORS.textOnDark} />
             </TouchableOpacity>
 
-            {/* MODAL DE NOVA ANOTAÇÃO */}
             <Modal visible={modalVisible} transparent animationType="slide">
                 <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.overlay}>
-                    <View style={[styles.modalContent, !isDark && { backgroundColor: '#FFFFFF' }]}>
+                    <View style={styles.modalContent}>
                         <View style={styles.modalHeaderRow}>
-                            <Text style={[styles.modalTitle, !isDark && { color: '#1F2937' }]}>NOVA ANOTAÇÃO</Text>
-                            <TouchableOpacity onPress={() => setModalVisible(false)}>
-                                <Ionicons name="close-circle" size={30} color="#4B5563" />
+                            <Text style={styles.modalTitle}>Nova Anotação</Text>
+                            <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.closeBtn}>
+                                <Ionicons name="close" size={22} color={AGRO_COLORS.textSecondary} />
                             </TouchableOpacity>
                         </View>
-                        
-                        <AgroInput 
+
+                        <AgroInput
                             label="O que aconteceu hoje?"
                             placeholder="Descreva detalhes climáticos, adubação ou observações..."
                             value={notaTexto}
                             onChangeText={setNotaTexto}
                             multiline
-                            style={{ height: 120, textAlignVertical: 'top' }}
+                            inputStyle={styles.multilineInput}
                         />
 
-                        <AgroButton 
-                            title="SALVAR NO CADERNO" 
-                            onPress={handleSaveNota}
-                            style={{ marginTop: 20 }}
-                        />
+                        <AgroButton title="Salvar no Caderno" icon="checkmark-circle-outline" onPress={handleSaveNota} />
                     </View>
                 </KeyboardAvoidingView>
             </Modal>
@@ -204,40 +201,63 @@ export default function CadernoCampoScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
-    header: { paddingTop: 40, paddingBottom: 25, paddingHorizontal: 20, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
-    headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
-    headerTitle: { fontSize: 16, fontWeight: '900', color: '#FFF', letterSpacing: 1.5 },
-    headerSub: { fontSize: 10, color: '#9CA3AF', fontWeight: 'bold', marginTop: 2, letterSpacing: 1 },
-    
-    center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    scroll: { padding: 20, paddingBottom: 100 },
-    
+    root: { flex: 1 },
+    scrollContent: { paddingBottom: 100, gap: 0 },
     timelineRow: { flexDirection: 'row' },
-    timelineLeft: { alignItems: 'center', width: 40, marginRight: 15 },
-    iconCircle: { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center', zIndex: 10, borderWidth: 1 },
-    verticalLine: { width: 2, flex: 1, backgroundColor: '#374151', marginVertical: -5, opacity: 0.5, borderStyle: 'dashed' },
-    
-    timelineContent: { flex: 1, paddingBottom: 25 },
-    dateText: { fontSize: 10, fontWeight: '900', color: '#6B7280', marginBottom: 8, letterSpacing: 1.5 },
-    itemCard: { borderRadius: 15, padding: 15, borderLeftWidth: 4, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
-    cardHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 },
-    tipoBadge: { fontSize: 9, fontWeight: '900', letterSpacing: 1 },
-    descText: { fontSize: 14, color: '#FFF', fontWeight: 'bold' },
-    
-    obsBox: { marginTop: 12, padding: 12, backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 8, flexDirection: 'row', alignItems: 'flex-start' },
-    obsText: { fontSize: 12, color: '#9CA3AF', fontStyle: 'italic', flex: 1, lineHeight: 18 },
-    
-    emptyState: { alignItems: 'center', marginTop: 100 },
-    emptyText: { fontSize: 16, fontWeight: 'bold', color: '#9CA3AF', marginTop: 20 },
-    emptySub: { fontSize: 13, color: '#6B7280', marginTop: 5, textAlign: 'center' },
-    
-    fab: { position: 'absolute', bottom: 30, right: 25, elevation: 8 },
-    fabGradient: { width: 64, height: 64, borderRadius: 32, justifyContent: 'center', alignItems: 'center' },
-    
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'flex-end' },
-    modalContent: { backgroundColor: '#1F2937', borderTopLeftRadius: 35, borderTopRightRadius: 35, padding: 25, paddingBottom: 40 },
-    modalHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 25 },
-    modalTitle: { fontSize: 15, fontWeight: '900', color: '#FFF', letterSpacing: 1 }
+    timelineLeft: { alignItems: 'center', width: 38, marginRight: 12 },
+    iconCircle: {
+        width: 34,
+        height: 34,
+        borderRadius: AGRO_RADIUS.pill,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderWidth: 1.5,
+    },
+    verticalLine: { width: 2, flex: 1, backgroundColor: AGRO_COLORS.border, marginVertical: 4 },
+    timelineContent: { flex: 1, paddingBottom: 18 },
+    dateText: { fontSize: 11, fontWeight: '800', color: AGRO_COLORS.textMuted, marginBottom: 6 },
+    itemCard: { gap: 6, padding: 14 },
+    tipoBadge: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.5 },
+    descText: { fontSize: 14.5, fontWeight: '700', color: AGRO_COLORS.textPrimary },
+    obsBox: {
+        marginTop: 6,
+        padding: 10,
+        backgroundColor: AGRO_COLORS.background,
+        borderRadius: AGRO_RADIUS.sm,
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: 6,
+    },
+    obsText: { fontSize: 12.5, color: AGRO_COLORS.textSecondary, flex: 1, lineHeight: 18 },
+    fab: {
+        position: 'absolute',
+        bottom: 26,
+        right: 22,
+        width: 60,
+        height: 60,
+        borderRadius: AGRO_RADIUS.pill,
+        backgroundColor: AGRO_COLORS.primary,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'flex-end' },
+    modalContent: {
+        backgroundColor: AGRO_COLORS.surface,
+        borderTopLeftRadius: AGRO_RADIUS.sheet,
+        borderTopRightRadius: AGRO_RADIUS.sheet,
+        padding: 22,
+        paddingBottom: 32,
+        gap: 16,
+    },
+    modalHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    modalTitle: { fontSize: 18, fontWeight: '800', color: AGRO_COLORS.textPrimary },
+    closeBtn: {
+        width: 36,
+        height: 36,
+        borderRadius: AGRO_RADIUS.pill,
+        backgroundColor: AGRO_COLORS.surfaceMuted,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    multilineInput: { minHeight: 110, textAlignVertical: 'top' },
 });

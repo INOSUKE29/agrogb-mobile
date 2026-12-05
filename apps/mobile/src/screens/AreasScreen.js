@@ -1,27 +1,39 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, Text, FlatList, TouchableOpacity, Modal, Alert, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import {
+    StyleSheet,
+    View,
+    Text,
+    FlatList,
+    TouchableOpacity,
+    Modal,
+    Alert,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useTheme } from '../theme/ThemeContext';
-import { executeQuery } from '../database/database';
 import { v4 as uuidv4 } from 'uuid';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Card from '../components/common/Card';
-import AgroButton from '../components/common/AgroButton';
-import AgroInput from '../components/common/AgroInput';
+import { executeQuery } from '../database/database';
 import AgroOptionsModal from '../components/common/AgroOptionsModal';
-import AgroStateOverlay from '../components/common/AgroStateOverlay';
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroButton,
+    AgroInput,
+    AgroStateView,
+    AGRO_COLORS,
+    AGRO_RADIUS,
+    AGRO_SHADOWS,
+} from '../design-system';
 
 export default function AreasScreen({ route, navigation }) {
     const { farmId, farmName } = route.params || {};
-    
-    const { theme } = useTheme();
-    const activeColors = theme?.colors || {};
-    const isDark = theme?.theme_mode === 'dark';
 
     const [currentFarmId, setCurrentFarmId] = useState(farmId || null);
     const [currentFarmName, setCurrentFarmName] = useState(farmName || '');
     const [areas, setAreas] = useState([]);
+    const [loading, setLoading] = useState(true);
     const [modalVisible, setModalVisible] = useState(false);
     const [editItem, setEditItem] = useState(null);
     const [form, setForm] = useState({ nome: '', area: '', plant_count: '' });
@@ -32,39 +44,41 @@ export default function AreasScreen({ route, navigation }) {
             if (farmId) {
                 setCurrentFarmId(farmId);
                 setCurrentFarmName(farmName || 'Fazenda');
-                loadData(farmId);
+                await loadData(farmId);
                 return;
             }
 
-            // Acesso direto sem parâmetros (ex: via menu lateral)
             try {
                 const resFarms = await executeQuery('SELECT * FROM farms WHERE is_deleted = 0 ORDER BY nome ASC');
                 if (resFarms.rows.length === 0) {
+                    setLoading(false);
                     Alert.alert(
                         'Nenhuma Fazenda Cadastrada',
                         'Para cadastrar ou visualizar áreas, cadastre uma propriedade primeiro.',
                         [
                             { text: 'Voltar', style: 'cancel', onPress: () => navigation.goBack() },
-                            { text: 'Cadastrar Fazenda', onPress: () => navigation.replace('Propriedades') }
+                            { text: 'Cadastrar Fazenda', onPress: () => navigation.replace('Propriedades') },
                         ]
                     );
                 } else if (resFarms.rows.length === 1) {
                     const singleFarm = resFarms.rows.item(0);
                     setCurrentFarmId(singleFarm.uuid);
                     setCurrentFarmName(singleFarm.nome);
-                    loadData(singleFarm.uuid);
+                    await loadData(singleFarm.uuid);
                 } else {
+                    setLoading(false);
                     Alert.alert(
                         'Selecione uma Propriedade',
                         'Você possui mais de uma fazenda cadastrada. Escolha a fazenda desejada para gerenciar suas áreas.',
                         [
                             { text: 'Voltar', style: 'cancel', onPress: () => navigation.goBack() },
-                            { text: 'Ver Fazendas', onPress: () => navigation.replace('Propriedades') }
+                            { text: 'Ver Fazendas', onPress: () => navigation.replace('Propriedades') },
                         ]
                     );
                 }
             } catch (err) {
                 console.error('Erro ao resolver fazenda em AreasScreen:', err);
+                setLoading(false);
             }
         }
 
@@ -72,27 +86,37 @@ export default function AreasScreen({ route, navigation }) {
     }, [farmId]);
 
     const loadData = async (targetFarmId = currentFarmId) => {
-        if (!targetFarmId) return;
+        if (!targetFarmId) {
+            setLoading(false);
+            return;
+        }
         try {
-            const res = await executeQuery(`
-                SELECT * FROM fields 
-                WHERE is_deleted = 0 AND farm_uuid = ? 
-                ORDER BY nome ASC
-            `, [targetFarmId]);
+            const res = await executeQuery(
+                `SELECT * FROM fields WHERE is_deleted = 0 AND farm_uuid = ? ORDER BY nome ASC`,
+                [targetFarmId]
+            );
             const rows = [];
             for (let i = 0; i < res.rows.length; i++) rows.push(res.rows.item(i));
             setAreas(rows);
         } catch (e) {
             console.error(e);
+        } finally {
+            setLoading(false);
         }
+    };
+
+    const openNewModal = () => {
+        setEditItem(null);
+        setForm({ nome: '', area: '', plant_count: '' });
+        setModalVisible(true);
     };
 
     const handleEdit = (item) => {
         setEditItem(item);
-        setForm({ 
-            nome: item.nome, 
-            area: String(item.area || ''), 
-            plant_count: String(item.plant_count || '')
+        setForm({
+            nome: item.nome,
+            area: String(item.area || ''),
+            plant_count: String(item.plant_count || ''),
         });
         setModalVisible(true);
     };
@@ -108,20 +132,26 @@ export default function AreasScreen({ route, navigation }) {
             const now = new Date().toISOString();
 
             if (editItem) {
-                // Update
                 await executeQuery(
                     `UPDATE fields 
                      SET nome = ?, area = ?, plant_count = ?, updated_by = ?, last_updated = ?, sync_status = 0 
                      WHERE uuid = ?`,
-                    [(form.nome || '').trim(), parseFloat(form.area) || 0, parseInt(form.plant_count) || 0, session.id, now, editItem.uuid]
+                    [
+                        (form.nome || '').trim(),
+                        parseFloat(form.area) || 0,
+                        parseInt(form.plant_count, 10) || 0,
+                        session.id,
+                        now,
+                        editItem.uuid,
+                    ]
                 );
 
                 const payload = JSON.stringify({
                     uuid: editItem.uuid,
                     nome: (form.nome || '').trim(),
                     area: parseFloat(form.area) || 0,
-                    plant_count: parseInt(form.plant_count) || 0,
-                    updated_by: session.id
+                    plant_count: parseInt(form.plant_count, 10) || 0,
+                    updated_by: session.id,
                 });
 
                 await executeQuery(
@@ -129,7 +159,6 @@ export default function AreasScreen({ route, navigation }) {
                     [uuidv4(), 'fields', editItem.uuid, 'UPDATE', payload, now]
                 );
             } else {
-                // Insert
                 const targetFarmUuid = currentFarmId || farmId;
                 if (!targetFarmUuid) {
                     return Alert.alert('Erro', 'Nenhuma fazenda vinculada para criar a área.');
@@ -138,7 +167,15 @@ export default function AreasScreen({ route, navigation }) {
                 await executeQuery(
                     `INSERT INTO fields (uuid, farm_uuid, nome, area, plant_count, source_platform, created_by, last_updated, sync_status) 
                      VALUES (?, ?, ?, ?, ?, 'mobile', ?, ?, 0)`,
-                    [fieldUuid, targetFarmUuid, (form.nome || '').trim(), parseFloat(form.area) || 0, parseInt(form.plant_count) || 0, session.id, now]
+                    [
+                        fieldUuid,
+                        targetFarmUuid,
+                        (form.nome || '').trim(),
+                        parseFloat(form.area) || 0,
+                        parseInt(form.plant_count, 10) || 0,
+                        session.id,
+                        now,
+                    ]
                 );
 
                 const payload = JSON.stringify({
@@ -146,9 +183,9 @@ export default function AreasScreen({ route, navigation }) {
                     farm_uuid: targetFarmUuid,
                     nome: (form.nome || '').trim(),
                     area: parseFloat(form.area) || 0,
-                    plant_count: parseInt(form.plant_count) || 0,
+                    plant_count: parseInt(form.plant_count, 10) || 0,
                     source_platform: 'mobile',
-                    created_by: session.id
+                    created_by: session.id,
                 });
 
                 await executeQuery(
@@ -156,12 +193,12 @@ export default function AreasScreen({ route, navigation }) {
                     [uuidv4(), 'fields', fieldUuid, 'INSERT', payload, now]
                 );
             }
-            
+
             setModalVisible(false);
             setEditItem(null);
             setForm({ nome: '', area: '', plant_count: '' });
             loadData(currentFarmId || farmId);
-        } catch (e) {
+        } catch {
             Alert.alert('Erro', 'Falha ao salvar a área');
         }
     };
@@ -169,108 +206,139 @@ export default function AreasScreen({ route, navigation }) {
     const handleDelete = (item) => {
         Alert.alert('Excluir', `Deseja excluir a área ${item.nome}?`, [
             { text: 'Cancelar', style: 'cancel' },
-            { 
-                text: 'EXCLUIR', 
+            {
+                text: 'EXCLUIR',
                 style: 'destructive',
                 onPress: async () => {
                     const now = new Date().toISOString();
                     await executeQuery('UPDATE fields SET is_deleted = 1, sync_status = 0, last_updated = ? WHERE uuid = ?', [now, item.uuid]);
-                    
                     const payload = JSON.stringify({ uuid: item.uuid, is_deleted: 1 });
                     await executeQuery(
                         `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)`,
                         [uuidv4(), 'fields', item.uuid, 'UPDATE', payload, now]
                     );
-
                     loadData();
-                }
-            }
+                },
+            },
         ]);
     };
 
     const renderItem = ({ item }) => (
-        <Card 
-            style={styles.itemCard}
+        <TouchableOpacity
+            activeOpacity={0.85}
             onPress={() => handleEdit(item)}
             onLongPress={() => setSelectedItemActions(item)}
         >
-            <View style={styles.itemHeader}>
-                <View style={[styles.iconContainer, { backgroundColor: isDark ? '#1F2937' : '#D1FAE5' }]}>
-                    <Ionicons name="leaf-outline" size={22} color="#10B981" />
-                </View>
-                <View style={{ flex: 1 }}>
-                    <Text style={[styles.itemName, { color: activeColors.text || '#1F2937' }]}>{item.nome}</Text>
-                    <Text style={[styles.itemSub, { color: activeColors.textSub || '#6B7280' }]}>
-                        {item.area ? `${item.area} hectares` : 'Área não informada'}
-                    </Text>
-                    {item.plant_count > 0 && (
-                        <Text style={[styles.itemSub, { color: activeColors.textSub || '#6B7280', fontSize: 11 }]}>
-                            {item.plant_count} plantas
+            <AgroCard variant="accent" style={styles.itemCard}>
+                <View style={styles.itemHeader}>
+                    <View style={styles.iconContainer}>
+                        <Ionicons name="leaf-outline" size={22} color={AGRO_COLORS.primary} />
+                    </View>
+                    <View style={styles.itemBody}>
+                        <Text style={styles.itemName}>{item.nome}</Text>
+                        <Text style={styles.itemSub}>
+                            {item.area ? `${item.area} hectares` : 'Área não informada'}
                         </Text>
-                    )}
+                        {item.plant_count > 0 ? (
+                            <Text style={styles.itemMeta}>{item.plant_count} plantas</Text>
+                        ) : null}
+                    </View>
+                    <Ionicons name="chevron-forward" size={20} color={AGRO_COLORS.textMuted} />
                 </View>
-                <Ionicons name="chevron-forward" size={20} color={activeColors.textSub || '#9CA3AF'} />
-            </View>
-        </Card>
+            </AgroCard>
+        </TouchableOpacity>
     );
 
     return (
-        <View style={[styles.container, { backgroundColor: activeColors.bg || '#F3F4F6' }]}>
-            <LinearGradient colors={['#059669', '#10B981']} style={styles.header}>
-                <View style={styles.headerTop}>
-                    <TouchableOpacity onPress={() => navigation.goBack()}>
-                        <Ionicons name="arrow-back" size={24} color="#FFF" />
-                    </TouchableOpacity>
-                    <View style={{ flex: 1, paddingHorizontal: 15 }}>
-                        <Text style={styles.headerTitle} numberOfLines={1}>{(currentFarmName || farmName || 'Áreas')?.toUpperCase()}</Text>
-                        <Text style={styles.headerSubtitle}>Gestão de Áreas / Talhões</Text>
-                    </View>
-                    <TouchableOpacity onPress={() => { setEditItem(null); setForm({ nome: '', area: '', plant_count: '' }); setModalVisible(true); }}>
-                        <Ionicons name="add-circle" size={32} color="#FFF" />
-                    </TouchableOpacity>
-                </View>
-            </LinearGradient>
+        <View style={styles.root}>
+            <BaseInternalScreen
+                title={currentFarmName || farmName || 'Áreas e Talhões'}
+                subtitle="Gestão de áreas produtivas"
+                roleLabel="Produtor"
+                onBack={() => navigation.goBack()}
+                scrollable={false}
+                state={loading ? 'loading' : 'success'}
+                contentContainerStyle={styles.listWrap}
+            >
+                <FlatList
+                    data={areas}
+                    renderItem={renderItem}
+                    keyExtractor={(item) => item.uuid}
+                    contentContainerStyle={styles.listContent}
+                    showsVerticalScrollIndicator={false}
+                    ListEmptyComponent={
+                        <AgroStateView
+                            state="empty"
+                            title="Nenhum talhão cadastrado"
+                            description={`Adicione a primeira área na ${currentFarmName || farmName || 'propriedade'} para começar.`}
+                            actionLabel="Nova área"
+                            onAction={openNewModal}
+                        />
+                    }
+                />
+            </BaseInternalScreen>
 
-            <FlatList
-                data={areas}
-                renderItem={renderItem}
-                keyExtractor={item => item.uuid}
-                contentContainerStyle={areas.length === 0 ? {flex: 1} : styles.list}
-                ListEmptyComponent={
-                    <AgroStateOverlay 
-                        state="empty" 
-                        message={`Nenhum talhão cadastrado na ${currentFarmName || farmName || 'propriedade'}. Adicione a primeira área para começar.`}
-                        icon="leaf-outline"
-                        onRetry={() => { setEditItem(null); setForm({ nome: '', area: '', plant_count: '' }); setModalVisible(true); }}
-                    />
-                }
-            />
-
-            <TouchableOpacity style={[styles.fab, { backgroundColor: '#10B981' }]} onPress={() => { setEditItem(null); setForm({ nome: '', area: '', plant_count: '' }); setModalVisible(true); }}>
-                <Ionicons name="add" size={32} color="#FFF" />
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Adicionar área"
+                style={[styles.fab, AGRO_SHADOWS.floating]}
+                onPress={openNewModal}
+            >
+                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
             </TouchableOpacity>
 
             <Modal visible={modalVisible} animationType="slide" transparent>
                 <View style={styles.overlay}>
-                    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'center' }}>
-                        <View style={[styles.modal, { backgroundColor: activeColors.cardBg || '#FFFFFF' }]}>
-                            <ScrollView showsVerticalScrollIndicator={false}>
-                                <Text style={[styles.modalTitle, { color: activeColors.text || '#1F2937' }]}>{editItem ? 'EDITAR ÁREA' : 'NOVA ÁREA'}</Text>
-                                
-                                <AgroInput label="NOME DO TALHÃO *" value={form.nome} onChangeText={t => setForm({...form, nome: t})} icon="leaf-outline" />
-                                
-                                <View style={{ flexDirection: 'row', gap: 10 }}>
-                                    <View style={{ flex: 1 }}>
-                                        <AgroInput label="ÁREA (HA)" value={form.area} keyboardType="numeric" onChangeText={t => setForm({...form, area: t})} icon="scan-outline" />
+                    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.kbWrap}>
+                        <View style={styles.modal}>
+                            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalBody}>
+                                <Text style={styles.modalTitle}>
+                                    {editItem ? 'Editar Área' : 'Nova Área / Talhão'}
+                                </Text>
+
+                                <AgroInput
+                                    label="Nome do Talhão *"
+                                    placeholder="Ex: Talhão 01"
+                                    value={form.nome}
+                                    onChangeText={(t) => setForm({ ...form, nome: t })}
+                                    icon="leaf-outline"
+                                />
+
+                                <View style={styles.row}>
+                                    <View style={styles.col}>
+                                        <AgroInput
+                                            label="Área (ha)"
+                                            placeholder="Ex: 15.5"
+                                            value={form.area}
+                                            keyboardType="numeric"
+                                            onChangeText={(t) => setForm({ ...form, area: t })}
+                                            icon="scan-outline"
+                                        />
                                     </View>
-                                    <View style={{ flex: 1 }}>
-                                        <AgroInput label="Nº PLANTAS" value={form.plant_count} keyboardType="numeric" onChangeText={t => setForm({...form, plant_count: t})} icon="analytics-outline" />
+                                    <View style={styles.col}>
+                                        <AgroInput
+                                            label="Nº Plantas"
+                                            placeholder="Opcional"
+                                            value={form.plant_count}
+                                            keyboardType="numeric"
+                                            onChangeText={(t) => setForm({ ...form, plant_count: t })}
+                                            icon="analytics-outline"
+                                        />
                                     </View>
                                 </View>
-                                
+
                                 <View style={styles.modalButtons}>
-                                    <AgroButton title="CANCELAR" variant="secondary" onPress={() => setModalVisible(false)} style={{ flex: 1, marginRight: 10 }} />
-                                    <AgroButton title="SALVAR" onPress={handleSave} style={{ flex: 1 }} color="#10B981" />
+                                    <AgroButton
+                                        title="Cancelar"
+                                        variant="secondary"
+                                        onPress={() => setModalVisible(false)}
+                                        style={styles.col}
+                                    />
+                                    <AgroButton
+                                        title="Salvar"
+                                        onPress={handleSave}
+                                        style={styles.col}
+                                    />
                                 </View>
                             </ScrollView>
                         </View>
@@ -278,7 +346,6 @@ export default function AreasScreen({ route, navigation }) {
                 </View>
             </Modal>
 
-            {/* OPTIONS MODAL DE TOQUE LONGO */}
             <AgroOptionsModal
                 visible={!!selectedItemActions}
                 onClose={() => setSelectedItemActions(null)}
@@ -294,20 +361,45 @@ export default function AreasScreen({ route, navigation }) {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
-    header: { paddingTop: 55, paddingBottom: 25, paddingHorizontal: 20, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
-    headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    headerTitle: { fontSize: 16, fontWeight: '900', color: '#FFF', letterSpacing: 0.5 },
-    headerSubtitle: { fontSize: 13, color: 'rgba(255,255,255,0.8)', fontWeight: '600' },
-    list: { padding: 20, paddingBottom: 100 },
-    itemCard: { marginBottom: 12, padding: 15 },
-    itemHeader: { flexDirection: 'row', alignItems: 'center' },
-    iconContainer: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 15 },
-    itemName: { fontSize: 16, fontWeight: '800' },
-    itemSub: { fontSize: 13, marginTop: 2 },
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', padding: 20 },
-    modal: { borderRadius: 20, padding: 20, maxHeight: '90%' },
-    modalTitle: { fontSize: 16, fontWeight: '900', marginBottom: 20, textAlign: 'center', letterSpacing: 0.5 },
-    modalButtons: { flexDirection: 'row', marginTop: 20 },
-    fab: { position: 'absolute', bottom: 30, right: 30, width: 64, height: 64, borderRadius: 32, justifyContent: 'center', alignItems: 'center', elevation: 10, shadowColor: '#10B981', shadowOffset: {width: 0, height: 4}, shadowOpacity: 0.4, shadowRadius: 8 }
+    root: { flex: 1 },
+    listWrap: { paddingTop: 10, paddingBottom: 0 },
+    listContent: { paddingBottom: 100, gap: 12 },
+    itemCard: { padding: 14 },
+    itemHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    iconContainer: {
+        width: 44,
+        height: 44,
+        borderRadius: AGRO_RADIUS.sm,
+        backgroundColor: AGRO_COLORS.primarySoftBg,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    itemBody: { flex: 1 },
+    itemName: { fontSize: 15.5, fontWeight: '800', color: AGRO_COLORS.textPrimary },
+    itemSub: { fontSize: 13, color: AGRO_COLORS.textSecondary, marginTop: 2 },
+    itemMeta: { fontSize: 11.5, color: AGRO_COLORS.textMuted, marginTop: 2 },
+    fab: {
+        position: 'absolute',
+        bottom: 26,
+        right: 22,
+        width: 60,
+        height: 60,
+        borderRadius: AGRO_RADIUS.pill,
+        backgroundColor: AGRO_COLORS.primary,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', padding: 20 },
+    kbWrap: { flex: 1, justifyContent: 'center' },
+    modal: {
+        backgroundColor: AGRO_COLORS.surface,
+        borderRadius: AGRO_RADIUS.sheet,
+        padding: 22,
+        maxHeight: '90%',
+    },
+    modalBody: { gap: 14 },
+    modalTitle: { fontSize: 18, fontWeight: '800', color: AGRO_COLORS.textPrimary, textAlign: 'center' },
+    row: { flexDirection: 'row', gap: 10 },
+    col: { flex: 1 },
+    modalButtons: { flexDirection: 'row', gap: 10, marginTop: 8 },
 });

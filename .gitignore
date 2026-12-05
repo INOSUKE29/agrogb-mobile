@@ -24,3 +24,17 @@ keystore_base64.txt
 *.jks
 apps/mobile/mockups/*.rar
 apps/mobile/mockups/*.zip
+
+# Artefatos temporários e logs de auditoria/build locais
+github_logs_extracted/
+eslint_report.json
+eslint_errors.json
+eslint_errors.txt
+audit_output*.txt
+build_error.log
+*.bak
+apps/desktop/test_schema.js
+apps/mobile/index.android.bundle
+apps/mobile/deprecated_v1_backup.zip
+apps/mobile/src/lint_report.json
+apps/mobile/keystore_base64.txt

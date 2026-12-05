@@ -132,5 +132,110 @@ export const AgronomistService = {
             console.log('Erro ao obter vínculos:', e.message || e);
             return [];
         }
+    },
+
+    /**
+     * Agrega indicadores técnicos reais do Consultor/Agrônomo (Offline-First, Zero Dados Financeiros).
+     * Cada bloco consulta o SQLite local de forma isolada para degradação graciosa.
+     */
+    getConsultantIndicators: async (agronomistUuid) => {
+        const safeQuery = async (sql, params = []) => {
+            try {
+                const res = await executeQuery(sql, params);
+                const rows = [];
+                for (let i = 0; i < res.rows.length; i++) {
+                    rows.push(res.rows.item(i));
+                }
+                return rows;
+            } catch {
+                return [];
+            }
+        };
+
+        const now = new Date();
+        const yearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+        // 1. Clientes vinculados ativos
+        const linksRows = agronomistUuid
+            ? await safeQuery(
+                `SELECT COUNT(*) as total FROM agronomist_client_links WHERE agronomist_id = ? AND status = 'ACTIVE' AND is_deleted = 0`,
+                [agronomistUuid]
+            )
+            : await safeQuery(`SELECT COUNT(*) as total FROM agronomist_client_links WHERE status = 'ACTIVE' AND is_deleted = 0`);
+        const clientesAtivos = Number(linksRows[0]?.total || 0);
+
+        // 2. Visitas técnicas (v2_tarefas com tipo = 'VISITA_TECNICA')
+        const visitasRows = await safeQuery(
+            `SELECT id, titulo, status, prioridade, data_agendada, fazenda_id
+             FROM v2_tarefas
+             WHERE tipo = 'VISITA_TECNICA'
+             ORDER BY data_agendada ASC`
+        );
+
+        const visitasRealizadasMes = visitasRows.filter((v) => {
+            const st = String(v.status || '').toUpperCase();
+            const isDone = st === 'CONCLUIDA' || st === 'CONCLUIDO' || st === 'DONE';
+            const dt = String(v.data_agendada || '');
+            return isDone && (!dt || dt.startsWith(yearMonth));
+        }).length;
+
+        const proximasVisitas = visitasRows
+            .filter((v) => {
+                const st = String(v.status || '').toUpperCase();
+                return st !== 'CONCLUIDA' && st !== 'CONCLUIDO' && st !== 'DONE' && st !== 'CANCELADA';
+            })
+            .slice(0, 5);
+
+        const visitasPendentes = visitasRows.filter((v) => {
+            const st = String(v.status || '').toUpperCase();
+            return st !== 'CONCLUIDA' && st !== 'CONCLUIDO' && st !== 'DONE' && st !== 'CANCELADA';
+        }).length;
+
+        // 3. Recomendações técnicas (recommendations)
+        const recSql = agronomistUuid
+            ? `SELECT r.uuid, r.recipe_type, r.status, r.last_updated, c.nome_completo as client_name
+               FROM recommendations r
+               LEFT JOIN usuarios c ON r.client_id = c.uuid
+               WHERE r.is_deleted = 0 AND r.agronomist_id = ?
+               ORDER BY r.last_updated DESC`
+            : `SELECT r.uuid, r.recipe_type, r.status, r.last_updated, c.nome_completo as client_name
+               FROM recommendations r
+               LEFT JOIN usuarios c ON r.client_id = c.uuid
+               WHERE r.is_deleted = 0
+               ORDER BY r.last_updated DESC`;
+        const recRows = await safeQuery(recSql, agronomistUuid ? [agronomistUuid] : []);
+
+        const receitasTotal = recRows.length;
+        const receitasAplicadas = recRows.filter((r) => String(r.status || '').toUpperCase() === 'APPLIED').length;
+        const receitasPendentes = recRows.filter((r) => String(r.status || '').toUpperCase() === 'PENDING').length;
+        const taxaAplicacao = receitasTotal > 0 ? Math.round((receitasAplicadas / receitasTotal) * 100) : 0;
+        const ultimasReceitas = recRows.slice(0, 5);
+
+        // 4. Diagnósticos / Monitoramentos técnicos no mês
+        let diagRows = await safeQuery(
+            `SELECT COUNT(*) as total FROM v2_monitoramentos WHERE is_deleted = 0 AND (data LIKE ? OR created_at LIKE ?)`,
+            [`${yearMonth}%`, `${yearMonth}%`]
+        );
+        if (!diagRows.length) {
+            diagRows = await safeQuery(
+                `SELECT COUNT(*) as total FROM monitoramento WHERE is_deleted = 0 AND data LIKE ?`,
+                [`${yearMonth}%`]
+            );
+        }
+        const diagnosticosMes = Number(diagRows[0]?.total || 0);
+
+        return {
+            mesReferencia: yearMonth,
+            clientesAtivos,
+            visitasRealizadasMes,
+            visitasPendentes,
+            receitasTotal,
+            receitasAplicadas,
+            receitasPendentes,
+            taxaAplicacao,
+            diagnosticosMes,
+            proximasVisitas,
+            ultimasReceitas,
+        };
     }
 };

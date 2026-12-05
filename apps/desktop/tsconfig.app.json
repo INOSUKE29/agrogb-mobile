@@ -14,6 +14,12 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
+    "paths": {
+      "@agrogb/types": ["../../packages/types/index.d.ts"],
+      "@agrogb/shared": ["../../packages/shared/index.js"],
+      "@agrogb/services/*": ["../../packages/services/src/*"],
+      "@agrogb/ui": ["../../packages/ui/index.js"]
+    },
 
     /* Linting */
     "noUnusedLocals": false,

@@ -1,25 +1,23 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ImageBackground, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { executeQuery } from '../database/database';
-import SafeBlurView from '../components/ui/SafeBlurView';
 import { useAuth } from '../context/AuthContext';
-
-const RURAL_BG = require('../../assets/farm_bg.png');
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroStateView,
+    AGRO_COLORS,
+    AGRO_RADIUS,
+    AGRO_SHADOWS,
+} from '../design-system';
 
 export default function AnalisesSoloScreen({ navigation }) {
     const { role } = useAuth();
     const [loading, setLoading] = useState(true);
     const [analises, setAnalises] = useState([]);
 
-    useEffect(() => {
-        const unsubscribe = navigation.addListener('focus', () => {
-            loadAnalises();
-        });
-        return unsubscribe;
-    }, [navigation]);
-
-    const loadAnalises = async () => {
+    const loadAnalises = useCallback(async () => {
         setLoading(true);
         try {
             const query = `
@@ -40,90 +38,158 @@ export default function AnalisesSoloScreen({ navigation }) {
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
+
+    useEffect(() => {
+        loadAnalises();
+        const unsubscribe = navigation.addListener('focus', () => {
+            loadAnalises();
+        });
+        return unsubscribe;
+    }, [navigation, loadAnalises]);
+
+    const normalizedRole = String(role || '').toUpperCase();
+    const canCreate = normalizedRole === 'AGRONOMO' || normalizedRole === 'ADMIN';
 
     const renderCard = ({ item }) => (
-        <SafeBlurView intensity={20} tint="dark" style={styles.card}>
+        <AgroCard variant="accent" style={styles.card}>
             <View style={styles.cardHeader}>
                 <View style={styles.badge}>
-                    <Ionicons name="flask-outline" size={14} color="#FFF" />
+                    <Ionicons name="flask-outline" size={14} color={AGRO_COLORS.info} />
                     <Text style={styles.badgeText}>Solo / Foliar</Text>
                 </View>
                 <Text style={styles.dateText}>{item.data_analise}</Text>
             </View>
 
-            <Text style={styles.title}>{item.fazenda_nome} • {item.talhao_nome}</Text>
+            <Text style={styles.title}>
+                {item.fazenda_nome} • {item.talhao_nome}
+            </Text>
             {item.laboratorio ? <Text style={styles.labText}>Laboratório: {item.laboratorio}</Text> : null}
 
             <View style={styles.metricsGrid}>
-                {item.ph ? <View style={styles.metricBox}><Text style={styles.metricLabel}>pH</Text><Text style={styles.metricValue}>{item.ph}</Text></View> : null}
-                {item.ctc ? <View style={styles.metricBox}><Text style={styles.metricLabel}>CTC</Text><Text style={styles.metricValue}>{item.ctc}</Text></View> : null}
-                {item.saturacao_bases ? <View style={styles.metricBox}><Text style={styles.metricLabel}>V%</Text><Text style={styles.metricValue}>{item.saturacao_bases}</Text></View> : null}
-                {item.materia_organica ? <View style={styles.metricBox}><Text style={styles.metricLabel}>M.O.</Text><Text style={styles.metricValue}>{item.materia_organica}</Text></View> : null}
+                {item.ph ? (
+                    <View style={styles.metricBox}>
+                        <Text style={styles.metricLabel}>pH</Text>
+                        <Text style={styles.metricValue}>{item.ph}</Text>
+                    </View>
+                ) : null}
+                {item.ctc ? (
+                    <View style={styles.metricBox}>
+                        <Text style={styles.metricLabel}>CTC</Text>
+                        <Text style={styles.metricValue}>{item.ctc}</Text>
+                    </View>
+                ) : null}
+                {item.saturacao_bases ? (
+                    <View style={styles.metricBox}>
+                        <Text style={styles.metricLabel}>V%</Text>
+                        <Text style={styles.metricValue}>{item.saturacao_bases}</Text>
+                    </View>
+                ) : null}
+                {item.materia_organica ? (
+                    <View style={styles.metricBox}>
+                        <Text style={styles.metricLabel}>M.O.</Text>
+                        <Text style={styles.metricValue}>{item.materia_organica}</Text>
+                    </View>
+                ) : null}
             </View>
-        </SafeBlurView>
+        </AgroCard>
     );
 
     return (
-        <ImageBackground source={RURAL_BG} style={styles.container} resizeMode="cover">
-            <View style={styles.overlay} />
-            
-            <SafeBlurView intensity={30} tint="dark" style={styles.header}>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-                    <Ionicons name="arrow-back" size={24} color="#FFF" />
-                </TouchableOpacity>
-                <Text style={styles.headerTitle}>Análise de Solo</Text>
-            </SafeBlurView>
-
-            {loading ? (
-                <ActivityIndicator size="large" color="#10B981" style={{ marginTop: 50 }} />
-            ) : (
+        <View style={styles.root}>
+            <BaseInternalScreen
+                title="Análises de Solo"
+                subtitle="Laudos laboratoriais e fertilidade"
+                roleLabel={canCreate ? 'Agrônomo' : 'Produtor'}
+                onBack={() => navigation.goBack()}
+                scrollable={false}
+                state={loading ? 'loading' : 'success'}
+                contentContainerStyle={styles.listWrap}
+            >
                 <FlatList
                     data={analises}
-                    keyExtractor={item => item.id}
+                    keyExtractor={(item) => String(item.id || item.uuid)}
                     initialNumToRender={8}
                     maxToRenderPerBatch={10}
                     windowSize={5}
-                    removeClippedSubviews={true}
-                    contentContainerStyle={styles.list}
+                    removeClippedSubviews
+                    showsVerticalScrollIndicator={false}
+                    contentContainerStyle={styles.listContent}
                     renderItem={renderCard}
                     ListEmptyComponent={
-                        <View style={styles.emptyContainer}>
-                            <Ionicons name="document-text-outline" size={60} color="#9CA3AF" />
-                            <Text style={styles.emptyText}>Nenhum laudo de solo cadastrado.</Text>
-                        </View>
+                        <AgroStateView
+                            state="empty"
+                            title="Nenhum laudo de solo cadastrado"
+                            description="Registre laudos laboratoriais para acompanhar pH, CTC e saturação por bases."
+                            actionLabel={canCreate ? 'Nova análise' : undefined}
+                            onAction={canCreate ? () => navigation.navigate('AnaliseSoloForm') : undefined}
+                        />
                     }
                 />
-            )}
+            </BaseInternalScreen>
 
-            {(role === 'agronomo' || role === 'admin') && (
-                <TouchableOpacity style={styles.fab} onPress={() => navigation.navigate('AnaliseSoloForm')}>
-                    <Ionicons name="add" size={30} color="#FFF" />
+            {canCreate ? (
+                <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Adicionar análise de solo"
+                    style={[styles.fab, AGRO_SHADOWS.floating]}
+                    onPress={() => navigation.navigate('AnaliseSoloForm')}
+                >
+                    <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
                 </TouchableOpacity>
-            )}
-        </ImageBackground>
+            ) : null}
+        </View>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
-    overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(17, 24, 39, 0.85)' },
-    header: { flexDirection: 'row', alignItems: 'center', paddingTop: 50, paddingBottom: 15, paddingHorizontal: 20 },
-    backBtn: { marginRight: 15 },
-    headerTitle: { color: '#FFF', fontSize: 20, fontWeight: 'bold' },
-    list: { padding: 20, paddingBottom: 100 },
-    emptyContainer: { alignItems: 'center', marginTop: 80 },
-    emptyText: { color: '#9CA3AF', fontSize: 16, marginTop: 15, fontWeight: 'bold' },
-    card: { padding: 15, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', marginBottom: 15, borderLeftWidth: 4, borderLeftColor: '#3B82F6' },
-    cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-    badge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#3B82F680', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 },
-    badgeText: { color: '#FFF', fontSize: 10, fontWeight: 'bold', marginLeft: 5 },
-    dateText: { color: '#9CA3AF', fontSize: 12, fontWeight: 'bold' },
-    title: { color: '#FFF', fontSize: 16, fontWeight: 'bold', marginBottom: 5 },
-    labText: { color: '#D1FAE5', fontSize: 12, marginBottom: 15 },
-    metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)', paddingTop: 10 },
-    metricBox: { backgroundColor: 'rgba(255,255,255,0.05)', padding: 8, borderRadius: 8, minWidth: 60, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
-    metricLabel: { color: '#9CA3AF', fontSize: 10, fontWeight: 'bold' },
-    metricValue: { color: '#FFF', fontSize: 14, fontWeight: '900', marginTop: 2 },
-    fab: { position: 'absolute', bottom: 30, right: 20, width: 60, height: 60, borderRadius: 30, backgroundColor: '#3B82F6', justifyContent: 'center', alignItems: 'center', shadowColor: '#3B82F6', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 10, elevation: 5 }
+    root: { flex: 1 },
+    listWrap: { paddingTop: 10, paddingBottom: 0 },
+    listContent: { paddingBottom: 100, gap: 12 },
+    card: { gap: 8 },
+    cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    badge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        backgroundColor: AGRO_COLORS.infoBg,
+        paddingHorizontal: 9,
+        paddingVertical: 4,
+        borderRadius: AGRO_RADIUS.pill,
+    },
+    badgeText: { color: AGRO_COLORS.info, fontSize: 10.5, fontWeight: '800' },
+    dateText: { color: AGRO_COLORS.textMuted, fontSize: 12, fontWeight: '600' },
+    title: { color: AGRO_COLORS.textPrimary, fontSize: 15.5, fontWeight: '800' },
+    labText: { color: AGRO_COLORS.textSecondary, fontSize: 12.5 },
+    metricsGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 8,
+        borderTopWidth: 1,
+        borderTopColor: AGRO_COLORS.divider,
+        paddingTop: 10,
+    },
+    metricBox: {
+        backgroundColor: AGRO_COLORS.background,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: AGRO_RADIUS.sm,
+        minWidth: 64,
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: AGRO_COLORS.border,
+    },
+    metricLabel: { color: AGRO_COLORS.textMuted, fontSize: 10, fontWeight: '800' },
+    metricValue: { color: AGRO_COLORS.textPrimary, fontSize: 14.5, fontWeight: '800', marginTop: 2 },
+    fab: {
+        position: 'absolute',
+        bottom: 26,
+        right: 22,
+        width: 60,
+        height: 60,
+        borderRadius: AGRO_RADIUS.pill,
+        backgroundColor: AGRO_COLORS.primary,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
 });

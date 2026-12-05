@@ -1,4 +1,5 @@
 // Learn more https://docs.expo.io/guides/customizing-metro
+const path = require('path');
 const { getDefaultConfig } = require('expo/metro-config');
 
 // Workaround Windows + Node 20+/24 + Expo SDK 50:
@@ -19,14 +20,32 @@ if (process.platform === 'win32') {
     }
 }
 
+const monorepoRoot = path.resolve(__dirname, '../..');
+const packagesDir = path.resolve(monorepoRoot, 'packages');
+
 /** @type {import('expo/metro-config').MetroConfig} */
 const config = getDefaultConfig(__dirname);
 
-// WORKAROUND MÁXIMO PRO WINDOWS (node:sea)
+// Habilita importação real dos pacotes compartilhados do monorepo (@agrogb/*)
+// e compatibilidade com symlinks pnpm no desenvolvimento local + npm ci no GitHub Actions
+const rootNodeModules = path.resolve(monorepoRoot, 'node_modules');
+config.watchFolders = Array.from(
+    new Set([...(config.watchFolders || []), packagesDir, rootNodeModules])
+);
+config.resolver.unstable_enableSymlinks = true;
+config.resolver.nodeModulesPaths = [
+    path.resolve(__dirname, 'node_modules'),
+    rootNodeModules,
+];
+
+// WORKAROUND MÁXIMO PRO WINDOWS (node:sea) + Aliases Monorepo
 config.resolver.extraNodeModules = {
     ...config.resolver.extraNodeModules,
     'node:sea': require.resolve('./mock-sea.js'),
     'crypto': require.resolve('./mock-crypto.js'),
+    '@agrogb/types': path.resolve(packagesDir, 'types'),
+    '@agrogb/shared': path.resolve(packagesDir, 'shared'),
+    '@agrogb/ui': path.resolve(packagesDir, 'ui'),
 };
 
 module.exports = config;

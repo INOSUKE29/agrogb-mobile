@@ -41,6 +41,7 @@ import { ThemeProvider } from './contexts/ThemeProvider';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { BreadcrumbProvider } from './contexts/BreadcrumbContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ProtectedRoute } from './components/auth/ProtectedRoute';
 
 function App() {
   return (
@@ -74,28 +75,30 @@ function App() {
             <Route path="/" element={<LoginScreen />} />
             
             {/* Rotas Autenticadas */}
-            <Route path="/dashboard" element={<DashboardLayout />}>
+            <Route path="/dashboard" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
               {/* Redirecionamento Padrão */}
               <Route index element={<OverviewScreen />} />
 
               {/* PORTAL ADMIN */}
-              <Route path="admin" element={<OverviewScreen />} />
-              <Route path="admin/usuarios" element={<UsersScreen />} />
-              <Route path="admin/financeiro" element={<FinancialScreen />} />
-              <Route path="admin/biblioteca" element={<AdminCatalogScreen />} />
+              <Route path="admin" element={<ProtectedRoute allowedRoles={['ADMIN']}><OverviewScreen /></ProtectedRoute>} />
+              <Route path="admin/usuarios" element={<ProtectedRoute allowedRoles={['ADMIN']}><UsersScreen /></ProtectedRoute>} />
+              <Route path="admin/planos" element={<ProtectedRoute allowedRoles={['ADMIN']}><FinancialScreen /></ProtectedRoute>} />
+              <Route path="admin/financeiro" element={<ProtectedRoute allowedRoles={['ADMIN']}><FinancialScreen /></ProtectedRoute>} />
+              <Route path="admin/biblioteca" element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminCatalogScreen /></ProtectedRoute>} />
 
               {/* PORTAL AGRÔNOMO */}
-              <Route path="agronomo" element={<AgroDashboard />} />
-              <Route path="agronomo/clientes" element={<MeusClientesScreen />} />
-              <Route path="agronomo/recomendacoes" element={<RecomendacoesScreen />} />
-              <Route path="agronomo/visitas" element={<VisitasTecnicasScreen />} />
-              <Route path="agronomo/monitoramentos" element={<MonitoramentoScreen />} />
-              <Route path="agronomo/relatorios" element={<RelatoriosScreen />} />
-              <Route path="agronomo/analises" element={<AnalisesScreen />} />
-              <Route path="agronomo/notificacoes" element={<NotificacoesFullScreen />} />
-              <Route path="agronomo/receituarios" element={<ReceituarioAgronomicoScreen />} />
-              <Route path="agronomo/biblioteca" element={<BibliotecaTecnicaScreen />} />
-              
+              <Route path="agronomo" element={<ProtectedRoute allowedRoles={['AGRONOMO']}><AgroDashboard /></ProtectedRoute>} />
+              <Route path="agronomo/clientes" element={<ProtectedRoute allowedRoles={['AGRONOMO']}><MeusClientesScreen /></ProtectedRoute>} />
+              <Route path="agronomo/recomendacoes" element={<ProtectedRoute allowedRoles={['AGRONOMO']}><RecomendacoesScreen /></ProtectedRoute>} />
+              <Route path="agronomo/visitas" element={<ProtectedRoute allowedRoles={['AGRONOMO']}><VisitasTecnicasScreen /></ProtectedRoute>} />
+              <Route path="agronomo/monitoramentos" element={<ProtectedRoute allowedRoles={['AGRONOMO']}><MonitoramentoScreen /></ProtectedRoute>} />
+              <Route path="agronomo/relatorios" element={<ProtectedRoute allowedRoles={['AGRONOMO']}><RelatoriosScreen /></ProtectedRoute>} />
+              <Route path="agronomo/analises" element={<ProtectedRoute allowedRoles={['AGRONOMO']}><AnalisesScreen /></ProtectedRoute>} />
+              <Route path="agronomo/notificacoes" element={<ProtectedRoute allowedRoles={['AGRONOMO']}><NotificacoesFullScreen /></ProtectedRoute>} />
+              <Route path="agronomo/receituarios" element={<ProtectedRoute allowedRoles={['AGRONOMO']}><ReceituarioAgronomicoScreen /></ProtectedRoute>} />
+              <Route path="agronomo/biblioteca" element={<ProtectedRoute allowedRoles={['AGRONOMO']}><BibliotecaTecnicaScreen /></ProtectedRoute>} />
+              <Route path="agronomo/preferencias" element={<ProtectedRoute allowedRoles={['AGRONOMO']}><SettingsScreen /></ProtectedRoute>} />
+
               {/* PORTAL CLIENTE (PRODUTOR) */}
               <Route path="cliente" element={<ClienteDashboard />} />
               <Route path="cliente/relatorios" element={<RelatoriosScreen />} />
@@ -103,29 +106,29 @@ function App() {
               <Route path="cliente/colheita" element={<HarvestScreen />} />
               <Route path="cliente/monitoramento" element={<MonitoramentoScreen />} />
               <Route path="cliente/caderno" element={<CadernoAgricolaScreen />} />
-              <Route path="cliente/financeiro" element={<FinancialScreen />} />
-              <Route path="cliente/vendas" element={<VendasScreen />} />
+              <Route path="cliente/financeiro" element={<ProtectedRoute blockFinancialForAgronomo><FinancialScreen /></ProtectedRoute>} />
+              <Route path="cliente/vendas" element={<ProtectedRoute blockFinancialForAgronomo><VendasScreen /></ProtectedRoute>} />
               <Route path="cliente/estoque" element={<EstoqueScreen />} />
               <Route path="cliente/frota" element={<FrotaScreen />} />
               <Route path="cliente/tarefas" element={<TarefasScreen />} />
-              <Route path="cliente/custos" element={<CustosScreen />} />
-              <Route path="cliente/categorias" element={<CategoriasDespesaScreen />} />
+              <Route path="cliente/custos" element={<ProtectedRoute blockFinancialForAgronomo><CustosScreen /></ProtectedRoute>} />
+              <Route path="cliente/categorias" element={<ProtectedRoute blockFinancialForAgronomo><CategoriasDespesaScreen /></ProtectedRoute>} />
               <Route path="cliente/cadastro" element={<CadastroBasicoScreen />} />
               <Route path="cliente/fornecedores" element={<FornecedoresScreen />} />
-              <Route path="cliente/cotacoes" element={<CotacoesScreen />} />
-              <Route path="cliente/compras" element={<ComprasScreen />} />
+              <Route path="cliente/cotacoes" element={<ProtectedRoute blockFinancialForAgronomo><CotacoesScreen /></ProtectedRoute>} />
+              <Route path="cliente/compras" element={<ProtectedRoute blockFinancialForAgronomo><ComprasScreen /></ProtectedRoute>} />
               <Route path="cliente/encomendas" element={<EncomendasScreen />} />
               <Route path="cliente/clima" element={<ClimaScreen />} />
               <Route path="cliente/recomendacoes" element={<ReceituarioAgronomicoScreen />} />
               <Route path="cliente/consultor" element={<MeuConsultorScreen />} />
-              
+
               {/* Rotas de Manejo */}
               <Route path="cliente/manejo" element={<ManejoDashboard />} />
               <Route path="cliente/manejo/programas" element={<ProgramasScreen />} />
 
               {/* Antigas Rotas de Fallback (para não quebrar a compilação) */}
-              <Route path="financeiro" element={<FinancialScreen />} />
-              <Route path="usuarios" element={<UsersScreen />} />
+              <Route path="financeiro" element={<ProtectedRoute blockFinancialForAgronomo><FinancialScreen /></ProtectedRoute>} />
+              <Route path="usuarios" element={<ProtectedRoute allowedRoles={['ADMIN']}><UsersScreen /></ProtectedRoute>} />
               <Route path="agenda" element={<TarefasScreen />} />
               <Route path="configuracoes" element={<SettingsScreen />} />
               <Route path="recomendacoes" element={<RecomendacoesScreen />} />

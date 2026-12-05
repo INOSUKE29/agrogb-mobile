@@ -1,17 +1,13 @@
 import React, { useState, useCallback } from 'react';
-import { StyleSheet, View, Text, ScrollView, Alert, TouchableOpacity, Image, Switch, Modal, Dimensions } from 'react-native';
+import { StyleSheet, View, Text, ScrollView, Alert, TouchableOpacity, Image, Switch, Modal } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
-import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
-import SafeBlurView from '../components/ui/SafeBlurView';
 
 import { useTheme } from '../theme/ThemeContext';
-import ScreenLayout from '../components/layout/ScreenLayout';
-
 import { showToast } from '../components/ui/Toast';
 import { AuthService } from '../services/authService';
 import { executeQuery, getAppSettings, updateAppSetting } from '../database/database';
@@ -21,47 +17,47 @@ import { StorageHelper } from '../services/storageHelper';
 import { useAuth } from '../context/AuthContext';
 import { ExportService } from '../services/ExportService';
 
-import AgroButton from '../components/common/AgroButton';
-import AgroInput from '../components/common/AgroInput';
-import Card from '../components/common/Card';
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroButton,
+    AgroInput,
+    AGRO_COLORS,
+    AGRO_RADIUS,
+} from '../design-system';
 
-const { width } = Dimensions.get('window');
 const BIO_STORE_ID = 'agrogb_biometric_credentials';
 
 export default function SettingsScreen({ navigation }) {
     const { theme, saveTheme } = useTheme();
     const { logout } = useAuth();
-    const activeColors = theme?.colors || {};
     const [loading, setLoading] = useState(false);
-    const [user, setUser] = useState({ 
-        nome: 'Carregando...', 
-        email: '', 
-        avatar: null, 
-        empresa: 'Carregando fazenda...' 
+    const [user, setUser] = useState({
+        nome: 'Carregando...',
+        email: '',
+        avatar: null,
+        empresa: 'Carregando fazenda...',
     });
-    
-    // Configurações & Modais
+
     const [settings, setSettings] = useState({});
-    const [activeModal, setActiveModal] = useState(null); // 'fazenda', 'idioma', 'unidade', 'safra', 'senha', 'lixeira'
+    const [activeModal, setActiveModal] = useState(null);
     const [lixeiraCount, setLixeiraCount] = useState(0);
     const [storageSize, setStorageSize] = useState('Calculando...');
     const [biometryInfo, setBiometryInfo] = useState({ available: false, enrolled: false });
-    
-    // Preferências Ativas
+
     const [idioma, setIdioma] = useState('Português');
     const [unidade, setUnidade] = useState('kg');
     const [safra, setSafra] = useState('2024/25');
     const [autoSync, setAutoSync] = useState(true);
     const [isOnline, setIsOnline] = useState(true);
     const [pingMs, setPingMs] = useState(null);
-    
-    // Formulários
+
     const [fazendaNome, setFazendaNome] = useState('');
     const [fazendaProdutor, setFazendaProdutor] = useState('');
     const [fazendaDocumento, setFazendaDocumento] = useState('');
     const [fazendaTelefone, setFazendaTelefone] = useState('');
     const [fazendaEmail, setFazendaEmail] = useState('');
-    
+
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -77,7 +73,7 @@ export default function SettingsScreen({ navigation }) {
                 setIsOnline(false);
                 setPingMs(null);
             }
-        } catch (e) {
+        } catch {
             setIsOnline(false);
             setPingMs(null);
         }
@@ -92,7 +88,9 @@ export default function SettingsScreen({ navigation }) {
                 total += res.rows.item(0).c;
             }
             setLixeiraCount(total);
-        } catch (e) {}
+        } catch {
+            // silent
+        }
     };
 
     const loadStorageStats = async () => {
@@ -103,9 +101,9 @@ export default function SettingsScreen({ navigation }) {
                 const res = await executeQuery(`SELECT COUNT(*) as c FROM ${t}`);
                 count += res.rows.item(0).c;
             }
-            const estimatedSize = (1.20 + (count * 0.5) / 1024).toFixed(2);
+            const estimatedSize = (1.2 + (count * 0.5) / 1024).toFixed(2);
             setStorageSize(`${estimatedSize} MB`);
-        } catch (e) {
+        } catch {
             setStorageSize('1.20 MB');
         }
     };
@@ -115,10 +113,9 @@ export default function SettingsScreen({ navigation }) {
         try {
             const session = await AuthService.checkSession();
             if (session) {
-                // 1. Busca dados do Usuário
                 const res = await executeQuery('SELECT * FROM usuarios WHERE id = ? OR uuid = ?', [session.userId, session.userId]);
-                let userData = { nome: 'Produtor AgroGB', email: session.email, empresa: 'Fazenda não encontrada' };
-                
+                const userData = { nome: 'Produtor AgroGB', email: session.email, empresa: 'Fazenda não encontrada' };
+
                 if (res.rows.length > 0) {
                     const dbUser = res.rows.item(0);
                     userData.nome = dbUser.nome_completo || dbUser.usuario;
@@ -126,7 +123,6 @@ export default function SettingsScreen({ navigation }) {
                     userData.avatar = dbUser.avatar;
                 }
 
-                // 2. Busca Empresa/Fazenda vinculada (v2_fazendas)
                 const resFazenda = await executeQuery('SELECT nome FROM v2_fazendas WHERE produtor_id = ? LIMIT 1', [session.userId]);
                 if (resFazenda.rows.length > 0) {
                     userData.empresa = resFazenda.rows.item(0).nome;
@@ -134,20 +130,18 @@ export default function SettingsScreen({ navigation }) {
                 setUser(userData);
             }
 
-            // 3. Status Biometria
             const hasHardware = await LocalAuthentication.hasHardwareAsync();
             const isEnrolled = await LocalAuthentication.isEnrolledAsync();
             const asked = await StorageHelper.get('@asked_biometrics');
             setBiometryInfo({
                 available: hasHardware,
-                enrolled: asked === 'true' && isEnrolled
+                enrolled: asked === 'true' && isEnrolled,
             });
 
-            // 4. Carregar Preferências
-            const lang = await AsyncStorage.getItem('@agrogb_language') || 'Português';
+            const lang = (await AsyncStorage.getItem('@agrogb_language')) || 'Português';
             setIdioma(lang);
 
-            const auto = await AsyncStorage.getItem('@agrogb_autosync') !== 'false';
+            const auto = (await AsyncStorage.getItem('@agrogb_autosync')) !== 'false';
             setAutoSync(auto);
 
             const appSet = await getAppSettings();
@@ -160,7 +154,6 @@ export default function SettingsScreen({ navigation }) {
             await loadLixeiraCount();
             await loadStorageStats();
             await checkPing();
-
         } catch (e) {
             console.error('[Settings] Erro ao carregar dados:', e);
         } finally {
@@ -170,19 +163,18 @@ export default function SettingsScreen({ navigation }) {
 
     useFocusEffect(useCallback(() => { loadData(); }, []));
 
-    // Ciclo de Temas Cíclico
     const cycleTheme = async () => {
         const currentMode = theme?.theme_mode || 'light';
         let nextMode = 'light';
         const labels = { light: 'Claro', dark: 'Escuro', system: 'Automático' };
-        
+
         if (currentMode === 'light') nextMode = 'dark';
         else if (currentMode === 'dark') nextMode = 'system';
-        
+
         try {
             await saveTheme(nextMode, null);
             showToast(`Tema alterado para: ${labels[nextMode]}`);
-        } catch (e) {
+        } catch {
             showToast('Erro ao alterar tema');
         }
     };
@@ -202,7 +194,7 @@ export default function SettingsScreen({ navigation }) {
 
         if (biometryInfo.enrolled) {
             await StorageHelper.remove('@asked_biometrics');
-            await SecureStore.deleteItemAsync(BIO_STORE_ID).catch(()=>{});
+            await SecureStore.deleteItemAsync(BIO_STORE_ID).catch(() => {});
             showToast('Biometria desativada');
             loadData();
         } else {
@@ -217,7 +209,7 @@ export default function SettingsScreen({ navigation }) {
         const nextVal = !autoSync;
         setAutoSync(nextVal);
         await AsyncStorage.setItem('@agrogb_autosync', nextVal ? 'true' : 'false');
-        showToast(nextVal ? 'Envio Online Imediato ativado! ⚡' : 'Sincronização em tempo real pausada.');
+        showToast(nextVal ? 'Envio Online Imediato ativado!' : 'Sincronização em tempo real pausada.');
     };
 
     const runManualSync = async () => {
@@ -251,10 +243,10 @@ export default function SettingsScreen({ navigation }) {
             await updateAppSetting('fazenda_documento', fazendaDocumento);
             await updateAppSetting('fazenda_telefone', fazendaTelefone);
             await updateAppSetting('fazenda_email', fazendaEmail);
-            
-            setUser(prev => ({ ...prev, empresa: fazendaNome || 'Fazenda AgroGB' }));
-            showToast('Dados da fazenda salvos! 🌾');
-            
+
+            setUser((prev) => ({ ...prev, empresa: fazendaNome || 'Fazenda AgroGB' }));
+            showToast('Dados da fazenda salvos!');
+
             const appSet = await getAppSettings();
             if (appSet) setSettings(appSet);
             setActiveModal(null);
@@ -284,15 +276,15 @@ export default function SettingsScreen({ navigation }) {
                         setLoading(false);
                         return;
                     }
-                    
+
                     await executeQuery('UPDATE usuarios SET senha = ? WHERE id = ? OR uuid = ?', [newPassword, session.userId, session.userId]);
-                    
+
                     const supabase = getSupabase();
                     if (supabase) {
                         await supabase.auth.updateUser({ password: newPassword });
                     }
 
-                    showToast('Senha atualizada com sucesso! 🛡️');
+                    showToast('Senha atualizada com sucesso!');
                     setCurrentPassword('');
                     setNewPassword('');
                     setConfirmPassword('');
@@ -310,7 +302,7 @@ export default function SettingsScreen({ navigation }) {
         setLoading(true);
         try {
             await executeQuery('VACUUM');
-            showToast('Banco SQLite otimizado e compactado! ⚡');
+            showToast('Banco SQLite otimizado e compactado!');
             await loadStorageStats();
         } catch (e) {
             Alert.alert('Erro de Otimização', e.message);
@@ -323,11 +315,11 @@ export default function SettingsScreen({ navigation }) {
         setLoading(true);
         try {
             const data = await executeQuery('SELECT * FROM vendas WHERE is_deleted = 0 ORDER BY data DESC LIMIT 100');
-            const relData = data.rows._array.map(v => ({
+            const relData = data.rows._array.map((v) => ({
                 Data: v.data,
                 Cliente: v.cliente_nome || 'Consumidor',
                 Valor: `R$ ${v.valor.toFixed(2)}`,
-                Status: v.status || 'FINALIZADO'
+                Status: v.status || 'FINALIZADO',
             }));
 
             if (relData.length === 0) {
@@ -341,7 +333,7 @@ export default function SettingsScreen({ navigation }) {
                 await ExportService.exportToExcel(relData, 'RelatorioVendas_AgroGB');
             }
             setActiveModal(null);
-        } catch (e) {
+        } catch {
             Alert.alert('Erro', 'Falha ao exportar relatório.');
         } finally {
             setLoading(false);
@@ -356,7 +348,7 @@ export default function SettingsScreen({ navigation }) {
                 await executeQuery(`DELETE FROM ${t} WHERE is_deleted = 1`);
             }
             await loadLixeiraCount();
-            showToast('Lixeira esvaziada com sucesso! 🗑️');
+            showToast('Lixeira esvaziada com sucesso!');
             setActiveModal(null);
         } catch (e) {
             Alert.alert('Erro ao esvaziar lixeira', e.message);
@@ -382,7 +374,7 @@ export default function SettingsScreen({ navigation }) {
             }
             setActiveModal(null);
             loadData();
-        } catch (e) {
+        } catch {
             showToast('Erro ao salvar preferência');
         }
     };
@@ -390,43 +382,42 @@ export default function SettingsScreen({ navigation }) {
     const handleLogout = async () => {
         Alert.alert('Sair', 'Deseja encerrar a sessão?', [
             { text: 'MANTER CONECTADO', style: 'cancel' },
-            { text: 'SAIR AGORA', style: 'destructive', onPress: async () => { await logout(); } }
+            { text: 'SAIR AGORA', style: 'destructive', onPress: async () => { await logout(); } },
         ]);
     };
 
-    // --- COMPONENTES VISUAIS PREMIUM ---
-
-    const SettingsItem = ({ icon, label, value, onPress, type = 'chevron', danger, isLast, iconColor = '#10B981', status }) => (
+    const SettingsItem = ({ icon, label, value, onPress, type = 'chevron', danger, isLast, iconColor = AGRO_COLORS.primary }) => (
         <View>
-            <TouchableOpacity 
-                onPress={onPress} 
-                activeOpacity={0.7} 
+            <TouchableOpacity
+                onPress={onPress}
+                disabled={!onPress}
+                activeOpacity={0.75}
                 style={styles.itemWrapper}
             >
                 <View style={styles.itemMain}>
-                    <View style={[styles.iconBox, { backgroundColor: danger ? 'rgba(239, 68, 68, 0.1)' : 'rgba(16, 185, 129, 0.05)' }]}>
-                        <Ionicons name={icon} size={18} color={danger ? '#EF4444' : iconColor} />
+                    <View
+                        style={[
+                            styles.iconBox,
+                            { backgroundColor: danger ? 'rgba(220, 38, 38, 0.1)' : AGRO_COLORS.primarySoftBg },
+                        ]}
+                    >
+                        <Ionicons name={icon} size={18} color={danger ? AGRO_COLORS.danger : iconColor} />
                     </View>
-                    <View style={{ flexDirection: 'column' }}>
-                        <Text style={[styles.itemLabel, danger && { color: '#EF4444' }]}>{label}</Text>
-                        {status === 'ok' && <Text style={{ color: '#10B981', fontSize: 10, fontWeight: 'bold' }}>✓ Funcionando</Text>}
-                        {status === 'partial' && <Text style={{ color: '#F59E0B', fontSize: 10, fontWeight: 'bold' }}>⚠ Parcial</Text>}
-                        {status === 'not-implemented' && <Text style={{ color: '#EF4444', fontSize: 10, fontWeight: 'bold' }}>✗ Não implementado</Text>}
-                    </View>
+                    <Text style={[styles.itemLabel, danger && { color: AGRO_COLORS.danger }]}>{label}</Text>
                 </View>
-                
+
                 <View style={styles.itemRight}>
                     {type === 'switch' ? (
-                        <Switch 
-                            value={!!value} 
+                        <Switch
+                            value={!!value}
                             onValueChange={onPress}
-                            trackColor={{ false: '#1E293B', true: '#10B981' }}
+                            trackColor={{ false: AGRO_COLORS.border, true: AGRO_COLORS.primary }}
                             thumbColor="#FFF"
                         />
                     ) : (
                         <View style={styles.chevronGroup}>
-                            {value && <Text style={styles.itemValue}>{value}</Text>}
-                            <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.2)" />
+                            {value ? <Text style={styles.itemValue}>{value}</Text> : null}
+                            {onPress ? <Ionicons name="chevron-forward" size={16} color={AGRO_COLORS.textMuted} /> : null}
                         </View>
                     )}
                 </View>
@@ -438,391 +429,546 @@ export default function SettingsScreen({ navigation }) {
     const SettingsGroup = ({ icon, title, children }) => (
         <View style={styles.groupContainer}>
             <View style={styles.groupHeader}>
-                <Ionicons name={icon} size={16} color="rgba(16, 185, 129, 0.6)" />
+                <Ionicons name={icon} size={16} color={AGRO_COLORS.primary} />
                 <Text style={styles.groupTitle}>{title}</Text>
             </View>
-            <SafeBlurView intensity={20} tint="dark" style={styles.groupCard}>
-                {children}
-            </SafeBlurView>
+            <AgroCard style={styles.groupCard}>{children}</AgroCard>
         </View>
     );
 
-    // Calcular a badge de segurança
     const getSecurityScore = () => {
         let score = 0;
         if (biometryInfo.enrolled) score += 50;
         if (user.nome && user.nome !== 'Carregando...') score += 50;
-        
-        if (score >= 100) return { label: 'Protegida 🛡️', color: '#10B981' };
-        if (score >= 50) return { label: 'Média ⚠️', color: '#F59E0B' };
-        return { label: 'Fraca 🔓', color: '#EF4444' };
+
+        if (score >= 100) return { label: 'Protegida', color: AGRO_COLORS.primary };
+        if (score >= 50) return { label: 'Média', color: AGRO_COLORS.warning };
+        return { label: 'Fraca', color: AGRO_COLORS.danger };
     };
-    
+
     const security = getSecurityScore();
 
     return (
-        <ScreenLayout title="Configurações & Painel" onBack={() => navigation.goBack()} scrollable noPadding>
-            <View style={styles.scrollContent}>
-                {/* 👤 PERFIL HEADER */}
-                <SafeBlurView intensity={35} tint="dark" style={styles.profileCard}>
-                    <View style={styles.profileContent}>
-                        <View style={styles.avatarWrapper}>
-                            <View style={styles.avatarInner}>
-                                {user.avatar ? (
-                                    <Image source={{ uri: user.avatar }} style={styles.avatarImg} />
-                                ) : (
-                                    <View style={[styles.avatarImg, styles.avatarPlaceholder]}>
-                                        <Text style={styles.avatarLetter}>{user.nome?.charAt(0).toUpperCase()}</Text>
-                                    </View>
-                                )}
-                            </View>
-                        </View>
-                        
-                        <View style={styles.userTextContent}>
-                            <Text style={styles.profileName} numberOfLines={1}>{user.nome}</Text>
-                            <Text style={styles.profileEmail} numberOfLines={1}>{user.email}</Text>
-                            <View style={styles.farmBadge}>
-                                <Ionicons name="leaf" size={10} color="#10B981" />
-                                <Text style={styles.profileCompany}>{user.empresa}</Text>
-                            </View>
+        <BaseInternalScreen
+            title="Configurações"
+            subtitle="Preferências, sincronismo e segurança"
+            onBack={() => navigation.goBack()}
+            scrollable
+        >
+            {/* PERFIL RESUMO */}
+            <AgroCard style={styles.profileCard}>
+                <View style={styles.profileContent}>
+                    <View style={styles.avatarWrapper}>
+                        <View style={styles.avatarInner}>
+                            {user.avatar ? (
+                                <Image source={{ uri: user.avatar }} style={styles.avatarImg} />
+                            ) : (
+                                <View style={[styles.avatarImg, styles.avatarPlaceholder]}>
+                                    <Text style={styles.avatarLetter}>{user.nome?.charAt(0).toUpperCase()}</Text>
+                                </View>
+                            )}
                         </View>
                     </View>
-                </SafeBlurView>
 
-                {/* 👤 BLOCO 1: PERFIL & AJUSTES operacionais */}
-                <SettingsGroup icon="person-outline" title="Ajustes da Fazenda & Preferências">
-                    <SettingsItem icon="business-outline" label="Dados da Fazenda" value={user.empresa} onPress={handleOpenFazendaModal} status="ok" />
-                    <SettingsItem 
-                        icon={theme?.theme_mode === 'dark' ? "moon-outline" : theme?.theme_mode === 'system' ? "phone-portrait-outline" : "sunny-outline"} 
-                        label="Tema" 
-                        value={theme?.theme_mode === 'dark' ? 'Escuro' : theme?.theme_mode === 'system' ? 'Automático' : 'Claro'} 
-                        onPress={cycleTheme} 
-                        iconColor={theme?.theme_mode === 'dark' ? "#38BDF8" : theme?.theme_mode === 'system' ? "#A78BFA" : "#EAB308"} 
-                        status="ok"
-                    />
-                    <SettingsItem icon="globe-outline" label="Idioma" value={idioma} onPress={() => setActiveModal('idioma')} iconColor="#3B82F6" status="partial" />
-                    <SettingsItem icon="layers-outline" label="Unidade Padrão" value={unidade} onPress={() => setActiveModal('unidade')} iconColor="#10B981" status="partial" />
-                    <SettingsItem icon="calendar-outline" label="Safra Ativa" value={safra} isLast onPress={() => setActiveModal('safra')} iconColor="#F59E0B" status="partial" />
-                </SettingsGroup>
-
-                {/* ⚡ BLOCO 2: CONECTIVIDADE & SINCRONISMO ONLINE */}
-                <SettingsGroup icon="sync-outline" title="Conectividade & Sincronismo Online">
-                    <SettingsItem icon="infinite-outline" label="Auto-Sync em Tempo Real" type="switch" value={autoSync} onPress={handleToggleAutoSync} status="ok" />
-                    <SettingsItem 
-                        icon="wifi-outline" 
-                        label="Status da Nuvem" 
-                        value={isOnline ? `Online (${pingMs ? pingMs + 'ms' : 'OK'})` : 'Desconectado'} 
-                        iconColor={isOnline ? '#10B981' : '#EF4444'}
-                        status="ok"
-                    />
-                    <SettingsItem icon="cloud-done-outline" label="Sincronizar Agora" value="Enviar/Puxar" isLast onPress={runManualSync} status="ok" />
-                </SettingsGroup>
-
-                {/* 🛠️ BLOCO 3: FERRAMENTAS, SEGURANÇA & SAÚDE */}
-                <SettingsGroup icon="construct-outline" title="Ferramentas & Segurança">
-                    <SettingsItem icon="finger-print-outline" label="Login por Biometria" type="switch" value={biometryInfo.enrolled} onPress={handleToggleBiometry} status="ok" />
-                    <SettingsItem icon="lock-closed-outline" label="Alterar Senha" onPress={() => setActiveModal('senha')} iconColor="#A78BFA" status="ok" />
-                    <SettingsItem icon="shield-checkmark-outline" label="Nível de Segurança" value={security.label} iconColor={security.color} status="ok" />
-                    <SettingsItem icon="pie-chart-outline" label="Uso de Armazenamento" value={storageSize} iconColor="#06B6D4" status="ok" />
-                    <SettingsItem icon="document-text-outline" label="Exportar Relatórios (PDF/Excel)" value="Relatórios" onPress={() => setActiveModal('relatorios')} iconColor="#3B82F6" status="ok" />
-                    <SettingsItem icon="flash-outline" label="Otimizar Banco SQLite" value="Compactar" onPress={optimizeDatabase} iconColor="#EAB308" status="ok" />
-                    <SettingsItem icon="trash-bin-outline" label="Lixeira Inteligente" value={`${lixeiraCount} registros`} onPress={() => setActiveModal('lixeira')} iconColor="#EF4444" status="partial" />
-                    <SettingsItem 
-                        icon="list-outline" 
-                        label="Log de Auditoria e Erros" 
-                        iconColor="#F59E0B"
-                        isLast
-                        status="ok"
-                        onPress={() => navigation.navigate('AuditScreen')} 
-                    />
-                </SettingsGroup>
-
-                {/* 🚪 SAIR */}
-                <TouchableOpacity 
-                    style={styles.logoutBtn} 
-                    onPress={handleLogout}
-                    activeOpacity={0.8}
-                >
-                    <LinearGradient colors={['#991B1B', '#7F1D1D']} style={styles.logoutGradient}>
-                        <Text style={styles.logoutBtnText}>Sair da Conta</Text>
-                    </LinearGradient>
-                </TouchableOpacity>
-
-                <View style={styles.versionInfo}>
-                    <Text style={styles.versionText}>AgroGB Diamond Pro • v{Constants.expoConfig.version}</Text>
-                    <Text style={styles.versionSub}>SISTEMA DE GESTÃO RURAL COMPILADO</Text>
+                    <View style={styles.userTextContent}>
+                        <Text style={styles.profileName} numberOfLines={1}>{user.nome}</Text>
+                        <Text style={styles.profileEmail} numberOfLines={1}>{user.email}</Text>
+                        <View style={styles.farmBadge}>
+                            <Ionicons name="leaf" size={12} color={AGRO_COLORS.primary} />
+                            <Text style={styles.profileCompany}>{user.empresa}</Text>
+                        </View>
+                    </View>
                 </View>
+            </AgroCard>
+
+            {/* BLOCO 1: FAZENDA & PREFERÊNCIAS */}
+            <SettingsGroup icon="person-outline" title="Ajustes da Fazenda & Preferências">
+                <SettingsItem icon="business-outline" label="Dados da Fazenda" value={user.empresa} onPress={handleOpenFazendaModal} />
+                <SettingsItem
+                    icon={theme?.theme_mode === 'dark' ? 'moon-outline' : theme?.theme_mode === 'system' ? 'phone-portrait-outline' : 'sunny-outline'}
+                    label="Tema"
+                    value={theme?.theme_mode === 'dark' ? 'Escuro' : theme?.theme_mode === 'system' ? 'Automático' : 'Claro'}
+                    onPress={cycleTheme}
+                    iconColor={AGRO_COLORS.primary}
+                />
+                <SettingsItem icon="globe-outline" label="Idioma" value={idioma} onPress={() => setActiveModal('idioma')} iconColor="#2563EB" />
+                <SettingsItem icon="layers-outline" label="Unidade Padrão" value={unidade} onPress={() => setActiveModal('unidade')} />
+                <SettingsItem icon="calendar-outline" label="Safra Ativa" value={safra} isLast onPress={() => setActiveModal('safra')} iconColor={AGRO_COLORS.warning} />
+            </SettingsGroup>
+
+            {/* BLOCO 2: CONECTIVIDADE & SINCRONISMO */}
+            <SettingsGroup icon="sync-outline" title="Conectividade & Sincronismo Online">
+                <SettingsItem icon="infinite-outline" label="Auto-Sync em Tempo Real" type="switch" value={autoSync} onPress={handleToggleAutoSync} />
+                <SettingsItem
+                    icon="wifi-outline"
+                    label="Status da Nuvem"
+                    value={isOnline ? `Online (${pingMs ? `${pingMs}ms` : 'OK'})` : 'Desconectado'}
+                    iconColor={isOnline ? AGRO_COLORS.primary : AGRO_COLORS.danger}
+                />
+                <SettingsItem icon="cloud-done-outline" label="Sincronizar Agora" value="Enviar/Puxar" isLast onPress={runManualSync} />
+            </SettingsGroup>
+
+            {/* BLOCO 3: FERRAMENTAS & SEGURANÇA */}
+            <SettingsGroup icon="construct-outline" title="Ferramentas & Segurança">
+                <SettingsItem icon="finger-print-outline" label="Login por Biometria" type="switch" value={biometryInfo.enrolled} onPress={handleToggleBiometry} />
+                <SettingsItem icon="lock-closed-outline" label="Alterar Senha" onPress={() => setActiveModal('senha')} iconColor="#7C3AED" />
+                <SettingsItem icon="shield-checkmark-outline" label="Nível de Segurança" value={security.label} iconColor={security.color} />
+                <SettingsItem icon="pie-chart-outline" label="Uso de Armazenamento" value={storageSize} iconColor="#0891B2" />
+                <SettingsItem icon="document-text-outline" label="Exportar Relatórios" value="PDF/Excel" onPress={() => setActiveModal('relatorios')} iconColor="#2563EB" />
+                <SettingsItem icon="flash-outline" label="Otimizar Banco SQLite" value="Compactar" onPress={optimizeDatabase} iconColor={AGRO_COLORS.warning} />
+                <SettingsItem icon="trash-bin-outline" label="Lixeira Inteligente" value={`${lixeiraCount} registros`} onPress={() => setActiveModal('lixeira')} iconColor={AGRO_COLORS.danger} />
+                <SettingsItem
+                    icon="list-outline"
+                    label="Log de Auditoria e Erros"
+                    iconColor={AGRO_COLORS.warning}
+                    isLast
+                    onPress={() => navigation.navigate('AuditScreen')}
+                />
+            </SettingsGroup>
+
+            {/* SAIR */}
+            <AgroButton
+                title="Sair da Conta"
+                variant="danger"
+                icon="log-out-outline"
+                onPress={handleLogout}
+                loading={loading}
+            />
+
+            <View style={styles.versionInfo}>
+                <Text style={styles.versionText}>AgroGB Diamond Pro • v{Constants.expoConfig?.version || '6.2.0'}</Text>
+                <Text style={styles.versionSub}>SISTEMA DE GESTÃO RURAL</Text>
             </View>
-            
-            {/* --- MODAIS DE CONFIGURAÇÕES (FROSTED GLASS) --- */}
 
             {/* MODAL 1: DADOS DA FAZENDA */}
-            <Modal visible={activeModal === 'fazenda'} animationType="slide" transparent>
+            <Modal visible={activeModal === 'fazenda'} animationType="slide" transparent onRequestClose={() => setActiveModal(null)}>
                 <View style={styles.overlay}>
-                    <View style={[styles.modalContent, { backgroundColor: activeColors.card || '#1E293B' }]}>
+                    <View style={styles.modalContent}>
                         <View style={styles.modalHeader}>
-                            <Text style={[styles.modalTitle, { color: activeColors.text || '#FFF' }]}>🌾 DADOS DA FAZENDA</Text>
+                            <Text style={styles.modalTitle}>Dados da Fazenda</Text>
                             <TouchableOpacity onPress={() => setActiveModal(null)} style={styles.closeBtn}>
-                                <Ionicons name="close" size={24} color={activeColors.textMuted || "#6B7280"} />
+                                <Ionicons name="close" size={22} color={AGRO_COLORS.textPrimary} />
                             </TouchableOpacity>
                         </View>
-                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
-                            <AgroInput label="NOME DA FAZENDA / PROPRIEDADE" value={fazendaNome} onChangeText={setFazendaNome} />
-                            <AgroInput label="PRODUTOR RESPONSÁVEL" value={fazendaProdutor} onChangeText={setFazendaProdutor} />
-                            <AgroInput label="CPF / CNPJ FISCAL" value={fazendaDocumento} keyboardType="numeric" onChangeText={setFazendaDocumento} />
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalForm}>
+                            <AgroInput label="Nome da Fazenda / Propriedade" value={fazendaNome} onChangeText={setFazendaNome} />
+                            <AgroInput label="Produtor Responsável" value={fazendaProdutor} onChangeText={setFazendaProdutor} />
+                            <AgroInput label="CPF / CNPJ Fiscal" value={fazendaDocumento} keyboardType="numeric" onChangeText={setFazendaDocumento} />
                             <View style={styles.row}>
-                                <View style={{ flex: 1, marginRight: 10 }}>
-                                    <AgroInput label="TELEFONE" value={fazendaTelefone} keyboardType="phone-pad" onChangeText={setFazendaTelefone} />
+                                <View style={styles.col}>
+                                    <AgroInput label="Telefone" value={fazendaTelefone} keyboardType="phone-pad" onChangeText={setFazendaTelefone} />
                                 </View>
-                                <View style={{ flex: 1 }}>
-                                    <AgroInput label="EMAIL" value={fazendaEmail} keyboardType="email-address" autoCapitalize="none" onChangeText={setFazendaEmail} />
+                                <View style={styles.col}>
+                                    <AgroInput label="E-mail" value={fazendaEmail} keyboardType="email-address" autoCapitalize="none" onChangeText={setFazendaEmail} />
                                 </View>
                             </View>
-                            <View style={{ marginTop: 20 }}>
-                                <AgroButton title="SALVAR NA FAZENDA" onPress={handleSaveFazenda} />
-                            </View>
+                            <AgroButton title="Salvar na Fazenda" onPress={handleSaveFazenda} style={{ marginTop: 8 }} />
                         </ScrollView>
                     </View>
                 </View>
             </Modal>
 
-            {/* MODAL 2: SELEÇÃO DE IDIOMA */}
-            <Modal visible={activeModal === 'idioma'} animationType="fade" transparent>
+            {/* MODAL 2: IDIOMA */}
+            <Modal visible={activeModal === 'idioma'} animationType="fade" transparent onRequestClose={() => setActiveModal(null)}>
                 <View style={styles.overlayCenter}>
-                    <Card style={[styles.optionSelectorCard, { backgroundColor: activeColors.card || '#1E293B' }]}>
-                        <Text style={[styles.selectorTitle, { color: activeColors.text || '#FFF' }]}>Selecione o Idioma</Text>
-                        {['Português', 'English', 'Español'].map(lang => (
-                            <TouchableOpacity 
-                                key={lang} 
+                    <AgroCard style={styles.optionSelectorCard}>
+                        <Text style={styles.selectorTitle}>Selecione o Idioma</Text>
+                        {['Português', 'English', 'Español'].map((lang) => (
+                            <TouchableOpacity
+                                key={lang}
                                 style={[styles.selectorRow, idioma === lang && styles.selectorSelectedRow]}
                                 onPress={() => handleSelectPreference('idioma', lang)}
                             >
-                                <Text style={[styles.selectorRowText, idioma === lang && { color: '#10B981', fontWeight: '800' }]}>{lang}</Text>
-                                {idioma === lang && <Ionicons name="checkmark-circle" size={20} color="#10B981" />}
+                                <Text style={[styles.selectorRowText, idioma === lang && styles.selectorRowTextActive]}>{lang}</Text>
+                                {idioma === lang && <Ionicons name="checkmark-circle" size={20} color={AGRO_COLORS.primary} />}
                             </TouchableOpacity>
                         ))}
                         <TouchableOpacity style={styles.cancelBtn} onPress={() => setActiveModal(null)}>
                             <Text style={styles.cancelBtnText}>Cancelar</Text>
                         </TouchableOpacity>
-                    </Card>
+                    </AgroCard>
                 </View>
             </Modal>
 
-            {/* MODAL 3: SELEÇÃO DE UNIDADE */}
-            <Modal visible={activeModal === 'unidade'} animationType="fade" transparent>
+            {/* MODAL 3: UNIDADE */}
+            <Modal visible={activeModal === 'unidade'} animationType="fade" transparent onRequestClose={() => setActiveModal(null)}>
                 <View style={styles.overlayCenter}>
-                    <Card style={[styles.optionSelectorCard, { backgroundColor: activeColors.card || '#1E293B' }]}>
-                        <Text style={[styles.selectorTitle, { color: activeColors.text || '#FFF' }]}>Unidade Métrica Padrão</Text>
-                        {['kg', 'g', 'l', 'ml', 'sc (Sacas)'].map(u => (
-                            <TouchableOpacity 
-                                key={u} 
+                    <AgroCard style={styles.optionSelectorCard}>
+                        <Text style={styles.selectorTitle}>Unidade Métrica Padrão</Text>
+                        {['kg', 'g', 'l', 'ml', 'sc (Sacas)'].map((u) => (
+                            <TouchableOpacity
+                                key={u}
                                 style={[styles.selectorRow, unidade === u && styles.selectorSelectedRow]}
                                 onPress={() => handleSelectPreference('unidade', u)}
                             >
-                                <Text style={[styles.selectorRowText, unidade === u && { color: '#10B981', fontWeight: '800' }]}>{u}</Text>
-                                {unidade === u && <Ionicons name="checkmark-circle" size={20} color="#10B981" />}
+                                <Text style={[styles.selectorRowText, unidade === u && styles.selectorRowTextActive]}>{u}</Text>
+                                {unidade === u && <Ionicons name="checkmark-circle" size={20} color={AGRO_COLORS.primary} />}
                             </TouchableOpacity>
                         ))}
                         <TouchableOpacity style={styles.cancelBtn} onPress={() => setActiveModal(null)}>
                             <Text style={styles.cancelBtnText}>Cancelar</Text>
                         </TouchableOpacity>
-                    </Card>
+                    </AgroCard>
                 </View>
             </Modal>
 
-            {/* MODAL 4: SELEÇÃO DE SAFRA */}
-            <Modal visible={activeModal === 'safra'} animationType="fade" transparent>
+            {/* MODAL 4: SAFRA */}
+            <Modal visible={activeModal === 'safra'} animationType="fade" transparent onRequestClose={() => setActiveModal(null)}>
                 <View style={styles.overlayCenter}>
-                    <Card style={[styles.optionSelectorCard, { backgroundColor: activeColors.card || '#1E293B' }]}>
-                        <Text style={[styles.selectorTitle, { color: activeColors.text || '#FFF' }]}>Safra Operacional Ativa</Text>
-                        {['2024/25', '2025/26', '2026/27'].map(s => (
-                            <TouchableOpacity 
-                                key={s} 
+                    <AgroCard style={styles.optionSelectorCard}>
+                        <Text style={styles.selectorTitle}>Safra Operacional Ativa</Text>
+                        {['2024/25', '2025/26', '2026/27'].map((s) => (
+                            <TouchableOpacity
+                                key={s}
                                 style={[styles.selectorRow, safra === s && styles.selectorSelectedRow]}
                                 onPress={() => handleSelectPreference('safra', s)}
                             >
-                                <Text style={[styles.selectorRowText, safra === s && { color: '#10B981', fontWeight: '800' }]}>{s}</Text>
-                                {safra === s && <Ionicons name="checkmark-circle" size={20} color="#10B981" />}
+                                <Text style={[styles.selectorRowText, safra === s && styles.selectorRowTextActive]}>{s}</Text>
+                                {safra === s && <Ionicons name="checkmark-circle" size={20} color={AGRO_COLORS.primary} />}
                             </TouchableOpacity>
                         ))}
                         <TouchableOpacity style={styles.cancelBtn} onPress={() => setActiveModal(null)}>
                             <Text style={styles.cancelBtnText}>Cancelar</Text>
                         </TouchableOpacity>
-                    </Card>
+                    </AgroCard>
                 </View>
             </Modal>
 
             {/* MODAL 5: ALTERAR SENHA */}
-            <Modal visible={activeModal === 'senha'} animationType="slide" transparent>
+            <Modal visible={activeModal === 'senha'} animationType="slide" transparent onRequestClose={() => setActiveModal(null)}>
                 <View style={styles.overlay}>
-                    <View style={[styles.modalContent, { height: '65%', backgroundColor: activeColors.card || '#1E293B' }]}>
+                    <View style={[styles.modalContent, { height: '65%' }]}>
                         <View style={styles.modalHeader}>
-                            <Text style={[styles.modalTitle, { color: activeColors.text || '#FFF' }]}>🔒 ALTERAR SENHA DE ACESSO</Text>
+                            <Text style={styles.modalTitle}>Alterar Senha de Acesso</Text>
                             <TouchableOpacity onPress={() => setActiveModal(null)} style={styles.closeBtn}>
-                                <Ionicons name="close" size={24} color={activeColors.textMuted || "#6B7280"} />
+                                <Ionicons name="close" size={22} color={AGRO_COLORS.textPrimary} />
                             </TouchableOpacity>
                         </View>
-                        <ScrollView showsVerticalScrollIndicator={false}>
-                            <AgroInput label="SENHA ATUAL" secureTextEntry value={currentPassword} onChangeText={setCurrentPassword} />
-                            <AgroInput label="NOVA SENHA" secureTextEntry value={newPassword} onChangeText={setNewPassword} />
-                            <AgroInput label="CONFIRMAR NOVA SENHA" secureTextEntry value={confirmPassword} onChangeText={setConfirmPassword} />
-                            
-                            <View style={{ marginTop: 25 }}>
-                                <AgroButton title="CONFIRMAR NOVA SENHA" onPress={handleChangePassword} />
-                            </View>
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalForm}>
+                            <AgroInput label="Senha Atual" secureTextEntry value={currentPassword} onChangeText={setCurrentPassword} />
+                            <AgroInput label="Nova Senha" secureTextEntry value={newPassword} onChangeText={setNewPassword} />
+                            <AgroInput label="Confirmar Nova Senha" secureTextEntry value={confirmPassword} onChangeText={setConfirmPassword} />
+                            <AgroButton title="Confirmar Nova Senha" onPress={handleChangePassword} loading={loading} style={{ marginTop: 8 }} />
                         </ScrollView>
                     </View>
                 </View>
             </Modal>
 
-            {/* MODAL 6: LIXEIRA INTELIGENTE */}
-            <Modal visible={activeModal === 'lixeira'} animationType="fade" transparent>
+            {/* MODAL 6: LIXEIRA */}
+            <Modal visible={activeModal === 'lixeira'} animationType="fade" transparent onRequestClose={() => setActiveModal(null)}>
                 <View style={styles.overlayCenter}>
-                    <Card style={[styles.lixeiraCard, { backgroundColor: activeColors.card || '#1E293B' }]}>
-                        <View style={[styles.lixeiraIconBox, { backgroundColor: activeColors.dangerBg || 'rgba(239, 68, 68, 0.1)' }]}>
-                            <Ionicons name="trash-bin" size={40} color={activeColors.error || "#EF4444"} />
+                    <AgroCard style={styles.lixeiraCard}>
+                        <View style={styles.lixeiraIconBox}>
+                            <Ionicons name="trash-bin" size={38} color={AGRO_COLORS.danger} />
                         </View>
-                        <Text style={[styles.lixeiraTitle, { color: activeColors.text || '#FFF' }]}>{lixeiraCount} registros guardados</Text>
-                        <Text style={[styles.lixeiraDesc, { color: activeColors.textMuted || '#94A3B8' }]}>Estes registros foram deletados logicamente por agrônomos ou operadores. Esvaziar a lixeira liberará espaço de forma definitiva no SQLite local do seu aparelho.</Text>
-                        
+                        <Text style={styles.lixeiraTitle}>{lixeiraCount} registros guardados</Text>
+                        <Text style={styles.lixeiraDesc}>
+                            Estes registros foram deletados logicamente por agrônomos ou operadores. Esvaziar a lixeira liberará espaço de forma definitiva no SQLite local do seu aparelho.
+                        </Text>
+
                         <View style={styles.lixeiraActionRow}>
-                            <AgroButton 
-                                title="ESVAZIAR AGORA" 
-                                onPress={emptyLixeira} 
-                                style={{ flex: 1 }}
-                            />
-                            <AgroButton 
-                                title="FECHAR" 
-                                variant="secondary" 
-                                onPress={() => setActiveModal(null)} 
-                                style={{ flex: 1, marginLeft: 10 }}
-                            />
+                            <AgroButton title="Esvaziar" variant="danger" onPress={emptyLixeira} style={{ flex: 1 }} />
+                            <AgroButton title="Fechar" variant="secondary" onPress={() => setActiveModal(null)} style={{ flex: 1 }} />
                         </View>
-                    </Card>
+                    </AgroCard>
                 </View>
             </Modal>
 
-            {/* MODAL 7: RELATÓRIOS PDF/EXCEL */}
-            <Modal visible={activeModal === 'relatorios'} animationType="slide" transparent>
+            {/* MODAL 7: RELATÓRIOS */}
+            <Modal visible={activeModal === 'relatorios'} animationType="slide" transparent onRequestClose={() => setActiveModal(null)}>
                 <View style={styles.overlay}>
-                    <View style={[styles.modalContent, { backgroundColor: activeColors.card || '#1E293B', height: '50%' }]}>
+                    <View style={[styles.modalContent, { height: '48%' }]}>
                         <View style={styles.modalHeader}>
-                            <Text style={[styles.modalTitle, { color: activeColors.text || '#FFF' }]}>📄 EXPORTAR RELATÓRIOS</Text>
+                            <Text style={styles.modalTitle}>Exportar Relatórios</Text>
                             <TouchableOpacity onPress={() => setActiveModal(null)} style={styles.closeBtn}>
-                                <Ionicons name="close" size={24} color={activeColors.textMuted || "#6B7280"} />
+                                <Ionicons name="close" size={22} color={AGRO_COLORS.textPrimary} />
                             </TouchableOpacity>
                         </View>
-                        <ScrollView showsVerticalScrollIndicator={false}>
-                            <Text style={{ color: activeColors.textMuted || '#94A3B8', marginBottom: 20 }}>Selecione o formato desejado para exportar a base de dados local atual (Safras, Custos, Colheitas e Vendas).</Text>
-                            
-                            <AgroButton 
-                                title="GERAR RELATÓRIO PDF" 
-                                icon="document"
-                                onPress={() => handleExport('pdf')} 
-                                style={{ marginBottom: 15 }}
-                            />
-                            
-                            <AgroButton 
-                                title="EXPORTAR PARA EXCEL (.XLSX)" 
-                                icon="grid"
-                                onPress={() => handleExport('excel')} 
-                                style={{ backgroundColor: '#10B981', marginBottom: 15 }}
-                            />
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalForm}>
+                            <Text style={styles.modalDesc}>
+                                Selecione o formato desejado para exportar a base de dados local atual (Safras, Custos, Colheitas e Vendas).
+                            </Text>
+                            <AgroButton title="Gerar Relatório PDF" icon="document-outline" onPress={() => handleExport('pdf')} />
+                            <AgroButton title="Exportar para Excel (.XLSX)" variant="secondary" icon="grid-outline" onPress={() => handleExport('excel')} />
                         </ScrollView>
                     </View>
                 </View>
             </Modal>
-
-        </ScreenLayout>
+        </BaseInternalScreen>
     );
 }
 
 const styles = StyleSheet.create({
-    scrollContent: { padding: 18, paddingBottom: 60 },
-    ambientOrb: { position: 'absolute', width: 300, height: 300, borderRadius: 150, zIndex: -1 },
-
-    // Profile Card
     profileCard: {
-        borderRadius: 28, marginBottom: 26, overflow: 'hidden',
-        borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
-        backgroundColor: 'rgba(31, 41, 55, 0.4)',
+        padding: 16,
     },
-    profileContent: { flexDirection: 'row', alignItems: 'center', padding: 20 },
+    profileContent: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
     avatarWrapper: {
-        width: 68, height: 68, borderRadius: 34,
-        padding: 2, borderWidth: 1.5, borderColor: 'rgba(16, 185, 129, 0.3)',
-        backgroundColor: 'rgba(16, 185, 129, 0.05)',
+        width: 64,
+        height: 64,
+        borderRadius: 32,
+        padding: 2,
+        borderWidth: 2,
+        borderColor: AGRO_COLORS.primary,
+        backgroundColor: AGRO_COLORS.primarySoftBg,
     },
-    avatarInner: { width: '100%', height: '100%', borderRadius: 32, overflow: 'hidden', backgroundColor: '#000' },
-    avatarImg: { width: '100%', height: '100%' },
-    avatarPlaceholder: { backgroundColor: '#0B1120', justifyContent: 'center', alignItems: 'center' },
-    avatarLetter: { color: '#10B981', fontSize: 28, fontWeight: '900' },
-    
-    userTextContent: { flex: 1, marginLeft: 16 },
-    profileName: { color: '#FFF', fontSize: 18, fontWeight: '800', letterSpacing: -0.5 },
-    profileEmail: { color: 'rgba(255,255,255,0.4)', fontSize: 13, marginTop: 1 },
-    farmBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-    profileCompany: { color: 'rgba(16, 185, 129, 0.8)', fontSize: 11, fontWeight: '700' },
-
-    // Groups
-    groupContainer: { marginBottom: 28 },
-    groupHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 8, marginBottom: 12 },
-    groupTitle: { 
-        color: '#FFF', fontSize: 13, fontWeight: '800', 
-        letterSpacing: 0.5, opacity: 0.9
+    avatarInner: {
+        width: '100%',
+        height: '100%',
+        borderRadius: 30,
+        overflow: 'hidden',
+    },
+    avatarImg: {
+        width: '100%',
+        height: '100%',
+    },
+    avatarPlaceholder: {
+        backgroundColor: AGRO_COLORS.primary,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    avatarLetter: {
+        color: '#FFF',
+        fontSize: 26,
+        fontWeight: '900',
+    },
+    userTextContent: {
+        flex: 1,
+        marginLeft: 14,
+    },
+    profileName: {
+        color: AGRO_COLORS.textPrimary,
+        fontSize: 18,
+        fontWeight: '800',
+    },
+    profileEmail: {
+        color: AGRO_COLORS.textMuted,
+        fontSize: 13,
+        marginTop: 2,
+    },
+    farmBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        marginTop: 4,
+    },
+    profileCompany: {
+        color: AGRO_COLORS.primary,
+        fontSize: 12,
+        fontWeight: '700',
+    },
+    groupContainer: {
+        gap: 8,
+    },
+    groupHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        marginLeft: 4,
+    },
+    groupTitle: {
+        color: AGRO_COLORS.textLabel,
+        fontSize: 13,
+        fontWeight: '800',
     },
     groupCard: {
-        borderRadius: 24, overflow: 'hidden',
-        borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)',
-        backgroundColor: 'rgba(31, 41, 55, 0.3)',
+        padding: 0,
+        overflow: 'hidden',
     },
-
-    // Items
-    itemWrapper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 18 },
-    itemMain: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+    itemWrapper: {
+        minHeight: 54,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 16,
+        paddingVertical: 13,
+    },
+    itemMain: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flex: 1,
+        paddingRight: 10,
+    },
     iconBox: {
-        width: 34, height: 34, borderRadius: 10,
-        justifyContent: 'center', alignItems: 'center',
-        marginRight: 14
+        width: 34,
+        height: 34,
+        borderRadius: 10,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginRight: 12,
     },
-    itemLabel: { color: '#F1F5F9', fontSize: 15, fontWeight: '600' },
-    itemRight: { flexDirection: 'row', alignItems: 'center' },
-    chevronGroup: { flexDirection: 'row', alignItems: 'center' },
-    itemValue: { color: 'rgba(255,255,255,0.3)', fontSize: 13, marginRight: 8, fontWeight: '500' },
-    itemDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.03)', marginHorizontal: 18 },
-
-    // Sair Button
-    logoutBtn: { borderRadius: 18, overflow: 'hidden', marginTop: 10, marginBottom: 30 },
-    logoutGradient: { height: 56, justifyContent: 'center', alignItems: 'center' },
-    logoutBtnText: { color: '#FFF', fontSize: 16, fontWeight: '900', letterSpacing: 1 },
-
-    versionInfo: { alignItems: 'center', marginTop: 10, marginBottom: 40 },
-    versionText: { color: 'rgba(255,255,255,0.2)', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
-    versionSub: { color: 'rgba(16, 185, 129, 0.3)', fontSize: 8, fontWeight: '900', marginTop: 4, letterSpacing: 2 },
-
-    // Modais Overlay
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
-    overlayCenter: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 25 },
-    
-    modalContent: { backgroundColor: '#1E293B', borderTopLeftRadius: 30, borderTopRightRadius: 30, height: '80%', padding: 25, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
-    modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-    modalTitle: { fontSize: 16, fontWeight: '900', color: '#FFF', letterSpacing: 0.5 },
-    closeBtn: { backgroundColor: '#334155', padding: 8, borderRadius: 12 },
-    row: { flexDirection: 'row', marginTop: 5 },
-
-    // Selectors
-    optionSelectorCard: { padding: 20, backgroundColor: '#1E293B', borderColor: 'rgba(255,255,255,0.05)', borderWidth: 1 },
-    selectorTitle: { fontSize: 16, fontWeight: '900', color: '#FFF', textAlign: 'center', marginBottom: 15 },
-    selectorRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.02)', paddingHorizontal: 10 },
-    selectorSelectedRow: { backgroundColor: 'rgba(16, 185, 129, 0.05)', borderRadius: 10 },
-    selectorRowText: { fontSize: 14, color: '#E2E8F0', fontWeight: '500' },
-    cancelBtn: { marginTop: 15, paddingVertical: 12, alignItems: 'center' },
-    cancelBtnText: { color: '#94A3B8', fontSize: 14, fontWeight: '700' },
-
-    // Lixeira
-    lixeiraCard: { padding: 25, alignItems: 'center', backgroundColor: '#1E293B', borderColor: 'rgba(255,255,255,0.05)', borderWidth: 1 },
-    lixeiraIconBox: { width: 80, height: 80, borderRadius: 40, backgroundColor: 'rgba(239, 68, 68, 0.1)', justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
-    lixeiraTitle: { fontSize: 18, fontWeight: '900', color: '#FFF' },
-    lixeiraDesc: { fontSize: 13, color: '#94A3B8', textAlign: 'center', marginTop: 10, lineHeight: 20 },
-    lixeiraActionRow: { flexDirection: 'row', marginTop: 25, width: '100%' }
+    itemLabel: {
+        color: AGRO_COLORS.textPrimary,
+        fontSize: 15,
+        fontWeight: '600',
+        flexShrink: 1,
+    },
+    itemRight: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    chevronGroup: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    itemValue: {
+        color: AGRO_COLORS.textMuted,
+        fontSize: 13,
+        fontWeight: '600',
+    },
+    itemDivider: {
+        height: 1,
+        backgroundColor: AGRO_COLORS.border,
+        marginHorizontal: 16,
+    },
+    versionInfo: {
+        alignItems: 'center',
+        marginTop: 8,
+        marginBottom: 16,
+    },
+    versionText: {
+        color: AGRO_COLORS.textMuted,
+        fontSize: 12,
+        fontWeight: '700',
+    },
+    versionSub: {
+        color: AGRO_COLORS.primary,
+        fontSize: 10,
+        fontWeight: '800',
+        marginTop: 4,
+        letterSpacing: 1.5,
+    },
+    overlay: {
+        flex: 1,
+        backgroundColor: 'rgba(15, 23, 42, 0.55)',
+        justifyContent: 'flex-end',
+    },
+    overlayCenter: {
+        flex: 1,
+        backgroundColor: 'rgba(15, 23, 42, 0.55)',
+        justifyContent: 'center',
+        padding: 20,
+    },
+    modalContent: {
+        backgroundColor: AGRO_COLORS.surface,
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        height: '80%',
+        padding: 22,
+    },
+    modalHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 16,
+        paddingBottom: 12,
+        borderBottomWidth: 1,
+        borderColor: AGRO_COLORS.border,
+    },
+    modalTitle: {
+        fontSize: 17,
+        fontWeight: '800',
+        color: AGRO_COLORS.textPrimary,
+    },
+    modalDesc: {
+        color: AGRO_COLORS.textMuted,
+        fontSize: 14,
+        lineHeight: 20,
+    },
+    modalForm: {
+        gap: 14,
+        paddingBottom: 30,
+    },
+    closeBtn: {
+        width: 36,
+        height: 36,
+        borderRadius: 10,
+        backgroundColor: AGRO_COLORS.background,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    row: {
+        flexDirection: 'row',
+        gap: 10,
+    },
+    col: {
+        flex: 1,
+    },
+    optionSelectorCard: {
+        gap: 4,
+    },
+    selectorTitle: {
+        fontSize: 17,
+        fontWeight: '800',
+        color: AGRO_COLORS.textPrimary,
+        textAlign: 'center',
+        marginBottom: 12,
+    },
+    selectorRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: 14,
+        paddingHorizontal: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: AGRO_COLORS.border,
+    },
+    selectorSelectedRow: {
+        backgroundColor: AGRO_COLORS.primarySoftBg,
+        borderRadius: AGRO_RADIUS.input,
+        borderBottomWidth: 0,
+    },
+    selectorRowText: {
+        fontSize: 15,
+        color: AGRO_COLORS.textPrimary,
+        fontWeight: '600',
+    },
+    selectorRowTextActive: {
+        color: AGRO_COLORS.primary,
+        fontWeight: '800',
+    },
+    cancelBtn: {
+        marginTop: 10,
+        paddingVertical: 12,
+        alignItems: 'center',
+    },
+    cancelBtnText: {
+        color: AGRO_COLORS.textMuted,
+        fontSize: 14,
+        fontWeight: '700',
+    },
+    lixeiraCard: {
+        alignItems: 'center',
+        gap: 10,
+    },
+    lixeiraIconBox: {
+        width: 72,
+        height: 72,
+        borderRadius: 36,
+        backgroundColor: 'rgba(220, 38, 38, 0.1)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: 4,
+    },
+    lixeiraTitle: {
+        fontSize: 18,
+        fontWeight: '800',
+        color: AGRO_COLORS.textPrimary,
+    },
+    lixeiraDesc: {
+        fontSize: 14,
+        color: AGRO_COLORS.textMuted,
+        textAlign: 'center',
+        lineHeight: 20,
+    },
+    lixeiraActionRow: {
+        flexDirection: 'row',
+        gap: 10,
+        marginTop: 12,
+        width: '100%',
+    },
 });

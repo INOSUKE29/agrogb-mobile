@@ -1,28 +1,33 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, View, Text, FlatList, TouchableOpacity, Modal, Alert, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useTheme } from '../theme/ThemeContext';
-import { executeQuery } from '../database/database';
 import { v4 as uuidv4 } from 'uuid';
-import Card from '../components/common/Card';
-import AgroButton from '../components/common/AgroButton';
-import AgroInput from '../components/common/AgroInput';
+import { executeQuery } from '../database/database';
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroButton,
+    AgroInput,
+    AgroStateView,
+    AGRO_COLORS,
+    AGRO_RADIUS,
+    AGRO_SHADOWS,
+} from '../design-system';
 
 export default function IrrigacaoScreen({ navigation }) {
-    const { theme } = useTheme();
     const [history, setHistory] = useState([]);
     const [talhoes, setTalhoes] = useState([]);
+    const [loading, setLoading] = useState(true);
     const [modalVisible, setModalVisible] = useState(false);
     const [talhaoModal, setTalhaoModal] = useState(false);
-    
+
     const [form, setForm] = useState({
         talhao_uuid: '',
         talhao_nome: '',
         turno: 'DIURNO',
         duracao_min: '',
         volumetria_m3: '',
-        observacao: ''
+        observacao: '',
     });
 
     useEffect(() => {
@@ -31,7 +36,9 @@ export default function IrrigacaoScreen({ navigation }) {
 
     const loadData = async () => {
         try {
-            const resH = await executeQuery('SELECT i.*, t.nome as talhao_nome FROM irrigacao i LEFT JOIN talhoes t ON i.talhao_uuid = t.uuid WHERE i.is_deleted = 0 ORDER BY i.data DESC LIMIT 20');
+            const resH = await executeQuery(
+                'SELECT i.*, t.nome as talhao_nome FROM irrigacao i LEFT JOIN talhoes t ON i.talhao_uuid = t.uuid WHERE i.is_deleted = 0 ORDER BY i.data DESC LIMIT 20'
+            );
             const rowsH = [];
             for (let i = 0; i < resH.rows.length; i++) rowsH.push(resH.rows.item(i));
             setHistory(rowsH);
@@ -40,113 +47,185 @@ export default function IrrigacaoScreen({ navigation }) {
             const rowsT = [];
             for (let i = 0; i < resT.rows.length; i++) rowsT.push(resT.rows.item(i));
             setTalhoes(rowsT);
-        } catch (e) { console.error(e); }
+        } catch (e) {
+            console.error(e);
+        } finally {
+            setLoading(false);
+        }
     };
 
     const handleSave = async () => {
-        if (!form.talhao_uuid || !form.duracao_min) return Alert.alert('Aviso', 'Talhão e Duração são obrigatórios');
+        if (!form.talhao_uuid || !form.duracao_min) {
+            return Alert.alert('Aviso', 'Talhão e Duração são obrigatórios');
+        }
         try {
             const now = new Date().toISOString();
             await executeQuery(
                 'INSERT INTO irrigacao (uuid, talhao_uuid, turno, duracao_min, volumetria_m3, data, observacao, last_updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                [uuidv4(), form.talhao_uuid, form.turno, parseInt(form.duracao_min), parseFloat(form.volumetria_m3) || 0, now.split('T')[0], form.observacao.toUpperCase(), now]
+                [
+                    uuidv4(),
+                    form.talhao_uuid,
+                    form.turno,
+                    parseInt(form.duracao_min, 10),
+                    parseFloat(form.volumetria_m3) || 0,
+                    now.split('T')[0],
+                    form.observacao.toUpperCase(),
+                    now,
+                ]
             );
             setModalVisible(false);
             setForm({ talhao_uuid: '', talhao_nome: '', turno: 'DIURNO', duracao_min: '', volumetria_m3: '', observacao: '' });
             loadData();
             Alert.alert('Sucesso', 'Turno de irrigação registrado!');
-        } catch (e) { Alert.alert('Erro', 'Falha ao registrar irrigação'); }
+        } catch {
+            Alert.alert('Erro', 'Falha ao registrar irrigação');
+        }
     };
 
     const renderItem = ({ item }) => (
-        <Card style={styles.itemCard}>
+        <AgroCard variant="accent" style={styles.itemCard}>
             <View style={styles.itemHeader}>
-                <View style={[styles.iconContainer, { backgroundColor: '#E0F2FE' }]}>
-                    <Ionicons name="water" size={24} color="#0EA5E9" />
+                <View style={styles.iconContainer}>
+                    <Ionicons name="water" size={22} color={AGRO_COLORS.info} />
                 </View>
-                <View style={{ flex: 1 }}>
+                <View style={styles.itemBody}>
                     <Text style={styles.itemName}>{item.talhao_nome || 'Talhão Excluído'}</Text>
-                    <Text style={styles.itemSub}>{item.turno} • {item.duracao_min} min • {item.data.split('-').reverse().join('/')}</Text>
+                    <Text style={styles.itemSub}>
+                        {item.turno} • {item.duracao_min} min • {(item.data || '').split('-').reverse().join('/')}
+                    </Text>
                 </View>
                 <View style={styles.statusBadge}>
-                    <Text style={styles.statusText}>{item.volumetria_m3} m³</Text>
+                    <Text style={styles.statusText}>{item.volumetria_m3 || 0} m³</Text>
                 </View>
             </View>
-        </Card>
+        </AgroCard>
     );
 
     return (
-        <View style={[styles.container, { backgroundColor: theme?.colors?.bg || '#F3F4F6' }]}>
-            <LinearGradient colors={['#0369A1', '#0EA5E9']} style={styles.header}>
-                <View style={styles.headerTop}>
-                    <TouchableOpacity onPress={() => navigation.goBack()}>
-                        <Ionicons name="arrow-back" size={24} color="#FFF" />
-                    </TouchableOpacity>
-                    <Text style={styles.headerTitle}>CONTROLE DE IRRIGAÇÃO</Text>
-                    <TouchableOpacity onPress={() => setModalVisible(true)}>
-                        <Ionicons name="add-circle" size={32} color="#FFF" />
-                    </TouchableOpacity>
-                </View>
-            </LinearGradient>
-
-            <FlatList
-                data={history}
-                renderItem={renderItem}
-                keyExtractor={item => item.uuid}
+        <View style={styles.root}>
+            <BaseInternalScreen
+                title="Controle de Irrigação"
+                subtitle="Turnos, duração e volumetria"
+                roleLabel="Produtor"
+                onBack={() => navigation.goBack()}
+                scrollable={false}
+                state={loading ? 'loading' : 'success'}
+                contentContainerStyle={styles.listWrap}
+            >
+                <FlatList
+                    data={history}
+                    renderItem={renderItem}
+                    keyExtractor={(item) => item.uuid}
                     initialNumToRender={8}
                     maxToRenderPerBatch={10}
                     windowSize={5}
-                    removeClippedSubviews={true}
-                contentContainerStyle={styles.list}
-                ListEmptyComponent={<Text style={styles.empty}>Nenhum registro de irrigação.</Text>}
-                ListHeaderComponent={<Text style={styles.sectionTitle}>HISTÓRICO RECENTE</Text>}
-            />
+                    removeClippedSubviews
+                    contentContainerStyle={styles.listContent}
+                    showsVerticalScrollIndicator={false}
+                    ListHeaderComponent={
+                        history.length > 0 ? <Text style={styles.sectionTitle}>HISTÓRICO RECENTE</Text> : null
+                    }
+                    ListEmptyComponent={
+                        <AgroStateView
+                            state="empty"
+                            title="Nenhum turno registrado"
+                            description="Registre os turnos de irrigação por talhão para acompanhar duração e consumo hídrico."
+                            actionLabel="Novo turno"
+                            onAction={() => setModalVisible(true)}
+                        />
+                    }
+                />
+            </BaseInternalScreen>
+
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Registrar irrigação"
+                style={[styles.fab, AGRO_SHADOWS.floating]}
+                onPress={() => setModalVisible(true)}
+            >
+                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
+            </TouchableOpacity>
 
             <Modal visible={modalVisible} animationType="slide" transparent>
                 <View style={styles.overlay}>
                     <View style={styles.modal}>
-                        <Text style={styles.modalTitle}>NOVO TURNO DE IRRIGAÇÃO</Text>
-                        <ScrollView showsVerticalScrollIndicator={false}>
-                            
-                            <Text style={styles.label}>TALHÃO / ÁREA</Text>
+                        <Text style={styles.modalTitle}>Novo Turno de Irrigação</Text>
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalBody}>
+                            <Text style={styles.label}>Talhão / Área *</Text>
                             <TouchableOpacity style={styles.selectBtn} onPress={() => setTalhaoModal(true)}>
-                                <Text style={[styles.selectText, !form.talhao_nome && { color: '#9CA3AF' }]}>
-                                    {form.talhao_nome || "SELECIONAR TALHÃO..."}
+                                <Text style={[styles.selectText, !form.talhao_nome && styles.selectPlaceholder]}>
+                                    {form.talhao_nome || 'Selecionar Talhão...'}
                                 </Text>
-                                <Ionicons name="map-outline" size={20} color="#6B7280" />
+                                <Ionicons name="map-outline" size={20} color={AGRO_COLORS.primary} />
                             </TouchableOpacity>
 
                             <View style={styles.row}>
-                                <TouchableOpacity 
-                                    style={[styles.turnoBtn, form.turno === 'DIURNO' && styles.turnoBtnActive]} 
-                                    onPress={() => setForm({...form, turno: 'DIURNO'})}
+                                <TouchableOpacity
+                                    style={[styles.turnoBtn, form.turno === 'DIURNO' && styles.turnoBtnActive]}
+                                    onPress={() => setForm({ ...form, turno: 'DIURNO' })}
                                 >
-                                    <Ionicons name="sunny-outline" size={20} color={form.turno === 'DIURNO' ? '#FFF' : '#6B7280'} />
-                                    <Text style={[styles.turnoText, form.turno === 'DIURNO' && { color: '#FFF' }]}>DIURNO</Text>
+                                    <Ionicons
+                                        name="sunny-outline"
+                                        size={18}
+                                        color={form.turno === 'DIURNO' ? AGRO_COLORS.textOnDark : AGRO_COLORS.textSecondary}
+                                    />
+                                    <Text style={[styles.turnoText, form.turno === 'DIURNO' && styles.turnoTextActive]}>
+                                        DIURNO
+                                    </Text>
                                 </TouchableOpacity>
-                                <TouchableOpacity 
-                                    style={[styles.turnoBtn, form.turno === 'NOTURNO' && styles.turnoBtnActive, { backgroundColor: form.turno === 'NOTURNO' ? '#1E2937' : '#F3F4F6' }]} 
-                                    onPress={() => setForm({...form, turno: 'NOTURNO'})}
+                                <TouchableOpacity
+                                    style={[styles.turnoBtn, form.turno === 'NOTURNO' && styles.turnoBtnNight]}
+                                    onPress={() => setForm({ ...form, turno: 'NOTURNO' })}
                                 >
-                                    <Ionicons name="moon-outline" size={20} color={form.turno === 'NOTURNO' ? '#FFF' : '#6B7280'} />
-                                    <Text style={[styles.turnoText, form.turno === 'NOTURNO' && { color: '#FFF' }]}>NOTURNO</Text>
+                                    <Ionicons
+                                        name="moon-outline"
+                                        size={18}
+                                        color={form.turno === 'NOTURNO' ? AGRO_COLORS.textOnDark : AGRO_COLORS.textSecondary}
+                                    />
+                                    <Text style={[styles.turnoText, form.turno === 'NOTURNO' && styles.turnoTextActive]}>
+                                        NOTURNO
+                                    </Text>
                                 </TouchableOpacity>
                             </View>
 
                             <View style={styles.row}>
-                                <View style={{ flex: 1, marginRight: 10 }}>
-                                    <AgroInput label="DURAÇÃO (MIN)" value={form.duracao_min} keyboardType="numeric" onChangeText={t => setForm({...form, duracao_min: t})} />
+                                <View style={styles.col}>
+                                    <AgroInput
+                                        label="Duração (min) *"
+                                        placeholder="Ex: 45"
+                                        value={form.duracao_min}
+                                        keyboardType="numeric"
+                                        onChangeText={(t) => setForm({ ...form, duracao_min: t })}
+                                    />
                                 </View>
-                                <View style={{ flex: 1 }}>
-                                    <AgroInput label="VOLUMETRIA (M³)" value={form.volumetria_m3} keyboardType="numeric" onChangeText={t => setForm({...form, volumetria_m3: t})} />
+                                <View style={styles.col}>
+                                    <AgroInput
+                                        label="Volumetria (m³)"
+                                        placeholder="Ex: 12.5"
+                                        value={form.volumetria_m3}
+                                        keyboardType="numeric"
+                                        onChangeText={(t) => setForm({ ...form, volumetria_m3: t })}
+                                    />
                                 </View>
                             </View>
 
-                            <AgroInput label="OBSERVAÇÕES" value={form.observacao} multiline numberOfLines={2} onChangeText={t => setForm({...form, observacao: t})} />
-                            
-                            <View style={styles.modalButtons}>
-                                <AgroButton title="CANCELAR" variant="secondary" onPress={() => setModalVisible(false)} style={{ flex: 1, marginRight: 10 }} />
-                                <AgroButton title="REGISTRAR" onPress={handleSave} style={{ flex: 1 }} />
+                            <AgroInput
+                                label="Observações"
+                                placeholder="Opcional"
+                                value={form.observacao}
+                                multiline
+                                numberOfLines={2}
+                                onChangeText={(t) => setForm({ ...form, observacao: t })}
+                            />
+
+                            <View style={styles.row}>
+                                <AgroButton
+                                    title="Cancelar"
+                                    variant="secondary"
+                                    onPress={() => setModalVisible(false)}
+                                    style={styles.col}
+                                />
+                                <AgroButton title="Registrar" onPress={handleSave} style={styles.col} />
                             </View>
                         </ScrollView>
                     </View>
@@ -155,26 +234,25 @@ export default function IrrigacaoScreen({ navigation }) {
 
             <Modal visible={talhaoModal} animationType="fade" transparent>
                 <View style={styles.overlay}>
-                    <View style={[styles.modal, { maxHeight: '60%' }]}>
-                        <Text style={styles.modalTitle}>SELECIONAR TALHÃO</Text>
+                    <View style={[styles.modal, styles.smallModal]}>
+                        <Text style={styles.modalTitle}>Selecionar Talhão</Text>
                         <FlatList
                             data={talhoes}
-                            keyExtractor={i => i.uuid}
-                    initialNumToRender={8}
-                    maxToRenderPerBatch={10}
-                    windowSize={5}
-                    removeClippedSubviews={true}
+                            keyExtractor={(i) => i.uuid}
                             renderItem={({ item }) => (
-                                <TouchableOpacity 
-                                    style={styles.talhaoRow} 
-                                    onPress={() => { setForm({...form, talhao_uuid: item.uuid, talhao_nome: item.nome}); setTalhaoModal(false); }}
+                                <TouchableOpacity
+                                    style={styles.talhaoRow}
+                                    onPress={() => {
+                                        setForm({ ...form, talhao_uuid: item.uuid, talhao_nome: item.nome });
+                                        setTalhaoModal(false);
+                                    }}
                                 >
                                     <Text style={styles.talhaoName}>{item.nome}</Text>
-                                    <Text style={styles.talhaoArea}>{item.area_ha} ha</Text>
+                                    <Text style={styles.talhaoArea}>{item.area_ha || 0} ha</Text>
                                 </TouchableOpacity>
                             )}
                         />
-                        <AgroButton title="FECHAR" variant="secondary" onPress={() => setTalhaoModal(false)} style={{ marginTop: 10 }} />
+                        <AgroButton title="Fechar" variant="secondary" onPress={() => setTalhaoModal(false)} />
                     </View>
                 </View>
             </Modal>
@@ -183,32 +261,96 @@ export default function IrrigacaoScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
-    header: { paddingTop: 60, paddingBottom: 25, paddingHorizontal: 20, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
-    headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    headerTitle: { fontSize: 16, fontWeight: '900', color: '#FFF', letterSpacing: 1 },
-    list: { padding: 20 },
-    sectionTitle: { fontSize: 10, fontWeight: '900', color: '#9CA3AF', letterSpacing: 1.5, marginBottom: 15 },
-    itemCard: { marginBottom: 12, padding: 15 },
-    itemHeader: { flexDirection: 'row', alignItems: 'center' },
-    iconContainer: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 15 },
-    itemName: { fontSize: 15, fontWeight: '800', color: '#1F2937' },
-    itemSub: { fontSize: 11, color: '#6B7280', marginTop: 2, fontWeight: '600' },
-    statusBadge: { backgroundColor: '#F0F9FF', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: '#BAE6FD' },
-    statusText: { fontSize: 10, fontWeight: '900', color: '#0369A1' },
-    empty: { textAlign: 'center', marginTop: 50, color: '#9CA3AF', fontWeight: '600' },
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 25 },
-    modal: { backgroundColor: '#FFF', borderRadius: 25, padding: 25 },
-    modalTitle: { fontSize: 18, fontWeight: '900', color: '#1F2937', marginBottom: 20, textAlign: 'center' },
-    modalButtons: { flexDirection: 'row', marginTop: 20, marginBottom: 10 },
-    label: { fontSize: 10, fontWeight: '900', color: '#9CA3AF', marginBottom: 8, letterSpacing: 1 },
-    selectBtn: { backgroundColor: '#F3F4F6', borderRadius: 12, padding: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
-    selectText: { fontSize: 14, fontWeight: '700', color: '#1F2937' },
-    row: { flexDirection: 'row', marginBottom: 10 },
-    turnoBtn: { flex: 1, flexDirection: 'row', backgroundColor: '#F3F4F6', padding: 12, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginRight: 5 },
-    turnoBtnActive: { backgroundColor: '#0EA5E9' },
-    turnoText: { fontSize: 12, fontWeight: '800', color: '#6B7280', marginLeft: 8 },
-    talhaoRow: { paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: '#F3F4F6', flexDirection: 'row', justifyContent: 'space-between' },
-    talhaoName: { fontSize: 14, fontWeight: '700', color: '#374151' },
-    talhaoArea: { fontSize: 12, color: '#9CA3AF', fontWeight: '600' }
+    root: { flex: 1 },
+    listWrap: { paddingTop: 10, paddingBottom: 0 },
+    listContent: { paddingBottom: 100, gap: 12 },
+    sectionTitle: {
+        fontSize: 11,
+        fontWeight: '800',
+        color: AGRO_COLORS.primary,
+        letterSpacing: 0.7,
+    },
+    itemCard: { padding: 14 },
+    itemHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    iconContainer: {
+        width: 44,
+        height: 44,
+        borderRadius: AGRO_RADIUS.sm,
+        backgroundColor: AGRO_COLORS.infoBg,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    itemBody: { flex: 1 },
+    itemName: { fontSize: 15, fontWeight: '800', color: AGRO_COLORS.textPrimary },
+    itemSub: { fontSize: 12.5, color: AGRO_COLORS.textSecondary, marginTop: 2 },
+    statusBadge: {
+        backgroundColor: AGRO_COLORS.infoBg,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: AGRO_RADIUS.pill,
+    },
+    statusText: { fontSize: 11.5, fontWeight: '800', color: AGRO_COLORS.info },
+    fab: {
+        position: 'absolute',
+        bottom: 26,
+        right: 22,
+        width: 60,
+        height: 60,
+        borderRadius: AGRO_RADIUS.pill,
+        backgroundColor: AGRO_COLORS.primary,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: 20 },
+    modal: {
+        backgroundColor: AGRO_COLORS.surface,
+        borderRadius: AGRO_RADIUS.sheet,
+        padding: 22,
+        maxHeight: '85%',
+        gap: 12,
+    },
+    smallModal: { maxHeight: '65%' },
+    modalBody: { gap: 14 },
+    modalTitle: { fontSize: 18, fontWeight: '800', color: AGRO_COLORS.textPrimary, textAlign: 'center' },
+    label: { fontSize: 13, fontWeight: '700', color: AGRO_COLORS.textLabel },
+    selectBtn: {
+        minHeight: 50,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        backgroundColor: AGRO_COLORS.surface,
+        borderWidth: 1.5,
+        borderColor: AGRO_COLORS.borderInput,
+        borderRadius: AGRO_RADIUS.input,
+        paddingHorizontal: 14,
+    },
+    selectText: { fontSize: 15, fontWeight: '700', color: AGRO_COLORS.textPrimary },
+    selectPlaceholder: { color: AGRO_COLORS.textMuted, fontWeight: '500' },
+    row: { flexDirection: 'row', gap: 10 },
+    col: { flex: 1 },
+    turnoBtn: {
+        flex: 1,
+        minHeight: 46,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        borderRadius: AGRO_RADIUS.input,
+        backgroundColor: AGRO_COLORS.surfaceMuted,
+        borderWidth: 1,
+        borderColor: AGRO_COLORS.border,
+    },
+    turnoBtnActive: { backgroundColor: AGRO_COLORS.info, borderColor: AGRO_COLORS.info },
+    turnoBtnNight: { backgroundColor: AGRO_COLORS.forestDark, borderColor: AGRO_COLORS.forestDark },
+    turnoText: { fontSize: 12.5, fontWeight: '800', color: AGRO_COLORS.textSecondary },
+    turnoTextActive: { color: AGRO_COLORS.textOnDark },
+    talhaoRow: {
+        paddingVertical: 14,
+        borderBottomWidth: 1,
+        borderBottomColor: AGRO_COLORS.divider,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+    },
+    talhaoName: { fontSize: 15, fontWeight: '700', color: AGRO_COLORS.textPrimary },
+    talhaoArea: { fontSize: 12.5, color: AGRO_COLORS.textMuted, fontWeight: '600' },
 });

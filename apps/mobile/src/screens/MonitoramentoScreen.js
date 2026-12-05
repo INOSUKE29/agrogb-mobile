@@ -18,6 +18,7 @@ import AgroButton from '../components/common/AgroButton';
 import AgroInput from '../components/common/AgroInput';
 import SmartAutocomplete from '../components/common/SmartAutocomplete';
 import { TalhaoLibraryService } from '../services/LibraryServices';
+import { AgroHeader, AGRO_COLORS } from '../design-system';
 
 const { width } = Dimensions.get('window');
 
@@ -122,7 +123,7 @@ export default function MonitoramentoScreen({ navigation }) {
             if (form.mediaURI) {
                 const mediaUuid = uuidv4();
                 await executeQuery(`INSERT INTO v2_monitoramentos_midia (uuid, monitoramento_uuid, tipo, caminho_arquivo, criado_em, last_updated) VALUES (?,?,?,?,?,?)`, [mediaUuid, uuid, form.mediaType, form.mediaURI, now, now]);
-                const mediaPayload = JSON.stringify({ uuid: mediaUuid, monitoramento_uuid: uuid, tipo: form.mediaType, caminho_arquivo: 'offline_storage' });
+                const mediaPayload = JSON.stringify({ uuid: mediaUuid, monitoramento_uuid: uuid, tipo: form.mediaType, caminho_arquivo: form.mediaURI });
                 await executeQuery(`INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, 'v2_monitoramentos_midia', ?, 'INSERT', ?, 'PENDENTE', ?)`, [uuidv4(), mediaUuid, mediaPayload, now]);
             }
             if (analysis) {
@@ -328,37 +329,79 @@ export default function MonitoramentoScreen({ navigation }) {
     const borderCol = activeColors.border || 'rgba(0,0,0,0.1)';
 
     const renderHeader = () => (
-        <LinearGradient 
-            colors={isDark ? ['#111827', '#0F172A'] : [activeColors.primary || '#10B981', activeColors.primaryDeep || '#064E3B']} 
-            style={styles.header}
-        >
-            <View style={styles.headerTop}>
-                <TouchableOpacity onPress={() => screen === 'LIST' ? navigation.goBack() : setScreen('LIST')} style={styles.iconBtn}>
-                    <Ionicons name="arrow-back" size={22} color="#FFF" />
-                </TouchableOpacity>
-                <Text style={styles.headerTitle}>{screen === 'LIST' ? 'MONITORAMENTO' : screen === 'NEW' ? 'NOVO REGISTRO' : screen === 'DETAIL' ? 'DETALHE' : 'DIAGNÓSTICO'}</Text>
-                <TouchableOpacity onPress={() => Alert.alert('Info', 'Monitoramento Técnico com IA')} style={styles.iconBtn}>
-                    <Ionicons name="sparkles-outline" size={20} color="#FFF" />
-                </TouchableOpacity>
-            </View>
+        <View style={{ backgroundColor: AGRO_COLORS.background }}>
+            <AgroHeader
+                title={
+                    screen === 'LIST'
+                        ? 'Monitoramento'
+                        : screen === 'NEW'
+                            ? 'Novo Registro'
+                            : screen === 'DETAIL'
+                                ? 'Detalhe'
+                                : 'Diagnóstico IA'
+                }
+                subtitle="Pragas, doenças e base técnica"
+                roleLabel="Produtor"
+                onBack={() => (screen === 'LIST' ? navigation.goBack() : setScreen('LIST'))}
+                rightSlot={
+                    <TouchableOpacity
+                        onPress={() => Alert.alert('Info', 'Monitoramento Técnico com IA')}
+                        style={styles.iconBtn}
+                    >
+                        <Ionicons name="sparkles-outline" size={20} color="#FFF" />
+                    </TouchableOpacity>
+                }
+            />
 
-            {screen === 'LIST' && (
-                <View style={styles.tabBar}>
-                    <TouchableOpacity 
-                        style={[styles.tabItem, activeTab === 'REGISTROS' && (isDark ? styles.tabItemActiveDark : styles.tabItemActive)]} 
-                        onPress={() => setActiveTab('REGISTROS')}
+            {screen === 'LIST' ? (
+                <View style={{ paddingHorizontal: 18, paddingTop: 10 }}>
+                    <View
+                        style={[
+                            styles.tabBar,
+                            {
+                                backgroundColor: AGRO_COLORS.surface,
+                                borderWidth: 1,
+                                borderColor: AGRO_COLORS.border,
+                                marginTop: 0,
+                            },
+                        ]}
                     >
-                        <Text style={[styles.tabText, activeTab === 'REGISTROS' && (isDark ? styles.tabTextActiveDark : styles.tabTextActive)]}>DIÁRIO</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity 
-                        style={[styles.tabItem, activeTab === 'KB' && (isDark ? styles.tabItemActiveDark : styles.tabItemActive)]} 
-                        onPress={() => setActiveTab('KB')}
-                    >
-                        <Text style={[styles.tabText, activeTab === 'KB' && (isDark ? styles.tabTextActiveDark : styles.tabTextActive)]}>BASE TÉCNICA</Text>
-                    </TouchableOpacity>
+                        <TouchableOpacity
+                            style={[
+                                styles.tabItem,
+                                activeTab === 'REGISTROS' && { backgroundColor: AGRO_COLORS.primary },
+                            ]}
+                            onPress={() => setActiveTab('REGISTROS')}
+                        >
+                            <Text
+                                style={[
+                                    styles.tabText,
+                                    { color: activeTab === 'REGISTROS' ? '#FFF' : AGRO_COLORS.textSecondary },
+                                ]}
+                            >
+                                DIÁRIO
+                            </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            style={[
+                                styles.tabItem,
+                                activeTab === 'KB' && { backgroundColor: AGRO_COLORS.primary },
+                            ]}
+                            onPress={() => setActiveTab('KB')}
+                        >
+                            <Text
+                                style={[
+                                    styles.tabText,
+                                    { color: activeTab === 'KB' ? '#FFF' : AGRO_COLORS.textSecondary },
+                                ]}
+                            >
+                                BASE TÉCNICA
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
                 </View>
-            )}
-        </LinearGradient>
+            ) : null}
+        </View>
     );
 
     const renderList = () => (

@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, SectionList, TouchableOpacity, Modal, TextInput, Alert, ActivityIndicator, ScrollView, Dimensions, FlatList, SafeAreaView, KeyboardAvoidingView, Platform, Animated, PanResponder } from 'react-native';
+import { View, Text, StyleSheet, SectionList, TouchableOpacity, Modal, TextInput, Alert, ScrollView, Dimensions, FlatList, KeyboardAvoidingView, Platform, Animated, PanResponder } from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
 import { insertCadastro, getCadastro, deleteCadastro, updateCadastro, insertReceita, getReceita, deleteItemReceita } from '../database/database';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeContext';
 
@@ -11,6 +10,7 @@ import Card from '../components/common/Card';
 import AgroButton from '../components/common/AgroButton';
 import AgroInput from '../components/common/AgroInput';
 import AgroOptionsModal from '../components/common/AgroOptionsModal';
+import { BaseInternalScreen, AGRO_COLORS } from '../design-system';
 
 const { width } = Dimensions.get('window');
 
@@ -245,31 +245,34 @@ export default function CadastroScreen({ navigation }) {
     }, {})).sort((a, b) => a.title.localeCompare(b.title));
 
     return (
-        <SafeAreaView style={{ flex: 1, backgroundColor: theme?.colors?.bg || '#0F172A' }}>
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{flex: 1}}>
-                <View style={[styles.container, { backgroundColor: theme?.colors?.bg || '#F3F4F6' }]}>
-            <LinearGradient colors={isDark ? ['#111827', '#0F172A'] : [theme?.colors?.primary || '#10B981', '#059669']} style={styles.header}>
-                <View style={styles.headerTop}>
-                    <TouchableOpacity onPress={() => navigation.goBack()}>
-                        <Ionicons name="arrow-back" size={24} color="#FFF" />
-                    </TouchableOpacity>
-                    <Text style={styles.headerTitle}>CADASTRO RURAL</Text>
-                    <TouchableOpacity 
-                        style={styles.scanBtn}
-                        onPress={() => navigation.navigate('Scanner', {
-                            onScanComplete: (data) => {
-                                setNome(data.nome); setTipo(data.tipo); setObservacao(data.observacao);
-                                setModalVisible(true);
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+            <View style={{ flex: 1 }}>
+                <BaseInternalScreen
+                    title="Cadastro Rural"
+                    subtitle="Insumos, áreas e produtos finais"
+                    roleLabel="Produtor"
+                    onBack={() => navigation.goBack()}
+                    scrollable={false}
+                    state={loading ? 'loading' : 'success'}
+                    contentContainerStyle={{ paddingTop: 6, paddingBottom: 0 }}
+                    rightSlot={
+                        <TouchableOpacity
+                            style={styles.scanBtn}
+                            onPress={() =>
+                                navigation.navigate('Scanner', {
+                                    onScanComplete: (data) => {
+                                        setNome(data.nome);
+                                        setTipo(data.tipo);
+                                        setObservacao(data.observacao);
+                                        setModalVisible(true);
+                                    },
+                                })
                             }
-                        })}
-                    >
-                        <Ionicons name="scan-outline" size={20} color="#FFF" />
-                    </TouchableOpacity>
-                </View>
-                <Text style={styles.headerSub}>Gerencie insumos, áreas e produtos finais</Text>
-            </LinearGradient>
-
-            {loading ? <ActivityIndicator size="large" color={theme?.colors?.primary} style={{ marginTop: 50 }} /> :
+                        >
+                            <Ionicons name="scan-outline" size={20} color="#FFF" />
+                        </TouchableOpacity>
+                    }
+                >
                 <SectionList
                     sections={sections}
                     keyExtractor={item => item.id.toString()}
@@ -288,26 +291,27 @@ export default function CadastroScreen({ navigation }) {
                     }}
                     renderItem={({ item }) => (
                         <TouchableOpacity 
-                            style={[styles.compactListItem, { borderBottomColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' }]} 
+                            style={[styles.compactListItem, { borderBottomColor: AGRO_COLORS.border }]} 
                             onPress={() => handleEdit(item)}
                             onLongPress={() => setSelectedItemActions(item)}
                         >
                             <View style={styles.compactListInner}>
                                 <View style={{ flex: 1, paddingRight: 10 }}>
-                                    <Text style={[styles.compactItemName, { color: isDark ? '#E2E8F0' : '#1F2937' }]} numberOfLines={1}>{item.nome}</Text>
+                                    <Text style={[styles.compactItemName, { color: AGRO_COLORS.textPrimary }]} numberOfLines={1}>{item.nome}</Text>
                                 </View>
                                 <View style={styles.compactTagRow}>
                                     <View style={styles.compactUnitBadge}><Text style={styles.compactUnitText}>{item.unidade}</Text></View>
-                                    {item.estocavel === 1 && <View style={[styles.compactTag, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.1)' : '#F0FDF4' }]}><Text style={[styles.compactTagText, { color: '#10B981' }]}>EST.</Text></View>}
-                                    {item.vendavel === 1 && <View style={[styles.compactTag, { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.1)' : '#EFF6FF' }]}><Text style={[styles.compactTagText, { color: '#3B82F6' }]}>VEND.</Text></View>}
+                                    {item.estocavel === 1 && <View style={[styles.compactTag, { backgroundColor: AGRO_COLORS.primarySoftBg }]}><Text style={[styles.compactTagText, { color: AGRO_COLORS.primary }]}>EST.</Text></View>}
+                                    {item.vendavel === 1 && <View style={[styles.compactTag, { backgroundColor: AGRO_COLORS.infoBg }]}><Text style={[styles.compactTagText, { color: AGRO_COLORS.info }]}>VEND.</Text></View>}
                                 </View>
                             </View>
                         </TouchableOpacity>
                     )}
                     ListEmptyComponent={<Text style={styles.empty}>Nenhum item cadastrado no cadastro.</Text>}
-                />}
+                />
+                </BaseInternalScreen>
 
-            <TouchableOpacity style={[styles.fab, { backgroundColor: theme?.colors?.primary || '#10B981' }]} onPress={() => { resetForm(); setModalVisible(true); }}>
+            <TouchableOpacity style={[styles.fab, { backgroundColor: AGRO_COLORS.primary }]} onPress={() => { resetForm(); setModalVisible(true); }}>
                 <Ionicons name="add" size={32} color="#FFF" />
             </TouchableOpacity>
 
@@ -620,9 +624,8 @@ export default function CadastroScreen({ navigation }) {
                 editLabel="Editar Item"
                 deleteLabel="Excluir Item"
             />
-        </View>
-            </KeyboardAvoidingView>
-        </SafeAreaView>
+            </View>
+        </KeyboardAvoidingView>
     );
 
     async function handleSaveRecipeItem() {

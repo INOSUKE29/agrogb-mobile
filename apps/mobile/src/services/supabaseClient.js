@@ -1,15 +1,22 @@
 import { createClient } from '@supabase/supabase-js';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import 'react-native-url-polyfill/auto'; // Required for Supabase in React Native
 
 // Configuração via variáveis de ambiente (arquivo .env) com fallbacks de segurança
 // Estes valores garantem que o APK funcione mesmo que o ambiente de build falhe em injetar as chaves
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://uklygrvibmiknwarzqap.supabase.co';
-const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVrbHlncnZpYm1pa253YXJ6cWFwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA4MDcyODgsImV4cCI6MjA4NjM4MzI4OH0.aY-R2vzuTzUNbjy1iGmMleikxHOT8MAtL82Rpm5q6ac';
+const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_6e3KZkbHgcfd_-xaOeIBLA_2AJeN9Ew';
+
+// Storage único e seguro compartilhado por AuthContext, SyncWorker e SyncService
+const SecureStoreAdapter = {
+    getItem: (key) => SecureStore.getItemAsync(key),
+    setItem: (key, value) => SecureStore.setItemAsync(key, value),
+    removeItem: (key) => SecureStore.deleteItemAsync(key),
+};
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: {
-        storage: AsyncStorage,
+        storage: SecureStoreAdapter,
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,
@@ -26,7 +33,7 @@ export const getSupabase = () => supabase;
  */
 export const testConnection = async () => {
     try {
-        const { data, error } = await supabase.from('usuarios').select('id').limit(1);
+        const { error } = await supabase.from('profiles').select('id').limit(1);
         if (error) throw error;
         return true;
     } catch (e) {

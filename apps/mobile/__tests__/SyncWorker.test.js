@@ -302,4 +302,24 @@ describe('SyncWorker Real Connector', () => {
       ['outbox-fin-1']
     );
   });
+
+  it('deve enfileirar evento na sync_outbox ao chamar SyncWorker.enqueue()', async () => {
+    executeQuery.mockResolvedValueOnce({ rows: { length: 0 } });
+
+    const outboxId = await SyncWorker.enqueue('aplicacoes', 'INSERT', 'app-uuid-1', {
+      produto_nome: 'BIOESTIMULANTE X',
+    });
+
+    expect(typeof outboxId).toBe('string');
+    expect(executeQuery).toHaveBeenCalledWith(
+      "INSERT INTO sync_outbox (uuid, tabela, acao, registro_uuid, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)",
+      expect.arrayContaining([
+        outboxId,
+        'aplicacoes',
+        'INSERT',
+        'app-uuid-1',
+        JSON.stringify({ produto_nome: 'BIOESTIMULANTE X', uuid: 'app-uuid-1' }),
+      ])
+    );
+  });
 });

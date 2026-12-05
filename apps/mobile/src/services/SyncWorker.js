@@ -1,32 +1,17 @@
 import { executeQuery } from '../database/database';
 import * as FileSystem from 'expo-file-system';
 import { supabase } from './supabaseClient';
+import {
+    BOOLEAN_IS_DELETED_TABLES as SHARED_BOOLEAN_IS_DELETED_TABLES,
+    isFinancialTable,
+} from '@agrogb/types';
 
 const STORAGE_BUCKET_MIDIAS = 'midias_monitoramento';
 
-// Tabelas protegidas pelo sigilo financeiro do produtor (bloqueadas para perfil AGRONOMO)
-const FINANCIAL_RESTRICTED_TABLES = new Set([
-    'vendas',
-    'custos',
-    'compras',
-    'financeiro',
-    'contas_pagar',
-    'contas_receber',
-    'fluxo_caixa',
-    'despesas',
-    'receitas',
-    'notas_fiscais',
-    'v2_vendas',
-    'v2_custos',
-    'v2_compras',
-    'v2_financeiro',
-]);
-
 // Tabelas no Supabase cuja coluna is_deleted é BOOLEAN em vez de INTEGER (0/1)
-const BOOLEAN_IS_DELETED_TABLES = new Set([
-    'financial_accounts',
-    'financial_installments',
-]);
+const BOOLEAN_IS_DELETED_TABLES = new Set(SHARED_BOOLEAN_IS_DELETED_TABLES);
+
+export { isFinancialTable };
 
 const MIME_BY_EXTENSION = {
     jpg: 'image/jpeg',
@@ -66,17 +51,6 @@ function decodeBase64ToUint8Array(base64) {
     return bytes;
 }
 
-function isFinancialTable(tableName) {
-    if (!tableName || typeof tableName !== 'string') return false;
-    const normalized = tableName.trim().toLowerCase();
-    return (
-        FINANCIAL_RESTRICTED_TABLES.has(normalized) ||
-        normalized.includes('financ') ||
-        normalized.includes('custo') ||
-        normalized.includes('venda')
-    );
-}
-
 function getFileExtension(filePath, tipo) {
     if (filePath && typeof filePath === 'string') {
         const cleanPath = filePath.split('?')[0];
@@ -94,6 +68,29 @@ function getFileExtension(filePath, tipo) {
 class SyncWorkerService {
     constructor() {
         this.isSyncing = false;
+    }
+
+    async enqueue(tabela, acao = 'INSERT', registroUuid = null, payload = {}) {
+        if (!tabela || typeof tabela !== 'string') {
+            console.warn('[SyncWorker] enqueue ignorado: tabela inválida.');
+            return null;
+        }
+
+        const action = String(acao || 'INSERT').toUpperCase();
+        const recordUuid = registroUuid || payload?.uuid || null;
+        const outboxUuid = `outbox_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        const payloadJson =
+            typeof payload === 'string'
+                ? payload
+                : JSON.stringify(recordUuid ? { ...payload, uuid: recordUuid } : payload || {});
+        const nowIso = new Date().toISOString();
+
+        await executeQuery(
+            "INSERT INTO sync_outbox (uuid, tabela, acao, registro_uuid, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)",
+            [outboxUuid, tabela, action, recordUuid, payloadJson, nowIso]
+        );
+
+        return outboxUuid;
     }
 
     async getAuthenticatedContext() {

@@ -17,7 +17,7 @@ Atualmente na `SidebarAgronomo.js`, os seguintes itens estão como `screen="Home
 - [x] **Receitas**: Tela de emissão formal (`NovaReceitaScreen`) e histórico (`ReceitasScreen`) de prescrições injetados na tabela `recommendations`.
 
 ### Gestão do Próprio Consultor
-- [ ] **Indicadores (Consultor)**: Dashboard de acompanhamento (visitas realizadas vs. pendentes, clientes atendidos no mês).
+- [x] **Indicadores (Consultor)**: Dashboard de acompanhamento (visitas realizadas vs. pendentes, clientes atendidos no mês).
 
 ---
 
@@ -38,5 +38,5 @@ Agora que o agricultor já pode testar o app em campo e a fundação de Propried
 
 1. [x] **Painel de Bolso Admin (Mobile):** Criação e ativação da interface corporativa (`HomeAdmScreen`) com atalhos de métricas, auditoria e sincronização.
 2. [x] **Consolidação Módulo 1 (Propriedades & Áreas/Fields):** Migration V1 ativada em `initDB`, resolução dinâmica de fazendas em `AreasScreen`, leitura unificada de `v2_clientes` em `PropriedadesScreen`, e `TalhaoLibraryService` priorizando `fields`.
-3. [ ] **Relatórios Financeiros V2 (Desktop):** Expansão e finalização dos relatórios na plataforma web, conectando aos novos contratos e DRE da arquitetura V2.
-4. [ ] **Indicadores do Consultor (Mobile):** Dashboard de atividades para o Agrônomo (Visitas x Pendências).
+3. [x] **Relatórios Financeiros V2 (Desktop):** Expansão e finalização dos relatórios na plataforma web, conectando aos novos contratos e DRE da arquitetura V2.
+4. [x] **Indicadores do Consultor (Mobile):** Dashboard de atividades para o Agrônomo (Visitas x Pendências).

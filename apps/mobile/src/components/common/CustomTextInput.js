@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { View, TextInput } from 'react-native';
 import styled from 'styled-components/native';
 import { Ionicons } from '@expo/vector-icons';
 

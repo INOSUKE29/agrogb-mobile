@@ -1,41 +1,13 @@
 import { syncTable, testConnection, processOutbox } from './supabase';
 import { AppState } from 'react-native';
+import { SYNC_PULL_TABLES } from '@agrogb/types';
 
 /**
  * SyncService
- * Gerencia a sincronização automática em background.
+ * Gerencia a sincronização automática em background usando o contrato canônico @agrogb/types.
  */
 
-const TABLES_TO_SYNC = [
-    'usuarios', 
-    'colheitas', 
-    'vendas', 
-    'compras', 
-    'plantio', 
-    'v2_custos', 
-    'descarte', 
-    'cadastro', 
-    'clientes', 
-    'v2_culturas', 
-    'maquinas', 
-    'manutencao_frota', 
-    'planos_adubacao', 
-    'etapas_adubacao',
-    'equipes', 
-    'caderno_notas', 
-    'financeiro_transacoes',
-    'farms',
-    'fields',
-    'plantings',
-    'agronomist_codes',
-    'agronomist_client_links',
-    'v2_clientes',
-    'v2_produtos',
-    'recommendations',
-    'v2_encomendas',
-    'v2_monitoramentos',
-    'v2_monitoramentos_midia'
-];
+const TABLES_TO_SYNC = SYNC_PULL_TABLES;
 
 let isSyncing = false;
 let syncInterval = null;

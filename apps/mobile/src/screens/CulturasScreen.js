@@ -1,41 +1,68 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, TextInput, Alert, ActivityIndicator, Dimensions, ScrollView } from 'react-native';
+import {
+    View,
+    Text,
+    StyleSheet,
+    FlatList,
+    TouchableOpacity,
+    Modal,
+    Alert,
+    ScrollView,
+} from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
-import { 
-    getAllPlantings, insertPlanting, updatePlanting, deletePlanting, 
-    getFields, insertField, getDashboardCropStats 
-} from '../database/database';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useTheme } from '../theme/ThemeContext';
-
-import AgroButton from '../components/common/AgroButton';
-import AgroInput from '../components/common/AgroInput';
+import {
+    getAllPlantings,
+    insertPlanting,
+    updatePlanting,
+    deletePlanting,
+    getFields,
+    insertField,
+    getDashboardCropStats,
+} from '../database/database';
 import AgroOptionsModal from '../components/common/AgroOptionsModal';
-import AgroStateOverlay from '../components/common/AgroStateOverlay';
-
-const { width } = Dimensions.get('window');
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroButton,
+    AgroInput,
+    AgroStateView,
+    AGRO_COLORS,
+    AGRO_RADIUS,
+    AGRO_SHADOWS,
+} from '../design-system';
 
 const STATUS_OPCOES = ['SEMENTE', 'DESENVOLVIMENTO', 'PRODUÇÃO', 'FINALIZADO'];
 const FILTROS = ['TODAS', ...STATUS_OPCOES];
 
+const getStatusColor = (st) => {
+    switch (st) {
+        case 'SEMENTE':
+            return AGRO_COLORS.amber;
+        case 'DESENVOLVIMENTO':
+            return AGRO_COLORS.info;
+        case 'PRODUÇÃO':
+            return AGRO_COLORS.primary;
+        case 'FINALIZADO':
+            return AGRO_COLORS.textMuted;
+        default:
+            return AGRO_COLORS.primary;
+    }
+};
+
 export default function CulturasScreen({ navigation }) {
-    const { theme } = useTheme();
     const [plantings, setPlantings] = useState([]);
     const [fields, setFields] = useState([]);
     const [stats, setStats] = useState({ totalCulturas: 0, areaTotal: 0, emProducao: 0 });
-    
     const [loading, setLoading] = useState(true);
     const [filterStatus, setFilterStatus] = useState('TODAS');
     const [searchText, setSearchText] = useState('');
-    
+
     const [modalVisible, setModalVisible] = useState(false);
     const [talhaoModalVisible, setTalhaoModalVisible] = useState(false);
-    
     const [editingItem, setEditingItem] = useState(null);
     const [selectedItemActions, setSelectedItemActions] = useState(null);
 
-    // Formulário de Plantio (Cultura)
     const [fieldUuid, setFieldUuid] = useState('');
     const [cropName, setCropName] = useState('');
     const [varietyName, setVarietyName] = useState('');
@@ -43,26 +70,28 @@ export default function CulturasScreen({ navigation }) {
     const [expectedYield, setExpectedYield] = useState('');
     const [status, setStatus] = useState('SEMENTE');
 
-    // Formulário de Talhão
     const [talhaoNome, setTalhaoNome] = useState('');
     const [talhaoArea, setTalhaoArea] = useState('');
 
-    useEffect(() => { loadData(); }, []);
+    useEffect(() => {
+        loadData();
+    }, []);
 
     const loadData = async () => {
         setLoading(true);
-        try { 
-            const dataPlantings = await getAllPlantings(); 
-            const dataFields = await getFields();
-            const dataStats = await getDashboardCropStats();
-            
-            setPlantings(dataPlantings);
-            setFields(dataFields);
-            setStats(dataStats);
-        } catch (e) { 
+        try {
+            const [dataPlantings, dataFields, dataStats] = await Promise.all([
+                getAllPlantings(),
+                getFields(),
+                getDashboardCropStats(),
+            ]);
+            setPlantings(dataPlantings || []);
+            setFields(dataFields || []);
+            setStats(dataStats || { totalCulturas: 0, areaTotal: 0, emProducao: 0 });
+        } catch (e) {
             console.error(e);
-        } finally { 
-            setLoading(false); 
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -71,7 +100,6 @@ export default function CulturasScreen({ navigation }) {
         setFieldUuid(fields.length > 0 ? fields[0].uuid : '');
         setCropName('');
         setVarietyName('');
-        // Format YYYY-MM-DD
         setPlantingDate(new Date().toISOString().split('T')[0]);
         setExpectedYield('');
         setStatus('SEMENTE');
@@ -102,7 +130,7 @@ export default function CulturasScreen({ navigation }) {
                 variety_name: varietyName.toUpperCase(),
                 planting_date: plantingDate,
                 expected_yield: parseFloat(expectedYield) || 0,
-                status: status
+                status,
             };
 
             if (editingItem) {
@@ -113,10 +141,10 @@ export default function CulturasScreen({ navigation }) {
                 Alert.alert('Sucesso', 'Cultura cadastrada com sucesso!');
             }
 
-            setModalVisible(false); 
+            setModalVisible(false);
             loadData();
-        } catch (e) { 
-            Alert.alert('Erro', 'Não foi possível salvar a cultura.'); 
+        } catch {
+            Alert.alert('Erro', 'Não foi possível salvar a cultura.');
         }
     };
 
@@ -126,257 +154,273 @@ export default function CulturasScreen({ navigation }) {
             await insertField({
                 uuid: uuidv4(),
                 nome: talhaoNome.toUpperCase(),
-                area: parseFloat(talhaoArea) || 0
+                area: parseFloat(talhaoArea) || 0,
             });
             Alert.alert('Sucesso', 'Talhão criado!');
             setTalhaoModalVisible(false);
             setTalhaoNome('');
             setTalhaoArea('');
             loadData();
-        } catch (e) {
+        } catch {
             Alert.alert('Erro', 'Não foi possível criar o talhão.');
         }
     };
 
     const handleDelete = (item) => {
         Alert.alert('Excluir Cultura', `Deseja realmente remover ${item.crop_name} do sistema?`, [
-            { text: 'Cancelar', style: 'cancel' }, 
-            { 
-                text: 'Sim, Excluir', 
-                style: 'destructive', 
-                onPress: async () => { 
-                    await deletePlanting(item.uuid); 
+            { text: 'Cancelar', style: 'cancel' },
+            {
+                text: 'Sim, Excluir',
+                style: 'destructive',
+                onPress: async () => {
+                    await deletePlanting(item.uuid);
                     setSelectedItemActions(null);
-                    loadData(); 
-                } 
-            }
+                    loadData();
+                },
+            },
         ]);
     };
 
-    const getStatusColor = (st) => {
-        switch(st) {
-            case 'SEMENTE': return '#F59E0B'; // Amarelo
-            case 'DESENVOLVIMENTO': return '#3B82F6'; // Azul
-            case 'PRODUÇÃO': return '#10B981'; // Verde
-            case 'FINALIZADO': return '#6B7280'; // Cinza
-            default: return '#14B8A6';
-        }
-    };
-
-    const filteredPlantings = plantings.filter(p => {
+    const filteredPlantings = plantings.filter((p) => {
         const matchStatus = filterStatus === 'TODAS' || p.status === filterStatus;
-        const matchText = p.crop_name.includes(searchText.toUpperCase()) || (p.variety_name && p.variety_name.includes(searchText.toUpperCase()));
+        const matchText =
+            (p.crop_name || '').includes(searchText.toUpperCase()) ||
+            (p.variety_name && p.variety_name.includes(searchText.toUpperCase()));
         return matchStatus && matchText;
     });
 
-    return (
-        <View style={[styles.container, { backgroundColor: theme?.colors?.bg || '#0B121E' }]}>
-            
-            {/* CABEÇALHO COM INDICADORES (GLASSMORPHISM) */}
-            <LinearGradient colors={['#1F2937', '#111827']} style={styles.header}>
-                <View style={styles.headerTop}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-                        <Ionicons name="arrow-back" size={24} color="#FFF" />
-                    </TouchableOpacity>
-                    <Text style={styles.headerTitle}>GESTÃO DE CULTURAS</Text>
-                    <View style={{ width: 40 }} />
-                </View>
-
-                {/* KPIs */}
-                <View style={styles.kpiContainer}>
-                    <View style={styles.kpiCard}>
-                        <Text style={styles.kpiValue}>{stats.totalCulturas}</Text>
-                        <Text style={styles.kpiLabel}>CULTURAS</Text>
-                    </View>
-                    <View style={styles.kpiCard}>
-                        <Text style={styles.kpiValue}>{stats.areaTotal.toFixed(1)}</Text>
-                        <Text style={styles.kpiLabel}>ÁREA (HA)</Text>
-                    </View>
-                    <View style={styles.kpiCard}>
-                        <Text style={[styles.kpiValue, { color: '#10B981' }]}>{stats.emProducao}</Text>
-                        <Text style={styles.kpiLabel}>PRODUÇÃO</Text>
-                    </View>
-                </View>
-
-                {/* BUSCA */}
-                <View style={styles.searchBox}>
-                    <Ionicons name="search" size={20} color="#6B7280" style={{marginRight: 10}} />
-                    <TextInput 
-                        style={styles.searchInput}
-                        placeholder="Buscar por Cultura ou Variedade..."
-                        placeholderTextColor="#6B7280"
-                        value={searchText}
-                        onChangeText={setSearchText}
-                    />
-                </View>
-            </LinearGradient>
-
-            {/* FILTROS PILLS */}
-            <View style={styles.filtersContainer}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20 }}>
-                    {FILTROS.map(f => (
-                        <TouchableOpacity 
-                            key={f} 
-                            style={[styles.pill, filterStatus === f && { backgroundColor: getStatusColor(f), borderColor: getStatusColor(f) }]}
-                            onPress={() => setFilterStatus(f)}
-                        >
-                            <Text style={[styles.pillText, filterStatus === f && { color: '#FFF' }]}>{f}</Text>
-                        </TouchableOpacity>
-                    ))}
-                </ScrollView>
+    const listHeader = (
+        <View style={styles.topSection}>
+            <View style={styles.kpiRow}>
+                <AgroCard style={styles.kpiCard}>
+                    <Text style={styles.kpiValue}>{stats.totalCulturas}</Text>
+                    <Text style={styles.kpiLabel}>CULTURAS</Text>
+                </AgroCard>
+                <AgroCard style={styles.kpiCard}>
+                    <Text style={styles.kpiValue}>{Number(stats.areaTotal || 0).toFixed(1)}</Text>
+                    <Text style={styles.kpiLabel}>ÁREA (HA)</Text>
+                </AgroCard>
+                <AgroCard variant="accent" style={styles.kpiCard}>
+                    <Text style={[styles.kpiValue, { color: AGRO_COLORS.primary }]}>{stats.emProducao}</Text>
+                    <Text style={styles.kpiLabel}>PRODUÇÃO</Text>
+                </AgroCard>
             </View>
 
-            {loading ? (
-                <View style={styles.center}><ActivityIndicator size="large" color="#10B981" /></View>
-            ) : (
+            <AgroInput
+                placeholder="Buscar por cultura ou variedade..."
+                icon="search-outline"
+                value={searchText}
+                onChangeText={setSearchText}
+            />
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filtersRow}>
+                {FILTROS.map((f) => {
+                    const active = filterStatus === f;
+                    const color = f === 'TODAS' ? AGRO_COLORS.primary : getStatusColor(f);
+                    return (
+                        <TouchableOpacity
+                            key={f}
+                            style={[styles.pill, active && { backgroundColor: color, borderColor: color }]}
+                            onPress={() => setFilterStatus(f)}
+                        >
+                            <Text style={[styles.pillText, active && styles.pillTextActive]}>{f}</Text>
+                        </TouchableOpacity>
+                    );
+                })}
+            </ScrollView>
+        </View>
+    );
+
+    return (
+        <View style={styles.root}>
+            <BaseInternalScreen
+                title="Gestão de Culturas"
+                subtitle="Safras, variedades e estimativas"
+                roleLabel="Produtor"
+                onBack={() => navigation.goBack()}
+                scrollable={false}
+                state={loading ? 'loading' : 'success'}
+                contentContainerStyle={styles.listWrap}
+            >
                 <FlatList
                     data={filteredPlantings}
-                    keyExtractor={item => item.uuid}
+                    keyExtractor={(item) => item.uuid}
+                    ListHeaderComponent={listHeader}
                     initialNumToRender={8}
                     maxToRenderPerBatch={10}
                     windowSize={5}
-                    removeClippedSubviews={true}
+                    removeClippedSubviews
                     showsVerticalScrollIndicator={false}
-                    contentContainerStyle={plantings.length === 0 ? {flex: 1} : { paddingBottom: 100 }}
-                    renderItem={({ item }) => (
-                        <TouchableOpacity 
-                            activeOpacity={0.8}
-                            onPress={() => handleEdit(item)}
-                            onLongPress={() => setSelectedItemActions(item)}
-                            style={styles.cardContainer}
-                        >
-                            <LinearGradient colors={['#1F2937', '#111827']} style={styles.cardGradient}>
-                                <View style={styles.cardHeader}>
-                                    <View style={styles.cardTitleRow}>
-                                        <MaterialCommunityIcons name="leaf" size={20} color={getStatusColor(item.status)} />
-                                        <Text style={styles.cardTitle}>{item.crop_name}</Text>
+                    contentContainerStyle={styles.listContent}
+                    renderItem={({ item }) => {
+                        const statusColor = getStatusColor(item.status);
+                        return (
+                            <TouchableOpacity
+                                activeOpacity={0.85}
+                                onPress={() => handleEdit(item)}
+                                onLongPress={() => setSelectedItemActions(item)}
+                            >
+                                <AgroCard variant="accent" style={styles.itemCard}>
+                                    <View style={styles.cardHeader}>
+                                        <View style={styles.cardTitleRow}>
+                                            <MaterialCommunityIcons name="leaf" size={20} color={statusColor} />
+                                            <Text style={styles.cardTitle}>{item.crop_name}</Text>
+                                        </View>
+                                        <View style={[styles.statusTag, { backgroundColor: `${statusColor}18`, borderColor: statusColor }]}>
+                                            <Text style={[styles.statusText, { color: statusColor }]}>{item.status}</Text>
+                                        </View>
                                     </View>
-                                    <View style={[styles.statusTag, { backgroundColor: getStatusColor(item.status) + '20', borderColor: getStatusColor(item.status) }]}>
-                                        <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>{item.status}</Text>
-                                    </View>
-                                </View>
-                                
-                                <View style={styles.cardBody}>
-                                    <View style={styles.infoCol}>
-                                        <Text style={styles.infoLabel}>TALHÃO / ÁREA</Text>
-                                        <Text style={styles.infoValue}>{item.field_nome} ({item.field_area || 0} ha)</Text>
-                                    </View>
-                                    <View style={styles.infoCol}>
-                                        <Text style={styles.infoLabel}>VARIEDADE</Text>
-                                        <Text style={styles.infoValue}>{item.variety_name || '--'}</Text>
-                                    </View>
-                                </View>
-                                
-                                <View style={styles.cardFooter}>
-                                    <Ionicons name="calendar-outline" size={14} color="#9CA3AF" />
-                                    <Text style={styles.footerText}>Plantio: {item.planting_date}</Text>
-                                    <View style={{flex: 1}} />
-                                    <Text style={styles.footerYield}>Yield Est: {item.expected_yield} kg</Text>
-                                </View>
-                            </LinearGradient>
-                        </TouchableOpacity>
-                    )}
-                ListEmptyComponent={
-                    <AgroStateOverlay 
-                        state="empty" 
-                        message="Você ainda não cadastrou nenhuma cultura. Cadastre sua primeira safra ou cultura para iniciar o ciclo de manejo e acompanhamento."
-                        icon="leaf-outline"
-                        onRetry={() => { resetForm(); setModalVisible(true); }}
-                    />
-                }
-            />
-            )}
 
-            <TouchableOpacity style={styles.fab} onPress={() => { resetForm(); setModalVisible(true); }}>
-                <LinearGradient colors={['#10B981', '#059669']} style={styles.fabGradient}>
-                    <Ionicons name="add" size={32} color="#FFF" />
-                </LinearGradient>
+                                    <View style={styles.cardBody}>
+                                        <View style={styles.infoCol}>
+                                            <Text style={styles.infoLabel}>TALHÃO / ÁREA</Text>
+                                            <Text style={styles.infoValue}>
+                                                {item.field_nome || '--'} ({item.field_area || 0} ha)
+                                            </Text>
+                                        </View>
+                                        <View style={styles.infoCol}>
+                                            <Text style={styles.infoLabel}>VARIEDADE</Text>
+                                            <Text style={styles.infoValue}>{item.variety_name || '--'}</Text>
+                                        </View>
+                                    </View>
+
+                                    <View style={styles.cardFooter}>
+                                        <Ionicons name="calendar-outline" size={14} color={AGRO_COLORS.textMuted} />
+                                        <Text style={styles.footerText}>Plantio: {item.planting_date}</Text>
+                                        <View style={styles.spacer} />
+                                        <Text style={styles.footerYield}>Est.: {item.expected_yield || 0} kg</Text>
+                                    </View>
+                                </AgroCard>
+                            </TouchableOpacity>
+                        );
+                    }}
+                    ListEmptyComponent={
+                        <AgroStateView
+                            state="empty"
+                            title="Nenhuma cultura cadastrada"
+                            description="Cadastre sua primeira safra ou cultura para iniciar o ciclo de manejo."
+                            actionLabel="Novo plantio"
+                            onAction={() => {
+                                resetForm();
+                                setModalVisible(true);
+                            }}
+                        />
+                    }
+                />
+            </BaseInternalScreen>
+
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Adicionar cultura"
+                style={[styles.fab, AGRO_SHADOWS.floating]}
+                onPress={() => {
+                    resetForm();
+                    setModalVisible(true);
+                }}
+            >
+                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
             </TouchableOpacity>
 
-            {/* MODAL DE CADASTRO DE CULTURA */}
             <Modal visible={modalVisible} transparent animationType="slide">
                 <View style={styles.overlay}>
                     <View style={styles.modalContent}>
                         <View style={styles.modalHeader}>
-                            <Text style={styles.modalTitle}>{editingItem ? 'EDITAR CULTURA' : 'NOVO PLANTIO'}</Text>
-                            <TouchableOpacity onPress={() => setModalVisible(false)}>
-                                <Ionicons name="close-circle" size={30} color="#4B5563" />
+                            <Text style={styles.modalTitle}>{editingItem ? 'Editar Cultura' : 'Novo Plantio'}</Text>
+                            <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.closeBtn}>
+                                <Ionicons name="close" size={22} color={AGRO_COLORS.textSecondary} />
                             </TouchableOpacity>
                         </View>
 
-                        <ScrollView showsVerticalScrollIndicator={false}>
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalBody}>
                             {fields.length === 0 ? (
-                                <View style={styles.warningBox}>
-                                    <Text style={styles.warningText}>Você precisa de um Talhão antes de plantar.</Text>
-                                    <AgroButton title="CRIAR TALHÃO" onPress={() => setTalhaoModalVisible(true)} />
-                                </View>
+                                <AgroCard
+                                    variant="amber"
+                                    title="Talhão necessário"
+                                    subtitle="Cadastre um talhão antes de registrar um plantio."
+                                >
+                                    <AgroButton
+                                        title="Criar Talhão"
+                                        onPress={() => setTalhaoModalVisible(true)}
+                                        style={styles.mt10}
+                                    />
+                                </AgroCard>
                             ) : (
                                 <>
-                                    <Text style={styles.inputLabel}>TALHÃO (ÁREA DE PLANTIO)</Text>
-                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{marginBottom: 15}}>
-                                        {fields.map(f => (
-                                            <TouchableOpacity 
-                                                key={f.uuid} 
-                                                style={[styles.fieldSelectBtn, fieldUuid === f.uuid && styles.fieldSelectBtnActive]}
-                                                onPress={() => setFieldUuid(f.uuid)}
-                                            >
-                                                <Text style={[styles.fieldSelectTxt, fieldUuid === f.uuid && {color:'#FFF'}]}>{f.nome} ({f.area}ha)</Text>
-                                            </TouchableOpacity>
-                                        ))}
+                                    <Text style={styles.inputLabel}>Talhão (Área de Plantio)</Text>
+                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.fieldRow}>
+                                        {fields.map((f) => {
+                                            const active = fieldUuid === f.uuid;
+                                            return (
+                                                <TouchableOpacity
+                                                    key={f.uuid}
+                                                    style={[styles.fieldSelectBtn, active && styles.fieldSelectBtnActive]}
+                                                    onPress={() => setFieldUuid(f.uuid)}
+                                                >
+                                                    <Text style={[styles.fieldSelectTxt, active && styles.pillTextActive]}>
+                                                        {f.nome} ({f.area}ha)
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
                                     </ScrollView>
 
-                                    <AgroInput 
-                                        label="CULTURA *" 
-                                        value={cropName} 
-                                        onChangeText={t => setCropName(t.toUpperCase())} 
-                                        placeholder="EX: MORANGO, MILHO"
+                                    <AgroInput
+                                        label="Cultura *"
+                                        value={cropName}
+                                        onChangeText={(t) => setCropName(t.toUpperCase())}
+                                        placeholder="Ex: MORANGO, MILHO"
                                         icon="leaf-outline"
                                     />
-                                    <AgroInput 
-                                        label="VARIEDADE / TIPO" 
-                                        value={varietyName} 
-                                        onChangeText={t => setVarietyName(t.toUpperCase())} 
-                                        placeholder="EX: ALBION, PIONEER 30F53"
+                                    <AgroInput
+                                        label="Variedade / Tipo"
+                                        value={varietyName}
+                                        onChangeText={(t) => setVarietyName(t.toUpperCase())}
+                                        placeholder="Ex: ALBION, PIONEER"
                                         icon="pricetag-outline"
                                     />
                                     <View style={styles.row}>
-                                        <View style={{flex: 1, marginRight: 10}}>
-                                            <AgroInput 
-                                                label="DATA PLANTIO *" 
-                                                value={plantingDate} 
-                                                onChangeText={setPlantingDate} 
+                                        <View style={styles.col}>
+                                            <AgroInput
+                                                label="Data Plantio *"
+                                                value={plantingDate}
+                                                onChangeText={setPlantingDate}
                                                 placeholder="AAAA-MM-DD"
                                                 icon="calendar-outline"
                                             />
                                         </View>
-                                        <View style={{flex: 1}}>
-                                            <AgroInput 
-                                                label="ESTIMATIVA (KG)" 
-                                                value={expectedYield} 
-                                                onChangeText={setExpectedYield} 
+                                        <View style={styles.col}>
+                                            <AgroInput
+                                                label="Estimativa (kg)"
+                                                value={expectedYield}
+                                                onChangeText={setExpectedYield}
                                                 keyboardType="numeric"
-                                                placeholder="EX: 5000"
+                                                placeholder="Ex: 5000"
                                                 icon="stats-chart-outline"
                                             />
                                         </View>
                                     </View>
 
-                                    <Text style={styles.inputLabel}>STATUS DA CULTURA</Text>
+                                    <Text style={styles.inputLabel}>Status da Cultura</Text>
                                     <View style={styles.statusSelectRow}>
-                                        {STATUS_OPCOES.map(st => (
-                                            <TouchableOpacity 
-                                                key={st}
-                                                style={[styles.statusOptBtn, status === st && {backgroundColor: getStatusColor(st), borderColor: getStatusColor(st)}]}
-                                                onPress={() => setStatus(st)}
-                                            >
-                                                <Text style={[styles.statusOptTxt, status === st && {color:'#FFF'}]}>{st}</Text>
-                                            </TouchableOpacity>
-                                        ))}
+                                        {STATUS_OPCOES.map((st) => {
+                                            const active = status === st;
+                                            const col = getStatusColor(st);
+                                            return (
+                                                <TouchableOpacity
+                                                    key={st}
+                                                    style={[styles.statusOptBtn, active && { backgroundColor: col, borderColor: col }]}
+                                                    onPress={() => setStatus(st)}
+                                                >
+                                                    <Text style={[styles.statusOptTxt, active && styles.pillTextActive]}>{st}</Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
                                     </View>
 
-                                    <View style={{marginTop: 20}}>
-                                        <AgroButton title={editingItem ? "SALVAR ALTERAÇÕES" : "INICIAR PLANTIO"} onPress={handleSavePlanting} />
-                                    </View>
+                                    <AgroButton
+                                        title={editingItem ? 'Salvar Alterações' : 'Iniciar Plantio'}
+                                        onPress={handleSavePlanting}
+                                    />
                                 </>
                             )}
                         </ScrollView>
@@ -384,26 +428,36 @@ export default function CulturasScreen({ navigation }) {
                 </View>
             </Modal>
 
-            {/* MODAL CRIAR TALHÃO */}
             <Modal visible={talhaoModalVisible} transparent animationType="fade">
                 <View style={styles.overlayCenter}>
                     <View style={styles.smallModal}>
-                        <Text style={styles.modalTitle}>NOVO TALHÃO / ÁREA</Text>
-                        <AgroInput label="NOME DO TALHÃO" value={talhaoNome} onChangeText={t => setTalhaoNome(t.toUpperCase())} placeholder="Ex: ESTUFA 01" />
-                        <AgroInput label="TAMANHO (HECTARES)" value={talhaoArea} onChangeText={setTalhaoArea} keyboardType="numeric" placeholder="Ex: 2.5" />
+                        <Text style={styles.modalTitle}>Novo Talhão / Área</Text>
+                        <AgroInput
+                            label="Nome do Talhão"
+                            value={talhaoNome}
+                            onChangeText={(t) => setTalhaoNome(t.toUpperCase())}
+                            placeholder="Ex: ESTUFA 01"
+                        />
+                        <AgroInput
+                            label="Tamanho (hectares)"
+                            value={talhaoArea}
+                            onChangeText={setTalhaoArea}
+                            keyboardType="numeric"
+                            placeholder="Ex: 2.5"
+                        />
                         <View style={styles.row}>
-                            <TouchableOpacity style={[styles.flexBtn, {backgroundColor: '#374151'}]} onPress={() => setTalhaoModalVisible(false)}>
-                                <Text style={styles.btnTxt}>CANCELAR</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity style={[styles.flexBtn, {backgroundColor: '#10B981'}]} onPress={handleSaveTalhao}>
-                                <Text style={styles.btnTxt}>CRIAR</Text>
-                            </TouchableOpacity>
+                            <AgroButton
+                                title="Cancelar"
+                                variant="secondary"
+                                onPress={() => setTalhaoModalVisible(false)}
+                                style={styles.col}
+                            />
+                            <AgroButton title="Criar" onPress={handleSaveTalhao} style={styles.col} />
                         </View>
                     </View>
                 </View>
             </Modal>
 
-            {/* OPTIONS MODAL DE TOQUE LONGO */}
             <AgroOptionsModal
                 visible={!!selectedItemActions}
                 onClose={() => setSelectedItemActions(null)}
@@ -419,56 +473,110 @@ export default function CulturasScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
-    header: { paddingTop: 60, paddingBottom: 20, paddingHorizontal: 20, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
-    headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-    backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
-    headerTitle: { fontSize: 16, fontWeight: '900', color: '#FFF', letterSpacing: 1.5 },
-    kpiContainer: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
-    kpiCard: { flex: 1, backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 15, padding: 15, alignItems: 'center', marginHorizontal: 4, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-    kpiValue: { fontSize: 22, fontWeight: 'bold', color: '#FFF' },
-    kpiLabel: { fontSize: 10, color: '#9CA3AF', fontWeight: 'bold', marginTop: 4, letterSpacing: 1 },
-    searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#374151', borderRadius: 12, paddingHorizontal: 15, height: 45 },
-    searchInput: { flex: 1, color: '#FFF', fontSize: 14 },
-    filtersContainer: { height: 60, justifyContent: 'center' },
-    pill: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 20, backgroundColor: '#1F2937', marginRight: 10, borderWidth: 1, borderColor: '#374151' },
-    pillText: { color: '#9CA3AF', fontSize: 12, fontWeight: 'bold' },
-    list: { padding: 20, paddingBottom: 100 },
-    cardContainer: { marginBottom: 15, borderRadius: 20, elevation: 5, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 5 } },
-    cardGradient: { borderRadius: 20, padding: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
-    cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
-    cardTitleRow: { flexDirection: 'row', alignItems: 'center' },
-    cardTitle: { fontSize: 18, fontWeight: '900', color: '#FFF', marginLeft: 10 },
-    statusTag: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, borderWidth: 1 },
-    statusText: { fontSize: 10, fontWeight: 'bold', letterSpacing: 0.5 },
-    cardBody: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: 'rgba(0,0,0,0.2)', borderRadius: 12, padding: 15, marginBottom: 15 },
+    root: { flex: 1 },
+    listWrap: { paddingTop: 10, paddingBottom: 0 },
+    listContent: { paddingBottom: 100, gap: 12 },
+    topSection: { gap: 12, marginBottom: 4 },
+    kpiRow: { flexDirection: 'row', gap: 10 },
+    kpiCard: { flex: 1, alignItems: 'center', paddingVertical: 12, paddingHorizontal: 8 },
+    kpiValue: { fontSize: 20, fontWeight: '800', color: AGRO_COLORS.textPrimary },
+    kpiLabel: { fontSize: 10, fontWeight: '800', color: AGRO_COLORS.textMuted, marginTop: 2 },
+    filtersRow: { gap: 8, paddingVertical: 2 },
+    pill: {
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: AGRO_RADIUS.pill,
+        backgroundColor: AGRO_COLORS.surface,
+        borderWidth: 1,
+        borderColor: AGRO_COLORS.border,
+    },
+    pillText: { color: AGRO_COLORS.textSecondary, fontSize: 12, fontWeight: '700' },
+    pillTextActive: { color: AGRO_COLORS.textOnDark },
+    itemCard: { gap: 12 },
+    cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    cardTitle: { fontSize: 16, fontWeight: '800', color: AGRO_COLORS.textPrimary },
+    statusTag: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: AGRO_RADIUS.pill, borderWidth: 1 },
+    statusText: { fontSize: 10.5, fontWeight: '800' },
+    cardBody: {
+        flexDirection: 'row',
+        backgroundColor: AGRO_COLORS.background,
+        borderRadius: AGRO_RADIUS.input,
+        padding: 12,
+        gap: 10,
+    },
     infoCol: { flex: 1 },
-    infoLabel: { fontSize: 10, color: '#6B7280', fontWeight: 'bold', letterSpacing: 0.5, marginBottom: 4 },
-    infoValue: { fontSize: 14, color: '#E5E7EB', fontWeight: '600' },
-    cardFooter: { flexDirection: 'row', alignItems: 'center' },
-    footerText: { fontSize: 12, color: '#9CA3AF', marginLeft: 6 },
-    footerYield: { fontSize: 12, color: '#10B981', fontWeight: 'bold' },
-    fab: { position: 'absolute', bottom: 30, right: 25, elevation: 8 },
-    fabGradient: { width: 64, height: 64, borderRadius: 32, justifyContent: 'center', alignItems: 'center' },
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-    modalContent: { backgroundColor: '#1F2937', borderTopLeftRadius: 35, borderTopRightRadius: 35, padding: 25, height: '80%' },
-    modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 25 },
-    modalTitle: { fontSize: 14, fontWeight: '900', color: '#FFF', letterSpacing: 1.5 },
-    inputLabel: { fontSize: 12, color: '#9CA3AF', fontWeight: 'bold', marginBottom: 10, marginTop: 10 },
-    fieldSelectBtn: { paddingHorizontal: 15, paddingVertical: 10, borderRadius: 12, backgroundColor: '#374151', marginRight: 10, borderWidth: 1, borderColor: '#4B5563' },
-    fieldSelectBtnActive: { backgroundColor: '#10B981', borderColor: '#10B981' },
-    fieldSelectTxt: { color: '#9CA3AF', fontSize: 12, fontWeight: 'bold' },
-    statusSelectRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 20 },
-    statusOptBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: '#374151', borderWidth: 1, borderColor: '#4B5563' },
-    statusOptTxt: { color: '#9CA3AF', fontSize: 11, fontWeight: 'bold' },
-    row: { flexDirection: 'row' },
-    warningBox: { backgroundColor: 'rgba(245,158,11,0.1)', padding: 20, borderRadius: 15, alignItems: 'center', borderColor: '#F59E0B', borderWidth: 1 },
-    warningText: { color: '#FCD34D', fontSize: 14, textAlign: 'center', marginBottom: 15 },
-    overlayCenter: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-    smallModal: { width: '100%', backgroundColor: '#1F2937', borderRadius: 20, padding: 25 },
-    flexBtn: { flex: 1, padding: 15, borderRadius: 12, alignItems: 'center', marginHorizontal: 5, marginTop: 10 },
-    btnTxt: { color: '#FFF', fontWeight: 'bold', fontSize: 14 },
-    center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    emptyBox: { alignItems: 'center', marginTop: 80, opacity: 0.5 },
-    emptyTxt: { color: '#9CA3AF', marginTop: 15, fontWeight: '700', fontSize: 14 }
+    infoLabel: { fontSize: 10, fontWeight: '800', color: AGRO_COLORS.textMuted, marginBottom: 3 },
+    infoValue: { fontSize: 13.5, fontWeight: '700', color: AGRO_COLORS.textPrimary },
+    cardFooter: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    footerText: { fontSize: 12, color: AGRO_COLORS.textSecondary },
+    spacer: { flex: 1 },
+    footerYield: { fontSize: 12.5, fontWeight: '800', color: AGRO_COLORS.primary },
+    fab: {
+        position: 'absolute',
+        bottom: 26,
+        right: 22,
+        width: 60,
+        height: 60,
+        borderRadius: AGRO_RADIUS.pill,
+        backgroundColor: AGRO_COLORS.primary,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'flex-end' },
+    modalContent: {
+        backgroundColor: AGRO_COLORS.surface,
+        borderTopLeftRadius: AGRO_RADIUS.sheet,
+        borderTopRightRadius: AGRO_RADIUS.sheet,
+        padding: 22,
+        maxHeight: '85%',
+    },
+    modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+    modalTitle: { fontSize: 18, fontWeight: '800', color: AGRO_COLORS.textPrimary },
+    closeBtn: {
+        width: 36,
+        height: 36,
+        borderRadius: AGRO_RADIUS.pill,
+        backgroundColor: AGRO_COLORS.surfaceMuted,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    modalBody: { gap: 14, paddingBottom: 16 },
+    inputLabel: { fontSize: 13, fontWeight: '700', color: AGRO_COLORS.textLabel },
+    fieldRow: { gap: 8 },
+    fieldSelectBtn: {
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        borderRadius: AGRO_RADIUS.input,
+        backgroundColor: AGRO_COLORS.surfaceMuted,
+        borderWidth: 1,
+        borderColor: AGRO_COLORS.border,
+    },
+    fieldSelectBtnActive: { backgroundColor: AGRO_COLORS.primary, borderColor: AGRO_COLORS.primary },
+    fieldSelectTxt: { color: AGRO_COLORS.textSecondary, fontSize: 12.5, fontWeight: '700' },
+    statusSelectRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    statusOptBtn: {
+        paddingHorizontal: 12,
+        paddingVertical: 9,
+        borderRadius: AGRO_RADIUS.input,
+        backgroundColor: AGRO_COLORS.surfaceMuted,
+        borderWidth: 1,
+        borderColor: AGRO_COLORS.border,
+    },
+    statusOptTxt: { color: AGRO_COLORS.textSecondary, fontSize: 11.5, fontWeight: '800' },
+    row: { flexDirection: 'row', gap: 10 },
+    col: { flex: 1 },
+    mt10: { marginTop: 10 },
+    overlayCenter: {
+        flex: 1,
+        backgroundColor: 'rgba(15,23,42,0.55)',
+        justifyContent: 'center',
+        padding: 22,
+    },
+    smallModal: {
+        backgroundColor: AGRO_COLORS.surface,
+        borderRadius: AGRO_RADIUS.sheet,
+        padding: 22,
+        gap: 14,
+    },
 });

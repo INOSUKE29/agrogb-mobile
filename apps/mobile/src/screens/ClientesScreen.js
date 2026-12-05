@@ -1,30 +1,38 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, Alert, ActivityIndicator, Dimensions, ScrollView, StatusBar, SafeAreaView, Linking } from 'react-native';
+import {
+    View,
+    Text,
+    StyleSheet,
+    FlatList,
+    TouchableOpacity,
+    Modal,
+    Alert,
+    ActivityIndicator,
+    ScrollView,
+    Linking,
+} from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
 import * as Location from 'expo-location';
-import { insertCliente, getClientes, deleteCliente, updateCliente } from '../database/database';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useTheme } from '../theme/ThemeContext';
-
-// Design System
-import Card from '../components/common/Card';
-import AgroButton from '../components/common/AgroButton';
-import AgroInput from '../components/common/AgroInput';
+import { Ionicons } from '@expo/vector-icons';
+import { executeQuery, insertCliente, updateCliente } from '../database/database';
 import AgroOptionsModal from '../components/common/AgroOptionsModal';
-
-const { width } = Dimensions.get('window');
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroButton,
+    AgroInput,
+    AgroStateView,
+    AGRO_COLORS,
+    AGRO_RADIUS,
+    AGRO_SHADOWS,
+} from '../design-system';
 
 export default function ClientesScreen({ navigation }) {
-    const { theme } = useTheme();
-    const activeColors = theme?.colors || {};
-    
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [modalVisible, setModalVisible] = useState(false);
     const [gpsLoading, setGpsLoading] = useState(false);
-    
-    // Form State
+
     const [nome, setNome] = useState('');
     const [telefone, setTelefone] = useState('');
     const [endereco, setEndereco] = useState('');
@@ -34,16 +42,17 @@ export default function ClientesScreen({ navigation }) {
     const [selectedItemActions, setSelectedItemActions] = useState(null);
     const [editingItem, setEditingItem] = useState(null);
 
-    useEffect(() => { 
-        loadData(); 
+    useEffect(() => {
+        loadData();
     }, []);
 
     const loadData = async () => {
         setLoading(true);
         try {
             const result = await executeQuery('SELECT * FROM v2_clientes WHERE is_deleted = 0 ORDER BY nome');
-            const data = result.rows._array;
-            setItems(data);
+            const rows = [];
+            for (let i = 0; i < result.rows.length; i++) rows.push(result.rows.item(i));
+            setItems(rows);
         } catch (e) {
             console.error('Erro ao carregar clientes:', e);
         } finally {
@@ -62,7 +71,7 @@ export default function ClientesScreen({ navigation }) {
 
     const handleEdit = (item) => {
         setEditingItem(item);
-        setNome(item.nome);
+        setNome(item.nome || '');
         setTelefone(item.telefone || '');
         setEndereco(item.endereco || '');
         setCpf(item.cpf_cnpj || '');
@@ -75,11 +84,11 @@ export default function ClientesScreen({ navigation }) {
         try {
             const payload = {
                 uuid: editingItem ? editingItem.uuid : uuidv4(),
-                nome: nome.toUpperCase(),
+                nome: nome.trim().toUpperCase(),
                 telefone,
                 endereco: endereco.toUpperCase(),
                 cpf_cnpj: cpf,
-                observacao: observacao.toUpperCase()
+                observacao: observacao.toUpperCase(),
             };
 
             if (editingItem) {
@@ -93,7 +102,7 @@ export default function ClientesScreen({ navigation }) {
             setModalVisible(false);
             resetForm();
             loadData();
-        } catch (e) {
+        } catch {
             Alert.alert('Erro', 'Falha ao salvar dados do cliente.');
         }
     };
@@ -101,197 +110,222 @@ export default function ClientesScreen({ navigation }) {
     const handleDelete = (item) => {
         Alert.alert('Remover Parceiro', `Deseja realmente excluir ${item.nome} da sua lista de contatos?`, [
             { text: 'Cancelar', style: 'cancel' },
-            { 
-                text: 'Remover Agora', 
-                style: 'destructive', 
-                onPress: async () => { 
+            {
+                text: 'Remover Agora',
+                style: 'destructive',
+                onPress: async () => {
                     try {
-                        await executeQuery('UPDATE v2_clientes SET is_deleted = 1 WHERE id = ?', [item.id]); 
-                        loadData(); 
-                    } catch (e) {
+                        await executeQuery('UPDATE v2_clientes SET is_deleted = 1 WHERE uuid = ?', [item.uuid]);
+                        loadData();
+                    } catch {
                         Alert.alert('Erro', 'Falha ao excluir.');
                     }
-                } 
-            }
+                },
+            },
         ]);
     };
 
     const handleWhatsApp = (phone) => {
         if (!phone) return;
         const clean = phone.replace(/\D/g, '');
-        // Prepend Brazil country code 55 if not already present
         const fullPhone = clean.length <= 11 ? `55${clean}` : clean;
-        const url = `https://wa.me/${fullPhone}`;
-        Linking.openURL(url).catch(() => Alert.alert('Erro', 'Não foi possível abrir o WhatsApp.'));
+        Linking.openURL(`https://wa.me/${fullPhone}`).catch(() =>
+            Alert.alert('Erro', 'Não foi possível abrir o WhatsApp.')
+        );
     };
 
     const handleCall = (phone) => {
         if (!phone) return;
-        Linking.openURL(`tel:${phone}`).catch(() => Alert.alert('Erro', 'Não foi possível efetuar a ligação.'));
+        Linking.openURL(`tel:${phone}`).catch(() =>
+            Alert.alert('Erro', 'Não foi possível efetuar a ligação.')
+        );
     };
 
     const captureGPS = async () => {
         setGpsLoading(true);
         try {
-            let { status } = await Location.requestForegroundPermissionsAsync();
+            const { status } = await Location.requestForegroundPermissionsAsync();
             if (status !== 'granted') {
                 Alert.alert('Permissão Negada', 'Acesso à localização é necessário para capturar coordenadas.');
-                setGpsLoading(false);
                 return;
             }
-
-            let loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-            const coordsStr = `LAT: ${loc.coords.latitude.toFixed(6)}, LNG: ${loc.coords.longitude.toFixed(6)}`;
-            setEndereco(coordsStr);
+            const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+            setEndereco(`LAT: ${loc.coords.latitude.toFixed(6)}, LNG: ${loc.coords.longitude.toFixed(6)}`);
             Alert.alert('Coordenadas Capturadas', 'Localização GPS vinculada com sucesso ao endereço!');
-        } catch (err) {
+        } catch {
             Alert.alert('Erro', 'Não foi possível capturar a localização atual.');
         } finally {
             setGpsLoading(false);
         }
     };
 
-    const isDark = theme?.theme_mode === 'dark';
-    const textColor = activeColors.text || '#1E293B';
-    const textMutedColor = activeColors.textMuted || '#64748B';
-    const cardBg = activeColors.card || '#FFFFFF';
-    const borderCol = activeColors.border || 'rgba(0,0,0,0.1)';
-
     return (
-        <View style={[styles.container, { backgroundColor: activeColors.bg || '#F3F4F6' }]}>
-            <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
-            <LinearGradient colors={isDark ? ['#111827', '#0F172A'] : [activeColors.primary || '#10B981', activeColors.primaryDeep || '#064E3B']} style={styles.header}>
-                <SafeAreaView>
-                    <View style={styles.headerTop}>
-                        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconBtn}>
-                            <Ionicons name="arrow-back" size={22} color="#FFF" />
-                        </TouchableOpacity>
-                        <Text style={styles.headerTitle}>CLIENTES E PARCEIROS</Text>
-                        <View style={{ width: 38 }} />
-                    </View>
-                    <Text style={styles.headerSub}>Gestão de Contatos & CRM Agrícola</Text>
-                </SafeAreaView>
-            </LinearGradient>
-
-            {loading ? (
-                <View style={styles.center}><ActivityIndicator size="large" color={activeColors.primary} /></View>
-            ) : (
+        <View style={styles.root}>
+            <BaseInternalScreen
+                title="Clientes e Parceiros"
+                subtitle="Contatos comerciais e CRM agrícola"
+                roleLabel="Produtor"
+                onBack={() => navigation.goBack()}
+                scrollable={false}
+                state={loading ? 'loading' : 'success'}
+                contentContainerStyle={styles.listWrap}
+            >
                 <FlatList
                     data={items}
-                    keyExtractor={item => item.id.toString()}
+                    keyExtractor={(item) => String(item.uuid || item.id)}
                     initialNumToRender={8}
                     maxToRenderPerBatch={10}
                     windowSize={5}
-                    removeClippedSubviews={true}
+                    removeClippedSubviews
                     showsVerticalScrollIndicator={false}
-                    contentContainerStyle={styles.list}
+                    contentContainerStyle={styles.listContent}
                     renderItem={({ item }) => (
-                        <Card 
-                            style={styles.itemCard} 
-                            noPadding 
+                        <TouchableOpacity
+                            activeOpacity={0.85}
                             onPress={() => handleEdit(item)}
                             onLongPress={() => setSelectedItemActions(item)}
                         >
-                            <View style={styles.premiumCardInner}>
-                                <View style={styles.premiumCardBody}>
-                                    <View style={[styles.avatarBox, { backgroundColor: (activeColors.primary || '#10B981') + '15' }]}>
-                                        <Text style={[styles.avatarTxt, { color: activeColors.primary || '#10B981' }]}>{item.nome.charAt(0)}</Text>
+                            <AgroCard variant="accent" style={styles.itemCard}>
+                                <View style={styles.cardInner}>
+                                    <View style={styles.avatarBox}>
+                                        <Text style={styles.avatarTxt}>{(item.nome || '?').charAt(0)}</Text>
                                     </View>
                                     <View style={styles.cardInfo}>
-                                        <Text style={[styles.cardTitle, { color: textColor }]} numberOfLines={1}>{item.nome}</Text>
-                                        
+                                        <Text style={styles.cardTitle} numberOfLines={1}>{item.nome}</Text>
                                         {item.telefone ? (
-                                            <View style={styles.cardInfoRow}>
-                                                <Ionicons name="call-outline" size={12} color={textMutedColor} />
-                                                <Text style={[styles.cardSub, { color: textMutedColor }]}>{item.telefone}</Text>
+                                            <View style={styles.infoRow}>
+                                                <Ionicons name="call-outline" size={13} color={AGRO_COLORS.textMuted} />
+                                                <Text style={styles.cardSub}>{item.telefone}</Text>
                                             </View>
                                         ) : null}
-
                                         {item.endereco ? (
-                                            <View style={styles.cardInfoRow}>
-                                                <Ionicons name="location-outline" size={12} color={textMutedColor} />
-                                                <Text style={[styles.cardSub, { color: textMutedColor }]} numberOfLines={1}>{item.endereco}</Text>
+                                            <View style={styles.infoRow}>
+                                                <Ionicons name="location-outline" size={13} color={AGRO_COLORS.textMuted} />
+                                                <Text style={styles.cardSub} numberOfLines={1}>{item.endereco}</Text>
                                             </View>
                                         ) : null}
                                     </View>
-                                </View>
 
-                                {item.telefone ? (
-                                    <View style={styles.premiumCardActions}>
-                                        <TouchableOpacity 
-                                            style={[styles.actionRoundBtn, { backgroundColor: '#10B98115' }]} 
-                                            onPress={() => handleWhatsApp(item.telefone)}
-                                        >
-                                            <Ionicons name="logo-whatsapp" size={18} color="#10B981" />
-                                        </TouchableOpacity>
-                                        <TouchableOpacity 
-                                            style={[styles.actionRoundBtn, { backgroundColor: '#3B82F615' }]} 
-                                            onPress={() => handleCall(item.telefone)}
-                                        >
-                                            <Ionicons name="call" size={18} color="#3B82F6" />
-                                        </TouchableOpacity>
-                                    </View>
-                                ) : null}
-                            </View>
-                        </Card>
+                                    {item.telefone ? (
+                                        <View style={styles.cardActions}>
+                                            <TouchableOpacity
+                                                style={styles.whatsappBtn}
+                                                onPress={() => handleWhatsApp(item.telefone)}
+                                            >
+                                                <Ionicons name="logo-whatsapp" size={18} color={AGRO_COLORS.primary} />
+                                            </TouchableOpacity>
+                                            <TouchableOpacity
+                                                style={styles.callBtn}
+                                                onPress={() => handleCall(item.telefone)}
+                                            >
+                                                <Ionicons name="call" size={18} color={AGRO_COLORS.info} />
+                                            </TouchableOpacity>
+                                        </View>
+                                    ) : null}
+                                </View>
+                            </AgroCard>
+                        </TouchableOpacity>
                     )}
                     ListEmptyComponent={
-                        <View style={styles.emptyBox}>
-                            <MaterialCommunityIcons name="account-group-outline" size={60} color={textMutedColor} style={{ opacity: 0.5 }} />
-                            <Text style={[styles.emptyTxt, { color: textMutedColor }]}>Nenhum parceiro comercial cadastrado.</Text>
-                        </View>
+                        <AgroStateView
+                            state="empty"
+                            title="Nenhum parceiro cadastrado"
+                            description="Cadastre clientes e compradores para agilizar vendas e encomendas."
+                            actionLabel="Novo parceiro"
+                            onAction={() => {
+                                resetForm();
+                                setModalVisible(true);
+                            }}
+                        />
                     }
                 />
-            )}
+            </BaseInternalScreen>
 
-            <TouchableOpacity style={[styles.fab, { backgroundColor: activeColors.primary || '#10B981' }]} onPress={() => { resetForm(); setModalVisible(true); }}>
-                <Ionicons name="add" size={32} color="#FFF" />
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Adicionar cliente"
+                style={[styles.fab, AGRO_SHADOWS.floating]}
+                onPress={() => {
+                    resetForm();
+                    setModalVisible(true);
+                }}
+            >
+                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
             </TouchableOpacity>
 
             <Modal visible={modalVisible} transparent animationType="slide">
                 <View style={styles.overlay}>
-                    <View style={[styles.modalContent, { backgroundColor: cardBg }]}>
+                    <View style={styles.modalContent}>
                         <View style={styles.modalHeader}>
-                            <Text style={[styles.modalTitle, { color: textColor }]}>{editingItem ? 'EDITAR PARCEIRO' : 'NOVO PARCEIRO'}</Text>
-                            <TouchableOpacity onPress={() => setModalVisible(false)}>
-                                <Ionicons name="close-circle" size={30} color={textMutedColor} />
+                            <Text style={styles.modalTitle}>
+                                {editingItem ? 'Editar Parceiro' : 'Novo Parceiro'}
+                            </Text>
+                            <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.closeBtn}>
+                                <Ionicons name="close" size={22} color={AGRO_COLORS.textSecondary} />
                             </TouchableOpacity>
                         </View>
 
-                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
-                            <Card style={{ marginBottom: 20 }}>
-                                <AgroInput label="NOME COMPLETO / EMPRESA *" value={nome} onChangeText={t => setNome(t.toUpperCase())} autoCapitalize="characters" icon="person-outline" />
-                                <AgroInput label="TELEFONE / WHATSAPP" value={telefone} onChangeText={setTelefone} keyboardType="phone-pad" icon="call-outline" />
-                                <AgroInput label="CPF / CNPJ" value={cpf} onChangeText={setCpf} icon="card-outline" />
-                                
-                                <View style={{ position: 'relative' }}>
-                                    <AgroInput label="ENDEREÇO / LOCALIZAÇÃO" value={endereco} onChangeText={t => setEndereco(t.toUpperCase())} autoCapitalize="characters" icon="location-outline" />
-                                    <TouchableOpacity 
-                                        style={styles.gpsCaptureBtn} 
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalBody}>
+                            <AgroInput
+                                label="Nome Completo / Empresa *"
+                                value={nome}
+                                onChangeText={(t) => setNome(t.toUpperCase())}
+                                autoCapitalize="characters"
+                                icon="person-outline"
+                            />
+                            <AgroInput
+                                label="Telefone / WhatsApp"
+                                value={telefone}
+                                onChangeText={setTelefone}
+                                keyboardType="phone-pad"
+                                icon="call-outline"
+                            />
+                            <AgroInput
+                                label="CPF / CNPJ"
+                                value={cpf}
+                                onChangeText={setCpf}
+                                icon="card-outline"
+                            />
+                            <AgroInput
+                                label="Endereço / Localização"
+                                value={endereco}
+                                onChangeText={(t) => setEndereco(t.toUpperCase())}
+                                autoCapitalize="characters"
+                                icon="location-outline"
+                                rightSlot={
+                                    <TouchableOpacity
+                                        style={styles.gpsBadge}
                                         onPress={captureGPS}
                                         disabled={gpsLoading}
                                     >
                                         {gpsLoading ? (
-                                            <ActivityIndicator size="small" color="#10B981" />
+                                            <ActivityIndicator size="small" color={AGRO_COLORS.primary} />
                                         ) : (
-                                            <View style={styles.gpsBadge}>
-                                                <Ionicons name="pin" size={12} color="#10B981" />
+                                            <>
+                                                <Ionicons name="pin" size={13} color={AGRO_COLORS.primary} />
                                                 <Text style={styles.gpsText}>GPS</Text>
-                                            </View>
+                                            </>
                                         )}
                                     </TouchableOpacity>
-                                </View>
-
-                                <AgroInput label="OBSERVAÇÕES ADICIONAIS" value={observacao} onChangeText={setObservacao} multiline placeholder="Preferências do cliente, restrições, etc." icon="create-outline" />
-                            </Card>
-
-                            <AgroButton title={editingItem ? "SALVAR ALTERAÇÕES" : "CADASTRAR PARCEIRO"} onPress={handleSave} />
+                                }
+                            />
+                            <AgroInput
+                                label="Observações Adicionais"
+                                value={observacao}
+                                onChangeText={setObservacao}
+                                multiline
+                                placeholder="Preferências do cliente, restrições, etc."
+                                icon="create-outline"
+                            />
+                            <AgroButton
+                                title={editingItem ? 'Salvar Alterações' : 'Cadastrar Parceiro'}
+                                onPress={handleSave}
+                            />
                         </ScrollView>
                     </View>
                 </View>
             </Modal>
 
-            {/* OPTIONS MODAL DE TOQUE LONGO */}
             <AgroOptionsModal
                 visible={!!selectedItemActions}
                 onClose={() => setSelectedItemActions(null)}
@@ -307,44 +341,79 @@ export default function ClientesScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
-    header: { paddingTop: 50, paddingBottom: 25, paddingHorizontal: 25, borderBottomLeftRadius: 35, borderBottomRightRadius: 35 },
-    headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-    headerTitle: { fontSize: 13, fontWeight: '900', color: '#FFF', letterSpacing: 1.5 },
-    headerSub: { fontSize: 16, color: 'rgba(255,255,255,0.85)', fontWeight: '600' },
-    iconBtn: {
+    root: { flex: 1 },
+    listWrap: { paddingTop: 10, paddingBottom: 0 },
+    listContent: { paddingBottom: 100, gap: 12 },
+    itemCard: { padding: 14 },
+    cardInner: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    avatarBox: {
+        width: 46,
+        height: 46,
+        borderRadius: AGRO_RADIUS.md,
+        backgroundColor: AGRO_COLORS.primarySoftBg,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    avatarTxt: { fontSize: 19, fontWeight: '800', color: AGRO_COLORS.primary },
+    cardInfo: { flex: 1, gap: 2 },
+    cardTitle: { fontSize: 15.5, fontWeight: '800', color: AGRO_COLORS.textPrimary },
+    infoRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    cardSub: { fontSize: 12.5, color: AGRO_COLORS.textSecondary },
+    cardActions: { flexDirection: 'row', gap: 8 },
+    whatsappBtn: {
         width: 38,
         height: 38,
-        borderRadius: 12,
-        backgroundColor: 'rgba(255, 255, 255, 0.15)',
-        justifyContent: 'center',
+        borderRadius: AGRO_RADIUS.pill,
+        backgroundColor: AGRO_COLORS.primarySoftBg,
         alignItems: 'center',
+        justifyContent: 'center',
     },
-    list: { padding: 20, paddingBottom: 100 },
-    itemCard: { marginBottom: 12 },
-    center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    emptyBox: { alignItems: 'center', marginTop: 80, opacity: 0.4 },
-    emptyTxt: { marginTop: 15, fontWeight: '700', fontSize: 14 },
-    fab: { position: 'absolute', bottom: 30, right: 25, width: 64, height: 64, borderRadius: 32, justifyContent: 'center', alignItems: 'center', elevation: 8 },
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
-    modalContent: { borderTopLeftRadius: 35, borderTopRightRadius: 35, padding: 25, height: '85%' },
-    modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-    modalTitle: { fontSize: 12, fontWeight: '900', letterSpacing: 1.5 },
-
-    // Premium UI Styles
-    premiumCardInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 15 },
-    premiumCardBody: { flexDirection: 'row', alignItems: 'center', flex: 1 },
-    avatarBox: { width: 50, height: 50, borderRadius: 15, justifyContent: 'center', alignItems: 'center', marginRight: 15 },
-    avatarTxt: { fontSize: 22, fontWeight: '900' },
-    cardInfo: { flex: 1 },
-    cardTitle: { fontSize: 16, fontWeight: '800', marginBottom: 4 },
-    cardInfoRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
-    cardSub: { fontSize: 12, fontWeight: '600' },
-    premiumCardActions: { flexDirection: 'row', gap: 8, marginLeft: 10 },
-    actionRoundBtn: { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center' },
-    
-    // GPS Style
-    gpsCaptureBtn: { position: 'absolute', right: 12, top: 40, padding: 6, borderRadius: 8 },
-    gpsBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#10B98115', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-    gpsText: { fontSize: 9, fontWeight: '900', color: '#10B981' }
+    callBtn: {
+        width: 38,
+        height: 38,
+        borderRadius: AGRO_RADIUS.pill,
+        backgroundColor: AGRO_COLORS.infoBg,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    fab: {
+        position: 'absolute',
+        bottom: 26,
+        right: 22,
+        width: 60,
+        height: 60,
+        borderRadius: AGRO_RADIUS.pill,
+        backgroundColor: AGRO_COLORS.primary,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'flex-end' },
+    modalContent: {
+        backgroundColor: AGRO_COLORS.surface,
+        borderTopLeftRadius: AGRO_RADIUS.sheet,
+        borderTopRightRadius: AGRO_RADIUS.sheet,
+        padding: 22,
+        maxHeight: '88%',
+    },
+    modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+    modalTitle: { fontSize: 18, fontWeight: '800', color: AGRO_COLORS.textPrimary },
+    closeBtn: {
+        width: 36,
+        height: 36,
+        borderRadius: AGRO_RADIUS.pill,
+        backgroundColor: AGRO_COLORS.surfaceMuted,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    modalBody: { gap: 14, paddingBottom: 20 },
+    gpsBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+        backgroundColor: AGRO_COLORS.primarySoftBg,
+        paddingHorizontal: 9,
+        paddingVertical: 5,
+        borderRadius: AGRO_RADIUS.pill,
+    },
+    gpsText: { fontSize: 10.5, fontWeight: '800', color: AGRO_COLORS.primary },
 });

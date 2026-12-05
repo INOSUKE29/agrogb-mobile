@@ -1,0 +1,57 @@
+name: CI Desktop & Packages - AgroGB
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'apps/desktop/**'
+      - 'packages/**'
+      - '.github/workflows/desktop-ci.yml'
+  pull_request:
+    paths:
+      - 'apps/desktop/**'
+      - 'packages/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-desktop:
+    name: Validar TypeScript e Build do Desktop
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      HUSKY: "0"
+      CI: "true"
+
+    defaults:
+      run:
+        working-directory: apps/desktop
+
+    steps:
+      - name: 📥 Baixando o Código
+        uses: actions/checkout@v4
+
+      - name: 🟢 Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: 📦 Instalar Dependências Desktop
+        run: npm ci
+
+      - name: 🔍 Typecheck TypeScript
+        run: npx tsc --noEmit -p tsconfig.app.json
+
+      - name: 🏗️ Build Vite (Web/Electron Renderer)
+        run: npx vite build

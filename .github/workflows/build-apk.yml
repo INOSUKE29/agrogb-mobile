@@ -5,6 +5,10 @@ on:
     branches:
       - main
       - master
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/**'
+      - '.github/workflows/build-apk.yml'
   workflow_dispatch:
     inputs:
       require_release_signing:

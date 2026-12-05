@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { v4 as uuidv4 } from 'uuid';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { insertCliente, executeQuery } from '../database/database';
+import { executeQuery } from '../database/database';
 import { showToast } from '../components/ui/Toast';
 
 export default function ClienteFormScreen({ navigation, route }) {

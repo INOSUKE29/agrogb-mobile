@@ -40,6 +40,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotifications, type AppNotification } from '../../contexts/NotificationContext';
 import { useBreadcrumbs } from '../../contexts/BreadcrumbContext';
+import { useGlobalRealtimeSync } from '../../hooks/useRealtimeSync';
 import { GlobalBackButton, GlobalBreadcrumb } from '../../components/layout/GlobalNavigation';
 import logo from '../../assets/logo.png';
 
@@ -55,10 +56,12 @@ export default function DashboardLayout() {
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     const [showNotifications, setShowNotifications] = useState(false);
     const [selectedNotification, setSelectedNotification] = useState<AppNotification | null>(null);
-    const isDevPortalUnlocked = sessionStorage.getItem('dev_portal_unlocked') === 'true';
     
     const { markAsRead, markAllAsRead, unreadCount, notifications } = useNotifications();
     const { title: customTitle } = useBreadcrumbs();
+
+    // Mantém o Desktop atualizado ao vivo quando o Mobile sincronizar dados no Supabase
+    useGlobalRealtimeSync(Boolean(user), contextRole || realRole);
 
     // Accordion state
     const [openGroups, setOpenGroups] = useState<string[]>(['Visão Geral', 'Operação Agrícola']);
@@ -83,7 +86,7 @@ export default function DashboardLayout() {
         // Redirecionamento inicial baseado nas permissões do motor granular
         if (user) {
             // Se possui permissão de ver tudo (Admin)
-            if (hasPermission('view_all_clients') || isDevPortalUnlocked) {
+            if (hasPermission('view_all_clients') || contextRole?.toUpperCase() === 'ADMIN') {
                 setRealRole('ADMIN');
             } else if (hasPermission('manage_own_clients')) {
                 // Agrônomo
@@ -472,7 +475,7 @@ export default function DashboardLayout() {
                         </div>
 
                         {/* SELETOR DE SIMULAÇÃO (ADMIN APENAS) */}
-                        {(realRole === 'ADMIN' || hasPermission('view_all_clients') || isDevPortalUnlocked) && (
+                        {(realRole === 'ADMIN' || hasPermission('view_all_clients')) && (
                             <button 
                                 onClick={() => setSimulatedRole(null)}
                                 className={`hidden sm:flex items-center gap-2 px-4 py-2 rounded-xl border border-current/20 font-bold text-sm transition-all ${getBgLightClass()} ${getAccentColorClass()} hover:scale-105`}

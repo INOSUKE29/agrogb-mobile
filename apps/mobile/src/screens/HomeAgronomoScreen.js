@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Dimensions, StatusBar as RNStatusBar, InteractionManager } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import WeatherWidget from '../components/WeatherWidget';
@@ -10,7 +10,6 @@ import SidebarAgronomo from '../components/SidebarAgronomo';
 import { useTheme } from '../theme/ThemeContext';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { useAuth } from '../context/AuthContext';
-import SmartAlerts from '../components/dashboard/SmartAlerts';
 import SyncWorker from '../services/SyncWorker';
 
 const { width } = Dimensions.get('window');

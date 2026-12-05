@@ -1,115 +1,77 @@
 
-import 'react-native-url-polyfill/auto';
-import { createClient } from '@supabase/supabase-js';
-import * as SecureStore from 'expo-secure-store';
 import { executeQuery } from '../database/database';
+import { supabase, getSupabase, testConnection } from './supabaseClient';
+import { SyncWorker, isFinancialTable } from './SyncWorker';
 
-// ⚠️ CHAVES REAIS DO SUPABASE (RECUPERADAS HISTORICAMENTE) ⚠️
-const SUPABASE_URL = 'https://uklygrvibmiknwarzqap.supabase.co';
-const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_6e3KZkbHgcfd_-xaOeIBLA_2AJeN9Ew';
+export { supabase, getSupabase, testConnection };
 
-let supabaseInstance = null;
-
-export const getSupabase = () => {
-    if (!supabaseInstance) {
-        const SecureStoreAdapter = {
-            getItem: (key) => {
-                return SecureStore.getItemAsync(key);
-            },
-            setItem: (key, value) => {
-                SecureStore.setItemAsync(key, value);
-            },
-            removeItem: (key) => {
-                SecureStore.deleteItemAsync(key);
-            },
-        };
-
-        supabaseInstance = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-            auth: {
-                storage: SecureStoreAdapter,
-                autoRefreshToken: true,
-                persistSession: true,
-                detectSessionInUrl: false,
-            },
-        });
-    }
-    return supabaseInstance;
-};
-
-
-// Sincronização Bidirecional via Outbox
+// Sincronização Bidirecional via Outbox — delegada ao motor único SyncWorker
+// (garante sigilo financeiro para AGRONOMO, upload de mídias e soft-delete padronizado)
 export const processOutbox = async () => {
-    const supabase = getSupabase();
-    
-    // Pega itens da fila de postagem cronologicamente (limite de batching para não estourar)
-    const outboxRes = await executeQuery("SELECT * FROM sync_outbox WHERE status = 'PENDENTE' ORDER BY criado_em ASC LIMIT 50");
-    const outbox = [];
-    for (let i = 0; i < outboxRes.rows.length; i++) outbox.push(outboxRes.rows.item(i));
-
-    if (outbox.length === 0) return;
-
-    for (const item of outbox) {
-        try {
-            // Busca o payload mais atual direto da tabela afetada usando o UUID do evento
-            const resData = await executeQuery(`SELECT * FROM ${item.tabela} WHERE uuid = ?`, [item.registro_uuid]);
-            if (resData.rows.length > 0) {
-                const row = resData.rows.item(0);
-                const { id, sync_status, ...cleanRow } = row;
-                
-                // Direto para a tabela nativa sem interceptadores
-                const { error } = await supabase.from(item.tabela).upsert([cleanRow], { onConflict: 'uuid' });
-
-                if (!error) {
-                    await executeQuery(`UPDATE sync_outbox SET status = 'CONCLUIDO' WHERE uuid = ?`, [item.uuid]);
-                    await executeQuery(`UPDATE ${item.tabela} SET sync_status = 1 WHERE uuid = ?`, [item.registro_uuid]);
-                } else {
-                    console.log(`⚠️ Aviso Fila (PostgREST Error):`, error);
-                    await executeQuery("UPDATE sync_outbox SET tentativas = tentativas + 1 WHERE uuid = ?", [item.uuid]);
-                }
-            } else {
-                // Registro não existe mais (pode ter sido hard deleted antes do envio).
-                // Como usamos soft delete (is_deleted = 1), isso não deve ocorrer, mas limpamos o outbox por precaução.
-                await executeQuery(`UPDATE sync_outbox SET status = 'CANCELADO_ORFÃO' WHERE uuid = ?`, [item.uuid]);
-            }
-        } catch (netErr) {
-            console.log(`📡 Falha de Rede na Fila:`, netErr.message || netErr);
-            break; // Se falhou a rede, pausa o processamento da fila para respeitar ordem
-        }
-    }
+    return SyncWorker.processSyncQueue();
 };
 
 export const syncTable = async (tableName) => {
-    const supabase = getSupabase();
+    const client = getSupabase();
 
-    // 2. PULL: Baixa dados novos da nuvem
+    // 2. PULL: Baixa dados novos da nuvem com respeito ao sigilo financeiro e proteção offline
     try {
+        const authContext = await SyncWorker.getAuthenticatedContext();
+        if (!authContext) {
+            return;
+        }
+
+        if (authContext.role === 'AGRONOMO' && isFinancialTable(tableName)) {
+            return;
+        }
+
         const resLast = await executeQuery(`SELECT MAX(last_updated) as max_date FROM ${tableName}`);
         const lastDate = resLast.rows.item(0).max_date || '1970-01-01T00:00:00.000Z';
 
-        const { data, error } = await supabase
+        const { data, error } = await client
             .from(tableName)
             .select('*')
             .gt('last_updated', lastDate);
 
+        if (error) {
+            console.log(`⚠️ Erro no Pull de ${tableName}:`, error.message);
+            return;
+        }
+
         if (data && data.length > 0) {
             const { genericUpsert } = require('../database/database');
-            for (const item of data) {
-                // Marca como sincronizado ao salvar localmente
-                await genericUpsert(tableName, { ...item, sync_status: 1 });
-            }
-            console.log(`📥 Sincronizados ${data.length} registros de ${tableName}`);
-        }
-    } catch (e) { 
-        console.log(`❌ Erro no Pull de ${tableName}:`, e.message);
-    }
-};
+            let appliedCount = 0;
 
-export const testConnection = async () => {
-    try {
-        const supabase = getSupabase();
-        const { data, error } = await supabase.from('profiles').select('id').limit(1);
-        return !error;
+            for (const item of data) {
+                // Proteção Offline-First: não sobrescrever alteração local ainda pendente de envio (sync_status = 0)
+                if (item.uuid) {
+                    try {
+                        const localRes = await executeQuery(
+                            `SELECT sync_status, last_updated FROM ${tableName} WHERE uuid = ?`,
+                            [item.uuid]
+                        );
+                        if (localRes?.rows?.length > 0) {
+                            const localRow = localRes.rows.item(0);
+                            if (localRow.sync_status === 0) {
+                                console.log(
+                                    `🛡️ Pull ignorado para ${tableName}/${item.uuid}: existe alteração local pendente (sync_status=0).`
+                                );
+                                continue;
+                            }
+                        }
+                    } catch {
+                        // Tabela sem coluna sync_status/uuid: segue upsert padrão
+                    }
+                }
+
+                await genericUpsert(tableName, { ...item, sync_status: 1 });
+                appliedCount++;
+            }
+            if (appliedCount > 0) {
+                console.log(`📥 Sincronizados ${appliedCount} registros de ${tableName}`);
+            }
+        }
     } catch (e) {
-        return false;
+        console.log(`❌ Erro no Pull de ${tableName}:`, e.message);
     }
 };

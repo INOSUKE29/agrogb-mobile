@@ -1,24 +1,31 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator, StatusBar, SafeAreaView , KeyboardAvoidingView, Platform} from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
-import { insertVenda, getVendasRecentes, deleteVenda, updateVenda, executeQuery, atualizarEstoque, inserirAlerta } from '../database/database';
-import { SyncWorker } from '../services/SyncWorker';
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
+import {
+    insertVenda,
+    getVendasRecentes,
+    deleteVenda,
+    updateVenda,
+    executeQuery,
+    atualizarEstoque,
+    inserirAlerta,
+} from '../database/database';
+import { SyncWorker } from '../sync';
 import SmartAutocomplete from '../components/common/SmartAutocomplete';
 import { ClientLibraryService, ProductLibraryService } from '../services/LibraryServices';
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useFocusEffect } from '@react-navigation/native';
-import { useTheme } from '../theme/ThemeContext';
-
-// Design System
-import MetricCard from '../components/common/MetricCard';
-import AgroButton from '../components/common/AgroButton';
-import AgroInput from '../components/common/AgroInput';
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroButton,
+    AgroInput,
+    AgroStateView,
+    AGRO_COLORS,
+    AGRO_RADIUS,
+} from '../design-system';
 
 export default function VendasScreen({ navigation }) {
-    const { theme } = useTheme();
-    const activeColors = theme?.colors || {};
-    
     const [cliente, setCliente] = useState('');
     const [produto, setProduto] = useState('');
     const [quantidade, setQuantidade] = useState('');
@@ -26,37 +33,32 @@ export default function VendasScreen({ navigation }) {
     const [observacao, setObservacao] = useState('');
     const [editingUuid, setEditingUuid] = useState(null);
 
-    // Data State
     const [history, setHistory] = useState([]);
     const [summary, setSummary] = useState({ total: 0, count: 0 });
     const [loading, setLoading] = useState(true);
 
-
-
-
-    useFocusEffect(useCallback(() => {
-        loadData();
-    }, []));
-
-    const loadData = async () => {
+    const loadData = useCallback(async () => {
         setLoading(true);
         try {
             const data = await getVendasRecentes();
-            setHistory(data);
+            setHistory(data || []);
 
             const today = new Date().toISOString().split('T')[0];
-            const todaySales = data.filter(v => v.data === today);
-            const total = todaySales.reduce((acc, curr) => acc + (curr.valor * curr.quantidade), 0);
+            const todaySales = (data || []).filter((v) => v.data === today);
+            const total = todaySales.reduce((acc, curr) => acc + curr.valor * curr.quantidade, 0);
             setSummary({ total, count: todaySales.length });
-
         } catch (e) {
             console.error(e);
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
-    const up = (t, setter) => setter(t.toUpperCase());
+    useFocusEffect(
+        useCallback(() => {
+            loadData();
+        }, [loadData])
+    );
 
     const salvar = async () => {
         if (!produto || !quantidade || !valor) {
@@ -71,7 +73,7 @@ export default function VendasScreen({ navigation }) {
             quantidade: parseFloat(quantidade),
             valor: parseFloat(valor),
             observacao: observacao.toUpperCase(),
-            data: new Date().toISOString().split('T')[0]
+            data: new Date().toISOString().split('T')[0],
         };
 
         try {
@@ -81,11 +83,22 @@ export default function VendasScreen({ navigation }) {
                 setEditingUuid(null);
             } else {
                 await insertVenda(dados);
-                
+
                 const finUuid = uuidv4();
+                const nowIso = new Date().toISOString();
                 await executeQuery(
                     'INSERT INTO financeiro_transacoes (uuid, tipo, descricao, valor, vencimento, entidade_nome, categoria, origem_uuid, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)',
-                    [finUuid, 'RECEBER', `VENDA: ${dados.produto}`, dados.valor * dados.quantidade, dados.data, dados.cliente, 'VENDAS', dados.uuid, new Date().toISOString()]
+                    [
+                        finUuid,
+                        'RECEBER',
+                        `VENDA: ${dados.produto}`,
+                        dados.valor * dados.quantidade,
+                        dados.data,
+                        dados.cliente,
+                        'VENDAS',
+                        dados.uuid,
+                        nowIso,
+                    ]
                 );
 
                 SyncWorker.enqueue('financeiro_transacoes', 'INSERT', finUuid, {
@@ -97,18 +110,23 @@ export default function VendasScreen({ navigation }) {
                     entidade_nome: dados.cliente,
                     categoria: 'VENDAS',
                     origem_uuid: dados.uuid,
-                    last_updated: new Date().toISOString(),
-                    is_deleted: 0
+                    last_updated: nowIso,
+                    is_deleted: 0,
                 });
 
-                // Baixa não-bloqueante no estoque de produção
                 const resEstoque = await atualizarEstoque(dados.produto, -dados.quantidade, dados.data);
-                
+
                 if (resEstoque?.ficouNegativo) {
-                    await inserirAlerta('ESTOQUE_NEGATIVO', `O saldo de "${dados.produto}" ficou negativo após a venda de ${dados.quantidade} unidades para ${dados.cliente}. Lembre-se de registrar a colheita.`);
-                    Alert.alert('⚠️ Estoque Insuficiente', `Venda registrada e Contas a Receber gerado! No entanto, o saldo do produto "${dados.produto}" ficou negativo. Lembre-se de dar entrada na colheita.`);
+                    await inserirAlerta(
+                        'ESTOQUE_NEGATIVO',
+                        `O saldo de "${dados.produto}" ficou negativo após a venda de ${dados.quantidade} unidades para ${dados.cliente}. Lembre-se de registrar a colheita.`
+                    );
+                    Alert.alert(
+                        'Estoque Insuficiente',
+                        `Venda registrada e Contas a Receber gerado! No entanto, o saldo do produto "${dados.produto}" ficou negativo.`
+                    );
                 } else {
-                    Alert.alert('✅ Sucesso', 'Venda registrada, estoque atualizado e gerado no Contas a Receber!');
+                    Alert.alert('Sucesso', 'Venda registrada, estoque atualizado e gerado no Contas a Receber!');
                 }
             }
 
@@ -133,99 +151,70 @@ export default function VendasScreen({ navigation }) {
                 onPress: async () => {
                     await deleteVenda(item.uuid);
                     loadData();
-                }
-            }
+                },
+            },
         ]);
     };
 
-    const isDark = true;
-    const textColor = '#FFF';
-    const textMutedColor = '#9CA3AF';
-    const cardBg = '#1F2937';
-    const borderCol = 'rgba(255,255,255,0.05)';
-
-    if (loading) {
-        return (
-            <View style={[styles.loading, { backgroundColor: activeColors.bg || '#F3F4F6' }]}>
-                <ActivityIndicator size="large" color={activeColors.primary || '#10B981'} />
-            </View>
-        );
-    }
-
     return (
-        <SafeAreaView style={{ flex: 1, backgroundColor: activeColors.bg || '#0B121E' }}>
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{flex: 1}}>
-                <View style={[styles.container, { backgroundColor: theme?.colors?.bg || '#0B121E' }]}>
-            <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
-            <LinearGradient colors={['#111827', '#0F172A']} style={styles.header}>
-                <SafeAreaView>
-                    <View style={styles.headerTop}>
-                        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconBtn}>
-                            <Ionicons name="arrow-back" size={22} color="#FFF" />
-                        </TouchableOpacity>
-                        <Text style={styles.headerTitle}>FLUXO DE VENDAS</Text>
-                        <View style={{ width: 38 }} />
-                    </View>
-                    
-                    <View style={styles.summaryRow}>
-                        <MetricCard 
-                            title="Vendas Hoje" 
-                            value={summary.count.toString()} 
-                            icon="cart" 
-                            color="#FFF"
-                            style={styles.summaryCard}
-                        />
-                        <MetricCard 
-                            title="Total R$" 
-                            value={summary.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} 
-                            icon="cash" 
-                            color="#FFF"
-                            style={styles.summaryCard}
-                        />
-                    </View>
-                </SafeAreaView>
-            </LinearGradient>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
+            <BaseInternalScreen
+                title="Fluxo de Vendas"
+                subtitle="Comercialização e contas a receber"
+                roleLabel="Produtor"
+                onBack={() => navigation.goBack()}
+                state={loading ? 'loading' : 'success'}
+            >
+                <View style={styles.summaryRow}>
+                    <AgroCard style={styles.summaryCard}>
+                        <Text style={styles.summaryLabel}>VENDAS HOJE</Text>
+                        <Text style={styles.summaryVal}>{summary.count}</Text>
+                    </AgroCard>
+                    <AgroCard variant="accent" style={styles.summaryCard}>
+                        <Text style={styles.summaryLabel}>TOTAL HOJE</Text>
+                        <Text style={[styles.summaryVal, { color: AGRO_COLORS.primary }]}>
+                            R$ {summary.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </Text>
+                    </AgroCard>
+                </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, paddingBottom: 100 }}>
-                <LinearGradient colors={['#1F2937', '#111827']} style={styles.formCard}>
-                    <Text style={[styles.sectionTitle, { color: textMutedColor }]}>{editingUuid ? 'EDITAR REGISTRO' : 'NOVA VENDA'}</Text>
-                    
-                                        <SmartAutocomplete
+                <AgroCard title={editingUuid ? 'Editar Venda' : 'Nova Venda'} variant="accent" style={styles.formCard}>
+                    <SmartAutocomplete
                         label="Cliente / Parceiro"
                         value={cliente}
-                        onSelect={item => setCliente(item ? item.nome : 'BALCÃO')}
+                        onSelect={(item) => setCliente(item ? item.nome : 'BALCÃO')}
                         service={ClientLibraryService}
                         title="SELECIONAR CLIENTE"
-                        placeholder="SELECIONAR OU BALCÃO..."
+                        placeholder="Selecionar ou balcão..."
                         icon="people-outline"
                         quickAddFields={[
                             { key: 'nome', label: 'NOME DO CLIENTE', placeholder: 'Ex: Bruno Santos' },
-                            { key: 'telefone', label: 'TELEFONE', placeholder: 'Ex: (11) 99999-9999' }
+                            { key: 'telefone', label: 'TELEFONE', placeholder: 'Ex: (11) 99999-9999' },
                         ]}
                     />
 
                     <SmartAutocomplete
-                        label="Produto Sold *"
+                        label="Produto *"
                         value={produto}
-                        onSelect={item => {
+                        onSelect={(item) => {
                             setProduto(item ? item.nome : '');
                             if (item?.preco_venda) setValor(String(item.preco_venda));
                         }}
                         service={ProductLibraryService}
                         filterType="PRODUTO"
                         title="SELECIONAR PRODUTO"
-                        placeholder="SELECIONAR PRODUTO..."
+                        placeholder="Selecionar produto..."
                         icon="cube-outline"
                         quickAddFields={[
                             { key: 'nome', label: 'NOME DO PRODUTO', placeholder: 'Ex: Café Moído' },
                             { key: 'tipo', label: 'TIPO', placeholder: 'Ex: PRODUTO', defaultValue: 'PRODUTO' },
-                            { key: 'unidade', label: 'UNIDADE DO PRODUTO', placeholder: 'Ex: KG', defaultValue: 'KG' }
+                            { key: 'unidade', label: 'UNIDADE', placeholder: 'Ex: KG', defaultValue: 'KG' },
                         ]}
                     />
 
                     <View style={styles.row}>
-                        <View style={{ flex: 1, marginRight: 10 }}>
-                            <AgroInput 
+                        <View style={styles.col}>
+                            <AgroInput
                                 label="Qtd *"
                                 value={quantidade}
                                 onChangeText={setQuantidade}
@@ -233,9 +222,9 @@ export default function VendasScreen({ navigation }) {
                                 keyboardType="decimal-pad"
                             />
                         </View>
-                        <View style={{ flex: 1 }}>
-                            <AgroInput 
-                                label="Valor Unit. R$ *"
+                        <View style={styles.col}>
+                            <AgroInput
+                                label="Valor Unit. (R$) *"
                                 value={valor}
                                 onChangeText={setValor}
                                 placeholder="0.00"
@@ -244,88 +233,92 @@ export default function VendasScreen({ navigation }) {
                         </View>
                     </View>
 
-                    <AgroInput 
+                    <AgroInput
                         label="Observação"
                         value={observacao}
-                        onChangeText={(t) => up(t, setObservacao)}
-                        placeholder="DETALHES ADICIONAIS..."
-                        icon="document-text"
-                        style={{ marginBottom: 20 }}
+                        onChangeText={(t) => setObservacao(t.toUpperCase())}
+                        placeholder="Detalhes adicionais..."
+                        icon="document-text-outline"
                     />
 
-                    <AgroButton 
-                        title={editingUuid ? "SALVAR ALTERAÇÕES" : "REGISTRAR VENDA"}
+                    <AgroButton
+                        title={editingUuid ? 'Salvar Alterações' : 'Registrar Venda'}
+                        icon="checkmark-circle-outline"
                         onPress={salvar}
                         variant={editingUuid ? 'secondary' : 'primary'}
                     />
-                </LinearGradient>
+                </AgroCard>
 
-                <Text style={[styles.historyTitle, { color: textColor }]}>HISTÓRICO RECENTE</Text>
-                {history.map(item => (
-                    <LinearGradient colors={['#1F2937', '#111827']} key={item.uuid} style={styles.historyCard}>
-                        <View style={styles.historyContent}>
-                            <View style={[styles.historyIcon, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#F9FAFB' }]}>
-                                <Ionicons name="receipt" size={20} color={activeColors.primary || '#10B981'} />
-                            </View>
-                            <View style={{ flex: 1 }}>
-                                <Text style={[styles.hProd, { color: textColor }]}>{item.produto}</Text>
-                                <Text style={[styles.hSub, { color: textMutedColor }]}>{item.cliente} • {new Date(item.data).toLocaleDateString('pt-BR')}</Text>
-                                <Text style={[styles.hVal, { color: activeColors.primary || '#10B981' }]}>{item.quantidade} x R$ {item.valor.toFixed(2)}</Text>
-                            </View>
-                            <View style={styles.historyActions}>
-                                <TouchableOpacity 
-                                    onPress={() => handleDelete(item)} 
-                                    style={[styles.actionBtn, { backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#FEF2F2' }]}
-                                >
-                                    <Ionicons name="trash-outline" size={18} color={activeColors.error || '#EF4444'} />
+                <Text style={styles.historyTitle}>HISTÓRICO RECENTE</Text>
+                {history.length === 0 ? (
+                    <AgroStateView
+                        state="empty"
+                        title="Nenhuma venda registrada"
+                        description="Suas vendas lançadas aparecerão aqui e no Contas a Receber."
+                    />
+                ) : (
+                    history.map((item) => (
+                        <AgroCard key={item.uuid} style={styles.historyCard}>
+                            <View style={styles.historyRow}>
+                                <View style={styles.historyIcon}>
+                                    <Ionicons name="receipt-outline" size={20} color={AGRO_COLORS.primary} />
+                                </View>
+                                <View style={styles.flex}>
+                                    <Text style={styles.hProd}>{item.produto}</Text>
+                                    <Text style={styles.hSub}>
+                                        {item.cliente} • {item.data ? new Date(item.data).toLocaleDateString('pt-BR') : ''}
+                                    </Text>
+                                    <Text style={styles.hVal}>
+                                        {item.quantidade} x R$ {Number(item.valor || 0).toFixed(2)}
+                                    </Text>
+                                </View>
+                                <TouchableOpacity onPress={() => handleDelete(item)} style={styles.deleteBtn}>
+                                    <Ionicons name="trash-outline" size={18} color={AGRO_COLORS.danger} />
                                 </TouchableOpacity>
                             </View>
-                        </View>
-                    </LinearGradient>
-                ))}
-            </ScrollView>
-
-            
-        </View>
-            </KeyboardAvoidingView>
-        </SafeAreaView>
+                        </AgroCard>
+                    ))
+                )}
+            </BaseInternalScreen>
+        </KeyboardAvoidingView>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
-    loading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    header: { paddingTop: 40, paddingBottom: 25, paddingHorizontal: 20, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
-    headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-    headerTitle: { fontSize: 16, fontWeight: '900', color: '#FFF', letterSpacing: 1 },
-    iconBtn: {
+    flex: { flex: 1 },
+    summaryRow: { flexDirection: 'row', gap: 10 },
+    summaryCard: { flex: 1, alignItems: 'center', paddingVertical: 14 },
+    summaryLabel: { fontSize: 10, fontWeight: '800', color: AGRO_COLORS.textMuted },
+    summaryVal: { fontSize: 19, fontWeight: '800', color: AGRO_COLORS.textPrimary, marginTop: 4 },
+    formCard: { gap: 12 },
+    row: { flexDirection: 'row', gap: 10 },
+    col: { flex: 1 },
+    historyTitle: {
+        fontSize: 11,
+        fontWeight: '800',
+        color: AGRO_COLORS.primary,
+        letterSpacing: 0.7,
+        marginTop: 6,
+    },
+    historyCard: { padding: 14 },
+    historyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    historyIcon: {
+        width: 42,
+        height: 42,
+        borderRadius: AGRO_RADIUS.sm,
+        backgroundColor: AGRO_COLORS.primarySoftBg,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    hProd: { fontSize: 14.5, fontWeight: '800', color: AGRO_COLORS.textPrimary },
+    hSub: { fontSize: 12, color: AGRO_COLORS.textSecondary, marginTop: 2 },
+    hVal: { fontSize: 13, fontWeight: '800', color: AGRO_COLORS.primary, marginTop: 3 },
+    deleteBtn: {
         width: 38,
         height: 38,
-        borderRadius: 12,
-        backgroundColor: 'rgba(255, 255, 255, 0.15)',
-        justifyContent: 'center',
+        borderRadius: AGRO_RADIUS.sm,
+        backgroundColor: AGRO_COLORS.dangerBg,
         alignItems: 'center',
+        justifyContent: 'center',
     },
-    summaryRow: { flexDirection: 'row', gap: 10 },
-    summaryCard: { flex: 1, height: 90, marginHorizontal: 0 },
-    sectionTitle: { fontSize: 10, fontWeight: '900', letterSpacing: 1, marginBottom: 15 },
-    formCard: { padding: 20, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
-    row: { flexDirection: 'row' },
-    historyTitle: { fontSize: 12, fontWeight: '900', letterSpacing: 1, marginTop: 25, marginBottom: 15, marginLeft: 5 },
-    historyCard: { marginBottom: 12, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
-    historyContent: { flexDirection: 'row', alignItems: 'center', padding: 15 },
-    historyIcon: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 15 },
-    hProd: { fontSize: 14, fontWeight: 'bold' },
-    hSub: { fontSize: 11, marginTop: 2 },
-    hVal: { fontSize: 12, fontWeight: '900', marginTop: 4 },
-    historyActions: { marginLeft: 10 },
-    actionBtn: { padding: 8, borderRadius: 8 },
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
-    modalBg: { borderTopLeftRadius: 24, borderTopRightRadius: 24, height: '80%', padding: 20 },
-    modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-    modalTitle: { fontSize: 16, fontWeight: '900' },
-    searchBar: { padding: 12, borderRadius: 12, marginBottom: 10, fontSize: 14 },
-    itemRow: { paddingVertical: 15, borderBottomWidth: 1 },
-    itemText: { fontSize: 14, fontWeight: 'bold' },
-    itemSub: { fontSize: 10 }
 });

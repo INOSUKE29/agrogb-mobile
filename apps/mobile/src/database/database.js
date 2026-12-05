@@ -10,6 +10,8 @@ export const setCurrentUserUuid = (uuid) => {
     currentUserUuid = uuid;
 };
 
+const AUDIT_EXCLUDED_TABLES = new Set(['AUDIT_LOGS', 'SYNC_OUTBOX', 'SCHEMA_MIGRATIONS']);
+
 // Função auxiliar para promissificar o executeSql
 export const executeQuery = (sql, params = []) => {
     return new Promise((resolve, reject) => {
@@ -23,17 +25,18 @@ export const executeQuery = (sql, params = []) => {
                 sql,
                 params,
                 (_, result) => {
-                    // Log de Auditoria Automático
+                    // Log de Auditoria Automático (ignora tabelas técnicas internas para evitar sobrecarga de I/O)
                     const upperSql = sql.toUpperCase().trim();
                     if (upperSql.startsWith('INSERT') || upperSql.startsWith('UPDATE') || upperSql.startsWith('DELETE')) {
                         const tableMatch = upperSql.match(/(?:INSERT INTO|UPDATE|FROM)\s+([a-zA-Z0-9_]+)/);
                         const table = tableMatch ? tableMatch[1] : 'UNKNOWN';
-                        const action = upperSql.startsWith('INSERT') ? 'INSERT' : upperSql.startsWith('UPDATE') ? 'UPDATE' : 'DELETE';
-                        
-                        tx.executeSql(
-                            'INSERT INTO audit_logs (usuario_uuid, acao, tabela, detalhes, data) VALUES (?, ?, ?, ?, ?)',
-                            [currentUserUuid, action, table, `SQL: ${sql.substring(0, 100)}...`, new Date().toISOString()]
-                        );
+                        if (!AUDIT_EXCLUDED_TABLES.has(table)) {
+                            const action = upperSql.startsWith('INSERT') ? 'INSERT' : upperSql.startsWith('UPDATE') ? 'UPDATE' : 'DELETE';
+                            tx.executeSql(
+                                'INSERT INTO audit_logs (usuario_uuid, acao, tabela, detalhes, data) VALUES (?, ?, ?, ?, ?)',
+                                [currentUserUuid, action, table, `SQL: ${sql.substring(0, 100)}...`, new Date().toISOString()]
+                            );
+                        }
                     }
                     resolve(result);
                 },

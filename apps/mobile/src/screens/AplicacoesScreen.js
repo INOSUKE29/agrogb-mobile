@@ -1,22 +1,26 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, FlatList, StatusBar, SafeAreaView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, FlatList } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../theme/ThemeContext';
+import { useFocusEffect } from '@react-navigation/native';
 import { executeQuery } from '../database/database';
 import { ManejoService } from '../services/ManejoService';
-import { useFocusEffect } from '@react-navigation/native';
-import Card from '../components/common/Card';
-import AgroButton from '../components/common/AgroButton';
-import AgroInput from '../components/common/AgroInput';
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroButton,
+    AgroInput,
+    AgroStateView,
+    AGRO_COLORS,
+    AGRO_RADIUS,
+} from '../design-system';
 
 export default function AplicacoesScreen({ navigation, isTabbed }) {
-    const { theme } = useTheme();
-    const activeColors = theme?.colors || {};
-    
     const [talhoes, setTalhoes] = useState([]);
     const [history, setHistory] = useState([]);
     const [modalTalhao, setModalTalhao] = useState(false);
-    
+    const [modalProduto, setModalProduto] = useState(false);
+    const [produtosCatalogo, setProdutosCatalogo] = useState([]);
+
     const [form, setForm] = useState({
         talhao_uuid: '',
         talhao_nome: '',
@@ -27,19 +31,12 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
         volume_calda_l: '',
         carencia_dias: '7',
         area_hectares: 0,
-        preco_unitario: 0
+        preco_unitario: 0,
     });
-    
-    const [modalProduto, setModalProduto] = useState(false);
-    const [produtosCatalogo, setProdutosCatalogo] = useState([]);
 
-    useFocusEffect(useCallback(() => {
-        loadData();
-    }, []));
-
-    const loadData = async () => {
+    const loadData = useCallback(async () => {
         try {
-            const resT = await executeQuery('SELECT uuid, nome, area_hectares FROM talhoes WHERE is_deleted = 0');
+            const resT = await executeQuery('SELECT uuid, nome, area_ha as area_hectares FROM talhoes WHERE is_deleted = 0');
             const rowsT = [];
             for (let i = 0; i < resT.rows.length; i++) rowsT.push(resT.rows.item(i));
             setTalhoes(rowsT);
@@ -55,201 +52,287 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
             for (let i = 0; i < resH.rows.length; i++) rowsH.push(resH.rows.item(i));
             setHistory(rowsH);
 
-            // Buscar produtos do catálogo aprovado
-            const resP = await executeQuery("SELECT uuid, nome_comercial as nome, preco_unitario FROM cadastro WHERE is_deleted = 0");
+            const resP = await executeQuery('SELECT uuid, nome, preco_unitario FROM cadastro WHERE is_deleted = 0');
             const rowsP = [];
             for (let i = 0; i < resP.rows.length; i++) rowsP.push(resP.rows.item(i));
             setProdutosCatalogo(rowsP);
-        } catch (e) { console.error(e); }
-    };
+        } catch (e) {
+            console.error(e);
+        }
+    }, []);
+
+    useFocusEffect(
+        useCallback(() => {
+            loadData();
+        }, [loadData])
+    );
 
     const handleSave = async () => {
-        if (!form.talhao_uuid || !form.produto_nome) return Alert.alert('Aviso', 'Preencha o talhão e o produto.');
+        if (!form.talhao_uuid || !form.produto_nome) {
+            return Alert.alert('Aviso', 'Preencha o talhão e o produto.');
+        }
         try {
             const res = await ManejoService.registrarManejo(form);
             if (res.success) {
-                Alert.alert('Sucesso', `Aplicação registrada. Liberado para colheita em: ${res.dataLibStr.split('-').reverse().join('/')}`);
-                setForm({ talhao_uuid: '', talhao_nome: '', produto_nome: '', praga_alvo: '', dose_ha: '', volume_calda_l: '', carencia_dias: '7', area_hectares: 0, preco_unitario: 0 });
+                Alert.alert(
+                    'Sucesso',
+                    `Aplicação registrada. Liberado para colheita em: ${res.dataLibStr.split('-').reverse().join('/')}`
+                );
+                setForm({
+                    talhao_uuid: '',
+                    talhao_nome: '',
+                    produto_nome: '',
+                    produto_uuid: '',
+                    praga_alvo: '',
+                    dose_ha: '',
+                    volume_calda_l: '',
+                    carencia_dias: '7',
+                    area_hectares: 0,
+                    preco_unitario: 0,
+                });
                 loadData();
             } else {
                 Alert.alert('Erro', res.error || 'Falha ao salvar aplicação.');
             }
-        } catch (e) { Alert.alert('Erro', 'Falha ao salvar aplicação.'); }
+        } catch {
+            Alert.alert('Erro', 'Falha ao salvar aplicação.');
+        }
     };
 
-    const isDark = theme?.theme_mode === 'dark';
-    const textColor = activeColors.text || '#1E293B';
-    const textMutedColor = activeColors.textMuted || '#64748B';
-    const cardBg = activeColors.card || '#FFFFFF';
-    const borderCol = activeColors.border || 'rgba(0,0,0,0.1)';
+    const bodyContent = (
+        <>
+            <AgroCard title="Nova Aplicação" subtitle="Defensivos, bioestimulantes e carência" variant="accent" style={styles.formCard}>
+                <TouchableOpacity style={styles.selectBtn} onPress={() => setModalTalhao(true)}>
+                    <Text style={[styles.selectText, !form.talhao_nome && styles.selectPlaceholder]}>
+                        {form.talhao_nome || 'Selecionar Talhão / Área *'}
+                    </Text>
+                    <Ionicons name="location-outline" size={20} color={AGRO_COLORS.primary} />
+                </TouchableOpacity>
 
-    return (
-        <View style={[styles.container, { backgroundColor: activeColors.bg || '#F3F4F6' }]}>
-            <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
-            {!isTabbed && (
-                <LinearGradient colors={[activeColors.warning || '#F59E0B', activeColors.warningDeep || '#D97706']} style={styles.header}>
-                    <SafeAreaView>
-                        <View style={styles.headerTop}>
-                            <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconBtn}>
-                                <Ionicons name="arrow-back" size={22} color="#FFF" />
-                            </TouchableOpacity>
-                            <Text style={styles.headerTitle}>APLICAÇÃO DE DEFENSIVOS</Text>
-                            <View style={{ width: 38 }} />
-                        </View>
-                        <Text style={styles.headerSub}>Controle fitossanitário e carência de colheita</Text>
-                    </SafeAreaView>
-                </LinearGradient>
-            )}
+                <TouchableOpacity style={styles.selectBtn} onPress={() => setModalProduto(true)}>
+                    <Text style={[styles.selectText, !form.produto_nome && styles.selectPlaceholder]}>
+                        {form.produto_nome || 'Selecionar Produto (Cadastro) *'}
+                    </Text>
+                    <Ionicons name="flask-outline" size={20} color={AGRO_COLORS.primary} />
+                </TouchableOpacity>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20 }}>
-                <Card style={styles.formCard}>
-                    <Text style={[styles.sectionTitle, { color: textMutedColor }]}>NOVA APLICAÇÃO</Text>
-                    
-                    <TouchableOpacity 
-                        style={[styles.selectBtn, { backgroundColor: cardBg, borderColor: borderCol, borderWidth: isDark ? 1 : 1 }]} 
-                        onPress={() => setModalTalhao(true)}
-                    >
-                        <Text style={[styles.selectText, { color: form.talhao_nome ? textColor : textMutedColor }]}>
-                            {form.talhao_nome || "SELECIONAR TALHÃO / ÁREA..."}
-                        </Text>
-                        <Ionicons name="location-outline" size={20} color={textMutedColor} />
-                    </TouchableOpacity>
+                <AgroInput
+                    label="Praga Alvo / Motivo"
+                    placeholder="Ex: Ácaro, Preventivo..."
+                    value={form.praga_alvo}
+                    onChangeText={(t) => setForm({ ...form, praga_alvo: t })}
+                />
 
-                    <TouchableOpacity 
-                        style={[styles.selectBtn, { backgroundColor: cardBg, borderColor: borderCol, borderWidth: isDark ? 1 : 1 }]} 
-                        onPress={() => setModalProduto(true)}
-                    >
-                        <Text style={[styles.selectText, { color: form.produto_nome ? textColor : textMutedColor }]}>
-                            {form.produto_nome || "SELECIONAR PRODUTO (CADASTRO)..."}
-                        </Text>
-                        <Ionicons name="flask-outline" size={20} color={textMutedColor} />
-                    </TouchableOpacity>
-
-                    <AgroInput label="PRAGA ALVO / MOTIVO" value={form.praga_alvo} onChangeText={t => setForm({...form, praga_alvo: t})} />
-
-                    <View style={styles.row}>
-                        <View style={{ flex: 1, marginRight: 10 }}>
-                            <AgroInput label="DOSE / HA" value={form.dose_ha} keyboardType="numeric" onChangeText={t => setForm({...form, dose_ha: t})} />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                            <AgroInput label="CARENCIA (DIAS)" value={form.carencia_dias} keyboardType="numeric" onChangeText={t => setForm({...form, carencia_dias: t})} />
-                        </View>
+                <View style={styles.row}>
+                    <View style={styles.col}>
+                        <AgroInput
+                            label="Dose / ha"
+                            placeholder="0.0"
+                            value={form.dose_ha}
+                            keyboardType="numeric"
+                            onChangeText={(t) => setForm({ ...form, dose_ha: t })}
+                        />
                     </View>
+                    <View style={styles.col}>
+                        <AgroInput
+                            label="Carência (dias)"
+                            placeholder="7"
+                            value={form.carencia_dias}
+                            keyboardType="numeric"
+                            onChangeText={(t) => setForm({ ...form, carencia_dias: t })}
+                        />
+                    </View>
+                </View>
 
-                    <AgroButton title="REGISTRAR APLICAÇÃO" onPress={handleSave} />
-                </Card>
+                <AgroButton title="Registrar Aplicação" icon="shield-checkmark-outline" onPress={handleSave} />
+            </AgroCard>
 
-                <Text style={[styles.historyTitle, { color: textColor }]}>HISTÓRICO DE MANEJO</Text>
-                {history.map(item => (
-                    <Card key={item.uuid} style={styles.histCard}>
+            <Text style={styles.historyTitle}>HISTÓRICO DE MANEJO</Text>
+            {history.length === 0 ? (
+                <AgroStateView
+                    state="empty"
+                    title="Nenhuma aplicação registrada"
+                    description="As aplicações registradas aparecerão aqui com a data de liberação de colheita."
+                />
+            ) : (
+                history.map((item) => (
+                    <AgroCard key={item.uuid} variant="amber" style={styles.histCard}>
                         <View style={styles.histRow}>
-                            <View style={[styles.histIcon, { backgroundColor: isDark ? 'rgba(245, 158, 11, 0.12)' : '#FFF7ED' }]}>
-                                <Ionicons name="shield-checkmark-outline" size={20} color={activeColors.warning || '#F59E0B'} />
+                            <View style={styles.histIcon}>
+                                <Ionicons name="shield-checkmark-outline" size={20} color={AGRO_COLORS.amberDark} />
                             </View>
-                            <View style={{ flex: 1 }}>
-                                <Text style={[styles.histTalhao, { color: textColor }]}>{item.talhao_nome}</Text>
-                                <Text style={[styles.histProd, { color: activeColors.warning || '#D97706' }]}>{item.produto_nome}</Text>
-                                <Text style={[styles.histCarencia, { color: textMutedColor }]}>Carência: {item.carencia_dias} dias • Liberação: {item.data_liberacao.split('-').reverse().join('/')}</Text>
+                            <View style={styles.flex}>
+                                <Text style={styles.histTalhao}>{item.talhao_nome || 'Talhão'}</Text>
+                                <Text style={styles.histProd}>{item.produto_nome}</Text>
+                                <Text style={styles.histCarencia}>
+                                    Carência: {item.carencia_dias} dias • Liberação:{' '}
+                                    {(item.data_liberacao || '').split('-').reverse().join('/')}
+                                </Text>
                             </View>
-                            <View style={[styles.statusBadge, { backgroundColor: isDark ? 'rgba(245, 158, 11, 0.12)' : '#FEF3C7' }]}>
-                                <Text style={[styles.statusText, { color: isDark ? '#FBBF24' : '#D97706' }]}>ATIVO</Text>
+                            <View style={styles.statusBadge}>
+                                <Text style={styles.statusText}>ATIVO</Text>
                             </View>
                         </View>
-                    </Card>
-                ))}
-            </ScrollView>
+                    </AgroCard>
+                ))
+            )}
 
             <Modal visible={modalTalhao} animationType="fade" transparent>
                 <View style={styles.overlay}>
-                    <View style={[styles.modal, { backgroundColor: cardBg }]}>
-                        <Text style={[styles.modalTitle, { color: textColor }]}>SELECIONAR ÁREA</Text>
+                    <View style={styles.modal}>
+                        <Text style={styles.modalTitle}>Selecionar Área</Text>
                         <FlatList
                             data={talhoes}
-                            keyExtractor={i => i.uuid}
-                            initialNumToRender={8}
-                            maxToRenderPerBatch={10}
-                            windowSize={5}
-                            removeClippedSubviews={true}
+                            keyExtractor={(i) => i.uuid}
                             renderItem={({ item }) => (
-                                <TouchableOpacity 
-                                    key={item.uuid} 
-                                    style={styles.modalItem} 
+                                <TouchableOpacity
+                                    style={styles.modalItem}
                                     onPress={() => {
-                                        setForm({ ...form, talhao_uuid: item.uuid, talhao_nome: item.nome, area_hectares: item.area_hectares || 1 });
+                                        setForm({
+                                            ...form,
+                                            talhao_uuid: item.uuid,
+                                            talhao_nome: item.nome,
+                                            area_hectares: item.area_hectares || 1,
+                                        });
                                         setModalTalhao(false);
                                     }}
                                 >
-                                    <Text style={[styles.talhaoText, { color: textColor }]}>{item.nome}</Text>
-                                    <Ionicons name="chevron-forward" size={16} color={textMutedColor} />
+                                    <Text style={styles.modalItemText}>{item.nome}</Text>
+                                    <Ionicons name="chevron-forward" size={18} color={AGRO_COLORS.textMuted} />
                                 </TouchableOpacity>
                             )}
+                            ListEmptyComponent={
+                                <Text style={styles.emptyModal}>Nenhum talhão cadastrado.</Text>
+                            }
                         />
-                        <AgroButton title="FECHAR" variant="secondary" onPress={() => setModalTalhao(false)} />
+                        <AgroButton title="Fechar" variant="secondary" onPress={() => setModalTalhao(false)} />
                     </View>
                 </View>
             </Modal>
 
             <Modal visible={modalProduto} animationType="fade" transparent>
                 <View style={styles.overlay}>
-                    <View style={[styles.modal, { backgroundColor: cardBg }]}>
-                        <Text style={[styles.modalTitle, { color: textColor }]}>CADASTRO DE PRODUTOS</Text>
+                    <View style={styles.modal}>
+                        <Text style={styles.modalTitle}>Selecionar Produto</Text>
                         <FlatList
                             data={produtosCatalogo}
-                            keyExtractor={i => i.uuid.toString()}
+                            keyExtractor={(i) => String(i.uuid)}
                             renderItem={({ item }) => (
-                                <TouchableOpacity 
-                                    key={item.uuid} 
-                                    style={styles.modalItem} 
+                                <TouchableOpacity
+                                    style={styles.modalItem}
                                     onPress={() => {
-                                        setForm({ ...form, produto_nome: item.nome, produto_uuid: item.uuid, preco_unitario: item.preco_unitario || 0 });
+                                        setForm({
+                                            ...form,
+                                            produto_nome: item.nome,
+                                            produto_uuid: item.uuid,
+                                            preco_unitario: item.preco_unitario || 0,
+                                        });
                                         setModalProduto(false);
                                     }}
                                 >
-                                    <Text style={[styles.talhaoText, { color: textColor }]}>{item.nome}</Text>
-                                    <Ionicons name="checkmark-circle-outline" size={16} color={textMutedColor} />
+                                    <Text style={styles.modalItemText}>{item.nome}</Text>
+                                    <Ionicons name="checkmark-circle-outline" size={18} color={AGRO_COLORS.primary} />
                                 </TouchableOpacity>
                             )}
-                            ListEmptyComponent={<Text style={{textAlign:'center', padding: 20, color: textMutedColor}}>Nenhum produto cadastrado na Biblioteca.</Text>}
+                            ListEmptyComponent={
+                                <Text style={styles.emptyModal}>Nenhum produto cadastrado na Biblioteca.</Text>
+                            }
                         />
-                        <AgroButton title="FECHAR" variant="secondary" onPress={() => setModalProduto(false)} />
+                        <AgroButton title="Fechar" variant="secondary" onPress={() => setModalProduto(false)} />
                     </View>
                 </View>
             </Modal>
-        </View>
+        </>
+    );
+
+    if (isTabbed) {
+        return (
+            <ScrollView
+                style={styles.tabbedContainer}
+                contentContainerStyle={styles.tabbedBody}
+                showsVerticalScrollIndicator={false}
+            >
+                {bodyContent}
+            </ScrollView>
+        );
+    }
+
+    return (
+        <BaseInternalScreen
+            title="Aplicações em Campo"
+            subtitle="Controle fitossanitário e carência"
+            roleLabel="Produtor"
+            onBack={() => navigation.goBack()}
+        >
+            {bodyContent}
+        </BaseInternalScreen>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
-    header: { paddingTop: 40, paddingBottom: 25, paddingHorizontal: 20, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
-    headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-    headerTitle: { fontSize: 16, fontWeight: '900', color: '#FFF', letterSpacing: 1 },
-    headerSub: { fontSize: 12, color: 'rgba(255,255,255,0.85)', fontWeight: '600', textAlign: 'center' },
-    iconBtn: {
-        width: 38,
-        height: 38,
-        borderRadius: 12,
-        backgroundColor: 'rgba(255, 255, 255, 0.15)',
-        justifyContent: 'center',
+    flex: { flex: 1 },
+    tabbedContainer: { flex: 1, backgroundColor: AGRO_COLORS.background },
+    tabbedBody: { padding: 18, paddingBottom: 40, gap: 14 },
+    formCard: { gap: 12 },
+    selectBtn: {
+        minHeight: 50,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
         alignItems: 'center',
+        backgroundColor: AGRO_COLORS.surface,
+        borderWidth: 1.5,
+        borderColor: AGRO_COLORS.borderInput,
+        borderRadius: AGRO_RADIUS.input,
+        paddingHorizontal: 14,
     },
-    formCard: { padding: 20 },
-    sectionTitle: { fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 15 },
-    selectBtn: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderRadius: 15, padding: 15, marginBottom: 15 },
-    selectText: { fontSize: 13, fontWeight: '800' },
-    row: { flexDirection: 'row' },
-    historyTitle: { fontSize: 12, fontWeight: '900', letterSpacing: 1, marginTop: 25, marginBottom: 15 },
-    histCard: { marginBottom: 10, padding: 15 },
-    histRow: { flexDirection: 'row', alignItems: 'center' },
-    histIcon: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 15 },
-    histTalhao: { fontSize: 14, fontWeight: 'bold' },
-    histProd: { fontSize: 11, fontWeight: '900', marginTop: 2 },
-    histCarencia: { fontSize: 10, marginTop: 2 },
-    statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
-    statusText: { fontSize: 9, fontWeight: '900' },
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 25 },
-    modal: { borderRadius: 25, padding: 25, maxHeight: '80%' },
-    modalTitle: { fontSize: 16, fontWeight: '900', marginBottom: 20, textAlign: 'center' },
-    talhaoItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 15, borderBottomWidth: 1 },
-    talhaoText: { fontSize: 14, fontWeight: '800' }
+    selectText: { fontSize: 15, fontWeight: '700', color: AGRO_COLORS.textPrimary },
+    selectPlaceholder: { color: AGRO_COLORS.textMuted, fontWeight: '500' },
+    row: { flexDirection: 'row', gap: 10 },
+    col: { flex: 1 },
+    historyTitle: {
+        fontSize: 11,
+        fontWeight: '800',
+        color: AGRO_COLORS.primary,
+        letterSpacing: 0.7,
+        marginTop: 6,
+    },
+    histCard: { padding: 14 },
+    histRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    histIcon: {
+        width: 40,
+        height: 40,
+        borderRadius: AGRO_RADIUS.sm,
+        backgroundColor: AGRO_COLORS.amberSoft,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    histTalhao: { fontSize: 14.5, fontWeight: '800', color: AGRO_COLORS.textPrimary },
+    histProd: { fontSize: 12.5, fontWeight: '800', color: AGRO_COLORS.amberDark, marginTop: 2 },
+    histCarencia: { fontSize: 11.5, color: AGRO_COLORS.textSecondary, marginTop: 2 },
+    statusBadge: {
+        backgroundColor: AGRO_COLORS.amberSoft,
+        paddingHorizontal: 9,
+        paddingVertical: 4,
+        borderRadius: AGRO_RADIUS.pill,
+    },
+    statusText: { fontSize: 10, fontWeight: '800', color: AGRO_COLORS.amberDark },
+    overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: 20 },
+    modal: {
+        backgroundColor: AGRO_COLORS.surface,
+        borderRadius: AGRO_RADIUS.sheet,
+        padding: 22,
+        maxHeight: '78%',
+        gap: 12,
+    },
+    modalTitle: { fontSize: 18, fontWeight: '800', color: AGRO_COLORS.textPrimary, textAlign: 'center' },
+    modalItem: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: 14,
+        borderBottomWidth: 1,
+        borderBottomColor: AGRO_COLORS.divider,
+    },
+    modalItemText: { fontSize: 15, fontWeight: '700', color: AGRO_COLORS.textPrimary },
+    emptyModal: { textAlign: 'center', padding: 20, color: AGRO_COLORS.textMuted },
 });

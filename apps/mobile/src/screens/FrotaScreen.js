@@ -1,60 +1,95 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, Alert } from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
-import { getMaquinas, updateMaquinaRevisao, deleteMaquina, insertManutencaoFrota } from '../database/database';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../theme/ThemeContext';
 import { useFocusEffect } from '@react-navigation/native';
+import { getMaquinas, updateMaquinaRevisao, deleteMaquina, insertManutencaoFrota } from '../database/database';
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroButton,
+    AgroInput,
+    AgroStateView,
+    AGRO_COLORS,
+    AGRO_RADIUS,
+    AGRO_SHADOWS,
+} from '../design-system';
 
-// Design System
-import Card from '../components/common/Card';
-import MetricCard from '../components/common/MetricCard';
-import AgroButton from '../components/common/AgroButton';
-import AgroInput from '../components/common/AgroInput';
+const getStatusStyle = (h, r) => {
+    const diff = r - h;
+    if (diff < 0) {
+        return {
+            bg: AGRO_COLORS.dangerBg,
+            text: AGRO_COLORS.danger,
+            label: 'ATRASADO',
+            bar: AGRO_COLORS.danger,
+            cardVariant: 'danger',
+        };
+    }
+    if (diff < r * 0.15) {
+        return {
+            bg: AGRO_COLORS.amberSoft,
+            text: AGRO_COLORS.amberDark,
+            label: 'ATENÇÃO',
+            bar: AGRO_COLORS.amber,
+            cardVariant: 'amber',
+        };
+    }
+    return {
+        bg: AGRO_COLORS.primarySoftBadge,
+        text: AGRO_COLORS.primary,
+        label: 'EM DIA',
+        bar: AGRO_COLORS.primary,
+        cardVariant: 'accent',
+    };
+};
 
 export default function FrotaScreen({ navigation }) {
-    const { theme } = useTheme();
-    const isDark = theme?.theme_mode === 'dark';
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
 
-    // Modals
     const [serviceModalVisible, setServiceModalVisible] = useState(false);
     const [updateModalVisible, setUpdateModalVisible] = useState(false);
 
-    // Form States
     const [selectedId, setSelectedId] = useState(null);
     const [servicoDesc, setServicoDesc] = useState('');
     const [servicoValor, setServicoValor] = useState('');
     const [novoHorimetro, setNovoHorimetro] = useState('');
 
-    useFocusEffect(useCallback(() => { loadData(); }, []));
-
-    const up = (t, setter) => setter(t.toUpperCase());
-
-    const loadData = async () => {
+    const loadData = useCallback(async () => {
         setLoading(true);
-        try { 
-            const data = await getMaquinas(); 
-            setItems(data); 
-        } catch (e) { 
+        try {
+            const data = await getMaquinas();
+            setItems(data || []);
+        } catch (e) {
             console.error(e);
-        } finally { 
-            setLoading(false); 
+        } finally {
+            setLoading(false);
         }
-    };
+    }, []);
 
-
+    useFocusEffect(
+        useCallback(() => {
+            loadData();
+        }, [loadData])
+    );
 
     const handleUpdateKM = async () => {
         if (!novoHorimetro.trim()) return;
         try {
-            const currentItem = items.find(i => i.uuid === selectedId);
-            await updateMaquinaRevisao(selectedId, parseFloat(novoHorimetro), currentItem ? currentItem.intervalo_revisao : 10000);
-            setUpdateModalVisible(false); setNovoHorimetro(''); loadData();
+            const currentItem = items.find((i) => i.uuid === selectedId);
+            await updateMaquinaRevisao(
+                selectedId,
+                parseFloat(novoHorimetro),
+                currentItem ? currentItem.intervalo_revisao : 10000
+            );
+            setUpdateModalVisible(false);
+            setNovoHorimetro('');
+            loadData();
             Alert.alert('Sucesso', 'KM/Horímetro atualizado!');
-        } catch (e) { Alert.alert('Erro', 'Falha ao atualizar.'); }
+        } catch {
+            Alert.alert('Erro', 'Falha ao atualizar.');
+        }
     };
 
     const handleSaveService = async () => {
@@ -64,174 +99,229 @@ export default function FrotaScreen({ navigation }) {
                 uuid: uuidv4(),
                 maquina_uuid: selectedId,
                 data: new Date().toLocaleDateString('pt-BR'),
-                descricao: servicoDesc,
-                valor: parseFloat(servicoValor.replace(',', '.') || 0)
+                descricao: servicoDesc.toUpperCase(),
+                valor: parseFloat(servicoValor.replace(',', '.') || 0),
             });
-            setServiceModalVisible(false); setServicoDesc(''); setServicoValor(''); 
+            setServiceModalVisible(false);
+            setServicoDesc('');
+            setServicoValor('');
             Alert.alert('Sucesso', 'Manutenção registrada!');
-        } catch (e) { Alert.alert('Erro', 'Falha ao registrar serviço.'); }
+        } catch {
+            Alert.alert('Erro', 'Falha ao registrar serviço.');
+        }
     };
 
     const deleteItem = (uuid) => {
         Alert.alert('Excluir', 'Confirmar exclusão?', [
-            { text: 'Não' }, 
-            { text: 'Sim', style: 'destructive', onPress: async () => { await deleteMaquina(uuid); loadData(); } }
+            { text: 'Não', style: 'cancel' },
+            {
+                text: 'Sim',
+                style: 'destructive',
+                onPress: async () => {
+                    await deleteMaquina(uuid);
+                    loadData();
+                },
+            },
         ]);
     };
 
+    const alertCount = items.filter(
+        (i) => i.intervalo_revisao - i.horimetro_atual < i.intervalo_revisao * 0.15
+    ).length;
 
-
-    const getStatusColor = (h, r) => {
-        const diff = r - h;
-        if (diff < 0) return { bg: '#FEF2F2', text: '#EF4444', label: 'ATRASADO', bar: '#EF4444' };
-        if (diff < (r * 0.15)) return { bg: '#FFFBEB', text: '#F59E0B', label: 'ATENÇÃO', bar: '#F59E0B' };
-        return { bg: '#F0FDF4', text: '#10B981', label: 'EM DIA', bar: '#10B981' };
-    };
-
-    const alertCount = items.filter(i => (i.intervalo_revisao - i.horimetro_atual) < (i.intervalo_revisao * 0.15)).length;
+    const listHeader = (
+        <View style={styles.summaryRow}>
+            <AgroCard variant={alertCount > 0 ? 'amber' : 'default'} style={styles.summaryCard}>
+                <Text style={[styles.summaryVal, alertCount > 0 && { color: AGRO_COLORS.amberDark }]}>
+                    {alertCount}
+                </Text>
+                <Text style={styles.summaryLbl}>ALERTAS REVISÃO</Text>
+            </AgroCard>
+            <AgroCard variant="accent" style={styles.summaryCard}>
+                <Text style={[styles.summaryVal, { color: AGRO_COLORS.primary }]}>{items.length}</Text>
+                <Text style={styles.summaryLbl}>TOTAL VEÍCULOS</Text>
+            </AgroCard>
+        </View>
+    );
 
     return (
-        <View style={[styles.container, { backgroundColor: theme?.colors?.bg || '#F3F4F6' }]}>
-            <LinearGradient colors={isDark ? ['#111827', '#0F172A'] : [theme?.colors?.primary || '#10B981', '#059669']} style={styles.header}>
-                <View style={styles.headerTop}>
-                    <TouchableOpacity onPress={() => navigation.goBack()}>
-                        <Ionicons name="arrow-back" size={24} color="#FFF" />
-                    </TouchableOpacity>
-                    <Text style={styles.headerTitle}>GESTÃO DE FROTA</Text>
-                    <TouchableOpacity onPress={() => navigation.navigate('MaquinaForm')}>
-                        <Ionicons name="add-circle" size={28} color="#FFF" />
-                    </TouchableOpacity>
-                </View>
-
-                <View style={styles.summaryRow}>
-                    <MetricCard 
-                        title="Alertas" 
-                        value={alertCount.toString()} 
-                        icon="warning" 
-                        color="#FFF"
-                        style={styles.summaryCard}
-                    />
-                    <MetricCard 
-                        title="Total Veículos" 
-                        value={items.length.toString()} 
-                        icon="bus" 
-                        color="#FFF"
-                        style={styles.summaryCard}
-                    />
-                </View>
-            </LinearGradient>
-
-            {loading ? <ActivityIndicator size="large" color={theme?.colors?.primary} style={{ marginTop: 50 }} /> :
+        <View style={styles.root}>
+            <BaseInternalScreen
+                title="Gestão de Frota"
+                subtitle="Máquinas, horímetros e revisões"
+                roleLabel="Produtor"
+                onBack={() => navigation.goBack()}
+                scrollable={false}
+                state={loading ? 'loading' : 'success'}
+                contentContainerStyle={styles.listWrap}
+            >
                 <FlatList
                     data={items}
-                    keyExtractor={item => item.uuid}
+                    keyExtractor={(item) => item.uuid}
+                    ListHeaderComponent={listHeader}
                     initialNumToRender={8}
                     maxToRenderPerBatch={10}
                     windowSize={5}
-                    removeClippedSubviews={true}
+                    removeClippedSubviews
+                    showsVerticalScrollIndicator={false}
+                    contentContainerStyle={styles.listContent}
                     renderItem={({ item }) => {
                         const isCar = ['CARRO', 'CAMINHAO', 'UTILITARIO'].includes(item.tipo);
                         const unit = isCar ? 'KM' : 'H';
-                        const st = getStatusColor(item.horimetro_atual, item.intervalo_revisao);
+                        const st = getStatusStyle(item.horimetro_atual, item.intervalo_revisao);
                         const pct = Math.min(1, Math.max(0, item.horimetro_atual / (item.intervalo_revisao || 1)));
                         const remaining = item.intervalo_revisao - item.horimetro_atual;
 
                         return (
-                            <Card style={styles.card} noPadding>
-                                <View style={styles.cardContent}>
-                                    <View style={styles.cardHeader}>
-                                        <View style={[styles.iconBox, isDark && { backgroundColor: 'rgba(255,255,255,0.05)' }]}>
-                                            <Ionicons name={isCar ? "car" : "construct"} size={24} color={theme?.colors?.primary} />
-                                        </View>
-                                        <View style={{ flex: 1, marginLeft: 12 }}>
-                                            <Text style={[styles.cardTitle, isDark && { color: '#FFF' }]}>{item.nome}</Text>
-                                            <Text style={styles.cardSub}>{item.tipo} {item.placa ? `• ${item.placa}` : ''}</Text>
-                                        </View>
-                                        <View style={[styles.statusBadge, { backgroundColor: st.bg }]}>
-                                            <Text style={[styles.statusText, { color: st.text }]}>{st.label}</Text>
-                                        </View>
+                            <AgroCard variant={st.cardVariant} style={styles.card}>
+                                <View style={styles.cardHeader}>
+                                    <View style={styles.iconBox}>
+                                        <Ionicons
+                                            name={isCar ? 'car-outline' : 'construct-outline'}
+                                            size={22}
+                                            color={AGRO_COLORS.primary}
+                                        />
                                     </View>
-
-                                    <View style={styles.statsRow}>
-                                        <View>
-                                            <Text style={[styles.statVal, isDark && { color: '#FFF' }]}>{item.horimetro_atual.toLocaleString()} <Text style={styles.statUnit}>{unit}</Text></Text>
-                                            <Text style={styles.statLabel}>Atual</Text>
-                                        </View>
-                                        <View style={{ alignItems: 'flex-end' }}>
-                                            <Text style={[styles.statVal, isDark && { color: '#FFF' }]}>{item.intervalo_revisao.toLocaleString()} <Text style={styles.statUnit}>{unit}</Text></Text>
-                                            <Text style={styles.statLabel}>Próx. Revisão</Text>
-                                        </View>
-                                    </View>
-
-                                    <View style={styles.progressContainer}>
-                                        <View style={[styles.progressBar, isDark && { backgroundColor: 'rgba(255,255,255,0.1)' }]}>
-                                            <View style={[styles.progressFill, { width: `${pct * 100}%`, backgroundColor: st.bar }]} />
-                                        </View>
-                                        <Text style={[styles.remainText, { color: st.text }]}>
-                                            {remaining >= 0 ? `Faltam ${remaining} ${unit}` : `Vencido há ${Math.abs(remaining)} ${unit}`}
+                                    <View style={styles.headerBody}>
+                                        <Text style={styles.cardTitle}>{item.nome}</Text>
+                                        <Text style={styles.cardSub}>
+                                            {item.tipo} {item.placa ? `• ${item.placa}` : ''}
                                         </Text>
                                     </View>
-
-                                    <View style={styles.actions}>
-                                        <AgroButton 
-                                            title={`+ ${unit}`} 
-                                            variant="secondary" 
-                                            onPress={() => { setSelectedId(item.uuid); setUpdateModalVisible(true); }}
-                                            style={{ flex: 1, height: 40 }}
-                                        />
-                                        <AgroButton 
-                                            title="SERVIÇO" 
-                                            onPress={() => { setSelectedId(item.uuid); setServiceModalVisible(true); }}
-                                            style={{ flex: 1, height: 40 }}
-                                        />
-                                        <TouchableOpacity style={[styles.deleteBtn, isDark && { backgroundColor: 'rgba(239, 68, 68, 0.1)' }]} onPress={() => deleteItem(item.uuid)}>
-                                            <Ionicons name="trash-outline" size={20} color="#EF4444" />
-                                        </TouchableOpacity>
+                                    <View style={[styles.statusBadge, { backgroundColor: st.bg }]}>
+                                        <Text style={[styles.statusText, { color: st.text }]}>{st.label}</Text>
                                     </View>
                                 </View>
-                            </Card>
+
+                                <View style={styles.statsRow}>
+                                    <View>
+                                        <Text style={styles.statVal}>
+                                            {Number(item.horimetro_atual || 0).toLocaleString()}{' '}
+                                            <Text style={styles.statUnit}>{unit}</Text>
+                                        </Text>
+                                        <Text style={styles.statLabel}>Atual</Text>
+                                    </View>
+                                    <View style={styles.alignEnd}>
+                                        <Text style={styles.statVal}>
+                                            {Number(item.intervalo_revisao || 0).toLocaleString()}{' '}
+                                            <Text style={styles.statUnit}>{unit}</Text>
+                                        </Text>
+                                        <Text style={styles.statLabel}>Próx. Revisão</Text>
+                                    </View>
+                                </View>
+
+                                <View style={styles.progressContainer}>
+                                    <View style={styles.progressBar}>
+                                        <View style={[styles.progressFill, { width: `${pct * 100}%`, backgroundColor: st.bar }]} />
+                                    </View>
+                                    <Text style={[styles.remainText, { color: st.text }]}>
+                                        {remaining >= 0
+                                            ? `Faltam ${remaining} ${unit}`
+                                            : `Vencido há ${Math.abs(remaining)} ${unit}`}
+                                    </Text>
+                                </View>
+
+                                <View style={styles.actions}>
+                                    <AgroButton
+                                        title={`+ ${unit}`}
+                                        variant="secondary"
+                                        onPress={() => {
+                                            setSelectedId(item.uuid);
+                                            setUpdateModalVisible(true);
+                                        }}
+                                        style={styles.actionBtn}
+                                    />
+                                    <AgroButton
+                                        title="Serviço"
+                                        onPress={() => {
+                                            setSelectedId(item.uuid);
+                                            setServiceModalVisible(true);
+                                        }}
+                                        style={styles.actionBtn}
+                                    />
+                                    <TouchableOpacity
+                                        style={styles.deleteBtn}
+                                        onPress={() => deleteItem(item.uuid)}
+                                    >
+                                        <Ionicons name="trash-outline" size={20} color={AGRO_COLORS.danger} />
+                                    </TouchableOpacity>
+                                </View>
+                            </AgroCard>
                         );
                     }}
-                    contentContainerStyle={{ padding: 20, paddingBottom: 100 }}
-                    ListEmptyComponent={<Text style={styles.empty}>Nenhum veículo cadastrado.</Text>}
+                    ListEmptyComponent={
+                        <AgroStateView
+                            state="empty"
+                            title="Nenhum veículo cadastrado"
+                            description="Cadastre tratores, pulverizadores e veículos para controlar revisões."
+                            actionLabel="Cadastrar máquina"
+                            onAction={() => navigation.navigate('MaquinaForm')}
+                        />
+                    }
                 />
-            }
+            </BaseInternalScreen>
 
+            <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Adicionar máquina"
+                style={[styles.fab, AGRO_SHADOWS.floating]}
+                onPress={() => navigation.navigate('MaquinaForm')}
+            >
+                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
+            </TouchableOpacity>
 
-
-            {/* MODAL UPDATE KM */}
             <Modal visible={updateModalVisible} transparent animationType="fade">
                 <View style={styles.overlay}>
-                    <Card style={[styles.modalContent, isDark && { backgroundColor: '#1F2937' }]}>
-                        <Text style={[styles.modalTitle, isDark && { color: '#FFF' }]}>ATUALIZAR KM/HORÍMETRO</Text>
-                        <AgroInput 
-                            placeholder="Novo valor total..." 
-                            keyboardType="numeric" 
-                            value={novoHorimetro} 
+                    <View style={styles.modal}>
+                        <Text style={styles.modalTitle}>Atualizar KM / Horímetro</Text>
+                        <AgroInput
+                            label="Novo valor total"
+                            placeholder="Ex: 1250"
+                            keyboardType="numeric"
+                            value={novoHorimetro}
                             onChangeText={setNovoHorimetro}
                             autoFocus
                         />
                         <View style={styles.modalActions}>
-                            <AgroButton title="CANCELAR" variant="secondary" onPress={() => setUpdateModalVisible(false)} style={{ flex: 1 }} />
-                            <AgroButton title="ATUALIZAR" onPress={handleUpdateKM} style={{ flex: 1 }} />
+                            <AgroButton
+                                title="Cancelar"
+                                variant="secondary"
+                                onPress={() => setUpdateModalVisible(false)}
+                                style={styles.actionBtn}
+                            />
+                            <AgroButton title="Atualizar" onPress={handleUpdateKM} style={styles.actionBtn} />
                         </View>
-                    </Card>
+                    </View>
                 </View>
             </Modal>
 
-            {/* MODAL SERVICO */}
             <Modal visible={serviceModalVisible} transparent animationType="slide">
                 <View style={styles.overlay}>
-                    <Card style={[styles.modalContent, isDark && { backgroundColor: '#1F2937' }]}>
-                        <Text style={[styles.modalTitle, isDark && { color: '#FFF' }]}>REGISTRAR MANUTENÇÃO</Text>
-                        <AgroInput label="Descrição" value={servicoDesc} onChangeText={t => up(t, setServicoDesc)} placeholder="EX: TROCA DE ÓLEO" />
-                        <AgroInput label="Valor (R$)" keyboardType="numeric" value={servicoValor} onChangeText={setServicoValor} placeholder="0,00" />
-                        
+                    <View style={styles.modal}>
+                        <Text style={styles.modalTitle}>Registrar Manutenção</Text>
+                        <AgroInput
+                            label="Descrição *"
+                            value={servicoDesc}
+                            onChangeText={(t) => setServicoDesc(t.toUpperCase())}
+                            placeholder="Ex: TROCA DE ÓLEO"
+                        />
+                        <AgroInput
+                            label="Valor (R$)"
+                            keyboardType="numeric"
+                            value={servicoValor}
+                            onChangeText={setServicoValor}
+                            placeholder="0,00"
+                        />
                         <View style={styles.modalActions}>
-                            <AgroButton title="CANCELAR" variant="secondary" onPress={() => setServiceModalVisible(false)} style={{ flex: 1 }} />
-                            <AgroButton title="CONFIRMAR" onPress={handleSaveService} style={{ flex: 1 }} />
+                            <AgroButton
+                                title="Cancelar"
+                                variant="secondary"
+                                onPress={() => setServiceModalVisible(false)}
+                                style={styles.actionBtn}
+                            />
+                            <AgroButton title="Confirmar" onPress={handleSaveService} style={styles.actionBtn} />
                         </View>
-                    </Card>
+                    </View>
                 </View>
             </Modal>
         </View>
@@ -239,38 +329,65 @@ export default function FrotaScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
-    header: { paddingTop: 50, paddingBottom: 25, paddingHorizontal: 20, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
-    headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-    headerTitle: { fontSize: 16, fontWeight: '900', color: '#FFF', letterSpacing: 1 },
-    summaryRow: { flexDirection: 'row', gap: 10 },
-    summaryCard: { flex: 1, height: 90, marginHorizontal: 0 },
-    card: { marginBottom: 15 },
-    cardContent: { padding: 20 },
-    cardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 20 },
-    iconBox: { width: 48, height: 48, borderRadius: 12, backgroundColor: '#F0FDF4', justifyContent: 'center', alignItems: 'center' },
-    cardTitle: { fontSize: 15, fontWeight: '800', color: '#1F2937' },
-    cardSub: { fontSize: 11, color: '#9CA3AF', fontWeight: 'bold', marginTop: 2 },
-    statusBadge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
-    statusText: { fontSize: 10, fontWeight: '900' },
-    statsRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 15 },
-    statVal: { fontSize: 18, fontWeight: '900', color: '#1F2937' },
-    statUnit: { fontSize: 11, color: '#9CA3AF' },
-    statLabel: { fontSize: 10, color: '#9CA3AF', marginTop: 2 },
-    progressContainer: { marginBottom: 20 },
-    progressBar: { height: 8, backgroundColor: '#F3F4F6', borderRadius: 4, overflow: 'hidden', marginBottom: 8 },
+    root: { flex: 1 },
+    listWrap: { paddingTop: 10, paddingBottom: 0 },
+    listContent: { paddingBottom: 100, gap: 12 },
+    summaryRow: { flexDirection: 'row', gap: 10, marginBottom: 4 },
+    summaryCard: { flex: 1, alignItems: 'center', paddingVertical: 12 },
+    summaryVal: { fontSize: 22, fontWeight: '800', color: AGRO_COLORS.textPrimary },
+    summaryLbl: { fontSize: 10, fontWeight: '800', color: AGRO_COLORS.textMuted, marginTop: 2 },
+    card: { gap: 12 },
+    cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    iconBox: {
+        width: 44,
+        height: 44,
+        borderRadius: AGRO_RADIUS.sm,
+        backgroundColor: AGRO_COLORS.primarySoftBg,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    headerBody: { flex: 1 },
+    cardTitle: { fontSize: 15.5, fontWeight: '800', color: AGRO_COLORS.textPrimary },
+    cardSub: { fontSize: 12, color: AGRO_COLORS.textMuted, fontWeight: '600', marginTop: 2 },
+    statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: AGRO_RADIUS.pill },
+    statusText: { fontSize: 10.5, fontWeight: '800' },
+    statsRow: { flexDirection: 'row', justifyContent: 'space-between' },
+    alignEnd: { alignItems: 'flex-end' },
+    statVal: { fontSize: 17, fontWeight: '800', color: AGRO_COLORS.textPrimary },
+    statUnit: { fontSize: 11.5, color: AGRO_COLORS.textMuted },
+    statLabel: { fontSize: 11, color: AGRO_COLORS.textMuted, marginTop: 2 },
+    progressContainer: { gap: 6 },
+    progressBar: { height: 8, backgroundColor: AGRO_COLORS.surfaceMuted, borderRadius: 4, overflow: 'hidden' },
     progressFill: { height: '100%', borderRadius: 4 },
-    remainText: { fontSize: 11, fontWeight: 'bold', textAlign: 'right' },
-    actions: { flexDirection: 'row', gap: 10, alignItems: 'center' },
-    deleteBtn: { width: 40, height: 40, borderRadius: 10, backgroundColor: '#FEF2F2', justifyContent: 'center', alignItems: 'center' },
-    empty: { textAlign: 'center', marginTop: 100, color: '#9CA3AF' },
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
-    modalContent: { padding: 25 },
-    modalTitle: { fontSize: 16, fontWeight: '900', marginBottom: 25, textAlign: 'center', color: '#1F2937' },
-    label: { fontSize: 10, fontWeight: '900', color: '#9CA3AF', marginBottom: 10, letterSpacing: 1 },
-    row: { flexDirection: 'row' },
-    modalActions: { flexDirection: 'row', gap: 10, marginTop: 10 },
-    chipScroll: { marginBottom: 20 },
-    chip: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 10, backgroundColor: '#F3F4F6', marginRight: 10 },
-    chipText: { fontSize: 11, fontWeight: 'bold', color: '#6B7280' }
+    remainText: { fontSize: 11.5, fontWeight: '700', textAlign: 'right' },
+    actions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+    actionBtn: { flex: 1, minHeight: 44, paddingVertical: 10 },
+    deleteBtn: {
+        width: 44,
+        height: 44,
+        borderRadius: AGRO_RADIUS.input,
+        backgroundColor: AGRO_COLORS.dangerBg,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    fab: {
+        position: 'absolute',
+        bottom: 26,
+        right: 22,
+        width: 60,
+        height: 60,
+        borderRadius: AGRO_RADIUS.pill,
+        backgroundColor: AGRO_COLORS.primary,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: 20 },
+    modal: {
+        backgroundColor: AGRO_COLORS.surface,
+        borderRadius: AGRO_RADIUS.sheet,
+        padding: 22,
+        gap: 14,
+    },
+    modalTitle: { fontSize: 18, fontWeight: '800', color: AGRO_COLORS.textPrimary, textAlign: 'center' },
+    modalActions: { flexDirection: 'row', gap: 10, marginTop: 6 },
 });

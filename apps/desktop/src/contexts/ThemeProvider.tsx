@@ -52,8 +52,8 @@ export function ThemeProvider({
   const value = {
     theme,
     setTheme: (theme_local: Theme) => {
-      localStorage.setItem(storageKey, theme);
-      setTheme(theme);
+      localStorage.setItem(storageKey, theme_local);
+      setTheme(theme_local);
     },
   };
 
