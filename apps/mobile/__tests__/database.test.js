@@ -4,8 +4,10 @@ jest.mock('expo-sqlite', () => ({
     openDatabase: jest.fn(() => ({
         transaction: jest.fn((callback) => {
             callback({
-                executeSql: jest.fn((sql, params, success, error) => {
-                    success({}, { rows: { length: 0, item: () => ({}) } });
+                executeSql: jest.fn((sql, params, success) => {
+                    if (typeof success === 'function') {
+                        success({}, { rows: { length: 0, item: () => ({}) } });
+                    }
                 }),
             });
         }),

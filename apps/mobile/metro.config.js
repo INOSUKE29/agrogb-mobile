@@ -1,4 +1,5 @@
 // Learn more https://docs.expo.io/guides/customizing-metro
+const fs = require('fs');
 const path = require('path');
 const { getDefaultConfig } = require('expo/metro-config');
 
@@ -27,15 +28,16 @@ const packagesDir = path.resolve(monorepoRoot, 'packages');
 const config = getDefaultConfig(__dirname);
 
 // Habilita importação real dos pacotes compartilhados do monorepo (@agrogb/*)
-// e compatibilidade com symlinks pnpm no desenvolvimento local + npm ci no GitHub Actions
+// e compatibilidade com symlinks pnpm no desenvolvimento local + npm ci isolado no GitHub Actions
 const rootNodeModules = path.resolve(monorepoRoot, 'node_modules');
+const extraWatchFolders = [packagesDir, rootNodeModules].filter((dir) => fs.existsSync(dir));
 config.watchFolders = Array.from(
-    new Set([...(config.watchFolders || []), packagesDir, rootNodeModules])
+    new Set([...(config.watchFolders || []), ...extraWatchFolders])
 );
 config.resolver.unstable_enableSymlinks = true;
 config.resolver.nodeModulesPaths = [
     path.resolve(__dirname, 'node_modules'),
-    rootNodeModules,
+    ...(fs.existsSync(rootNodeModules) ? [rootNodeModules] : []),
 ];
 
 // WORKAROUND MÁXIMO PRO WINDOWS (node:sea) + Aliases Monorepo
