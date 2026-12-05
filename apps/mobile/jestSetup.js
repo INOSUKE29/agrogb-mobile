@@ -1,5 +1,18 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 
+// Polyfill mínimo de WebSocket para Node 20 (GitHub Actions) onde @supabase/realtime-js exige global.WebSocket
+if (typeof global.WebSocket === 'undefined') {
+  global.WebSocket = class MockWebSocket {
+    constructor() {
+      this.readyState = 1;
+    }
+    send() {}
+    close() {}
+    addEventListener() {}
+    removeEventListener() {}
+  };
+}
+
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 
 jest.mock('@react-native-community/netinfo', () => ({
