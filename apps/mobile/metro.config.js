@@ -30,15 +30,17 @@ const config = getDefaultConfig(__dirname);
 // Habilita importação real dos pacotes compartilhados do monorepo (@agrogb/*)
 // e compatibilidade com symlinks pnpm no desenvolvimento local + npm ci isolado no GitHub Actions
 const rootNodeModules = path.resolve(monorepoRoot, 'node_modules');
-const extraWatchFolders = [packagesDir, rootNodeModules].filter((dir) => fs.existsSync(dir));
 config.watchFolders = Array.from(
-    new Set([...(config.watchFolders || []), ...extraWatchFolders])
-);
+    new Set([...(config.watchFolders || []), packagesDir, rootNodeModules])
+).filter((dir) => fs.existsSync(dir));
 config.resolver.unstable_enableSymlinks = true;
-config.resolver.nodeModulesPaths = [
-    path.resolve(__dirname, 'node_modules'),
-    ...(fs.existsSync(rootNodeModules) ? [rootNodeModules] : []),
-];
+config.resolver.nodeModulesPaths = Array.from(
+    new Set([
+        path.resolve(__dirname, 'node_modules'),
+        ...(config.resolver.nodeModulesPaths || []),
+        rootNodeModules,
+    ])
+).filter((dir) => fs.existsSync(dir));
 
 // WORKAROUND MÁXIMO PRO WINDOWS (node:sea) + Aliases Monorepo
 config.resolver.extraNodeModules = {

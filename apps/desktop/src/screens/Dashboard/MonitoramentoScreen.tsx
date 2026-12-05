@@ -12,7 +12,6 @@ import {
     Camera
 } from 'lucide-react';
 import SearchableSelect from '../../components/common/SearchableSelect';
-import { v4 as uuidv4 } from 'uuid';
 
 interface MonitoramentoMidia {
     caminho_arquivo: string;
@@ -87,7 +86,7 @@ export default function MonitoramentoScreen() {
         setSaving(true);
 
         const payload = {
-            uuid: uuidv4(),
+            uuid: crypto.randomUUID(),
             criado_em: new Date().toISOString(),
             tipo: form.tipo,
             nivel_confianca: form.nivel_confianca,
