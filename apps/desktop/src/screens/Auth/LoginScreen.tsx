@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Lock, Mail, ArrowRight, ShieldCheck } from 'lucide-react';
 import { supabase } from '../../services/supabase';
+import { normalizeEmail, translateFriendlyError } from '../../utils/formStandard';
 import logo from '../../assets/logo.png';
 
 const ALLOWED_ROLES = new Set(['ADMIN', 'AGRONOMO', 'CLIENTE', 'AGRICULTOR']);
@@ -19,7 +20,7 @@ export default function LoginScreen() {
 
         try {
             const { data, error } = await supabase.auth.signInWithPassword({
-                email: targetEmail,
+                email: normalizeEmail(targetEmail),
                 password: targetPassword,
             });
 
@@ -33,21 +34,21 @@ export default function LoginScreen() {
                     .single();
 
                 if (profileError) {
-                    console.error("Erro ao ler profile:", profileError);
-                    setErrorMsg(`Erro no banco: ${profileError.message}`);
+                    console.error('Erro ao ler profile:', profileError);
+                    setErrorMsg(translateFriendlyError(profileError));
                     await supabase.auth.signOut();
                     return;
                 }
 
                 if (!profile) {
-                    setErrorMsg('Erro: Nenhum perfil encontrado para este usuário.');
+                    setErrorMsg('Nenhum perfil encontrado para este usuário. Contate o suporte ou conclua seu cadastro.');
                     await supabase.auth.signOut();
                     return;
                 }
 
                 const normalizedRole = String(profile.role || '').toUpperCase();
                 if (!ALLOWED_ROLES.has(normalizedRole)) {
-                    setErrorMsg(`Acesso negado. Seu nível atual é: ${profile.role}`);
+                    setErrorMsg('Seu cadastro ainda está aguardando liberação de acesso.');
                     await supabase.auth.signOut();
                     return;
                 }
@@ -55,8 +56,7 @@ export default function LoginScreen() {
                 navigate('/dashboard');
             }
         } catch (error: unknown) {
-            const err = error as Error;
-            setErrorMsg(err.message || 'Falha ao autenticar.');
+            setErrorMsg(translateFriendlyError(error));
         } finally {
             setLoading(false);
         }

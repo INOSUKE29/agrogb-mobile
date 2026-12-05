@@ -279,23 +279,21 @@ export default function HomeAgricultorScreen({ navigation }) {
         {
             id: 'alertas',
             icon: 'warning-outline',
-            tag: stats.alertasPendentes > 0 || pendingSyncCount > 0 ? 'Alerta' : 'Em dia',
+            tag: stats.alertasPendentes > 0 ? 'Alerta' : 'Em dia',
             title:
                 stats.alertasPendentes > 0
                     ? `${stats.alertasPendentes} aviso(s)`
-                    : pendingSyncCount > 0
-                    ? `${pendingSyncCount} na fila`
                     : 'Tudo em dia',
             subtitle:
                 stats.alertasPendentes > 0
                     ? 'Atenção recomendada'
                     : isOnline
-                    ? 'Sincronização ativa'
-                    : 'Aguardando rede',
-            footer: stats.alertasPendentes > 0 ? 'Ler aviso' : 'Abrir fila',
+                    ? 'Dados atualizados'
+                    : 'Salvo no aparelho',
+            footer: stats.alertasPendentes > 0 ? 'Ler aviso' : 'Ver clima',
             amber: true,
             onPress: () =>
-                navigation.navigate(stats.alertasPendentes > 0 ? 'Pendencias' : 'Sync'),
+                navigation.navigate(stats.alertasPendentes > 0 ? 'Pendencias' : 'Clima'),
         },
     ];
 
@@ -435,11 +433,7 @@ export default function HomeAgricultorScreen({ navigation }) {
                                     { color: isOnline ? colors.greenMint : colors.warningDeep },
                                 ]}
                             >
-                                {!isOnline
-                                    ? 'Offline'
-                                    : pendingSyncCount > 0
-                                    ? `Sync (${pendingSyncCount})`
-                                    : 'Sync'}
+                                {!isOnline ? 'Offline' : 'Online'}
                             </Text>
                         </TouchableOpacity>
 
@@ -632,7 +626,7 @@ export default function HomeAgricultorScreen({ navigation }) {
                                 color={colors.warningDeep}
                             />
                             <Text style={[styles.offlineText, { color: colors.warningDeep }]}>
-                                Modo Offline • {pendingSyncCount} registro(s) aguardando conexão
+                                Modo Offline • Dados salvos no aparelho
                             </Text>
                         </View>
                     ) : null}

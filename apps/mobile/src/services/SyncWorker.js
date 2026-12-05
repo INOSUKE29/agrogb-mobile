@@ -190,16 +190,56 @@ class SyncWorkerService {
         }
     }
 
-    async syncDataItem(item, payload) {
+    async syncDataItem(item, payload, authContext = null) {
         const action = String(item.acao || 'INSERT').toUpperCase();
-        const recordUuid = item.registro_uuid || payload.uuid;
+        const normalizedTable = String(item.tabela || '').trim().toLowerCase();
+        const recordUuid = item.registro_uuid || payload.uuid || payload.id;
+
+        if (normalizedTable === 'profiles') {
+            const profileId = payload.id || recordUuid || authContext?.userId;
+            if (!profileId || (authContext?.userId && profileId !== authContext.userId)) {
+                throw new Error('Sessão incompatível para sincronizar perfil do usuário.');
+            }
+            const { uuid: _ignoredUuid, ...cleanProfilePayload } = payload || {};
+            const profileRecord = {
+                ...cleanProfilePayload,
+                id: profileId,
+                updated_at: cleanProfilePayload.updated_at || new Date().toISOString(),
+            };
+
+            const { error } = await supabase
+                .from('profiles')
+                .upsert(profileRecord, { onConflict: 'id' });
+
+            if (error) {
+                throw new Error(`Erro no ${action} (profiles): ${error.message}`);
+            }
+
+            try {
+                await executeQuery(
+                    'UPDATE usuarios SET sync_status = 1 WHERE uuid = ?',
+                    [profileId]
+                );
+            } catch (tableErr) {
+                console.warn(
+                    '[SyncWorker] Aviso ao atualizar sync_status em usuarios:',
+                    tableErr?.message || tableErr
+                );
+            }
+
+            await executeQuery(
+                "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?",
+                [item.uuid]
+            );
+            return;
+        }
+
         const recordPayload = recordUuid ? { ...payload, uuid: recordUuid } : { ...payload };
 
         if (action === 'SOFT_DELETE' || action === 'DELETE') {
             if (!recordUuid) {
                 throw new Error(`SOFT_DELETE sem registro_uuid para tabela ${item.tabela}.`);
             }
-            const normalizedTable = String(item.tabela || '').trim().toLowerCase();
             const isDeletedValue = BOOLEAN_IS_DELETED_TABLES.has(normalizedTable) ? true : 1;
             const { error } = await supabase
                 .from(item.tabela)
@@ -283,7 +323,7 @@ class SyncWorkerService {
                     ) {
                         await this.syncMediaItem(item, payload, authContext.userId);
                     } else {
-                        await this.syncDataItem(item, payload);
+                        await this.syncDataItem(item, payload, authContext);
                     }
                 } catch (itemError) {
                     // Mantém item como PENDENTE na sync_outbox para retry seguro

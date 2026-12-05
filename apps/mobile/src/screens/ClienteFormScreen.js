@@ -6,6 +6,21 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { executeQuery } from '../database/database';
 import { showToast } from '../components/ui/Toast';
+import {
+    formatUfInput,
+    formatUpperInput,
+    isValidCep,
+    isValidCpfCnpj,
+    isValidEmail,
+    isValidPhone,
+    isValidUf,
+    maskCep,
+    maskCpfCnpj,
+    maskPhone,
+    normalizeEmail,
+    normalizeUpperText,
+    onlyDigits,
+} from '../utils/formStandard';
 
 export default function ClienteFormScreen({ navigation, route }) {
     const { cliente, returnTo } = route.params || {};
@@ -28,43 +43,74 @@ export default function ClienteFormScreen({ navigation, route }) {
     const extendedData = getExtendedData(cliente);
 
     // States
-    const [nome, setNome] = useState(cliente?.nome || '');
-    const [telefone, setTelefone] = useState(cliente?.telefone || '');
-    const [endereco, setEndereco] = useState(cliente?.endereco || '');
-    const [cpf, setCpf] = useState(cliente?.cpf_cnpj || '');
+    const [nome, setNome] = useState(normalizeUpperText(cliente?.nome || ''));
+    const [telefone, setTelefone] = useState(maskPhone(cliente?.telefone || ''));
+    const [endereco, setEndereco] = useState(normalizeUpperText(cliente?.endereco || ''));
+    const [cpf, setCpf] = useState(maskCpfCnpj(cliente?.cpf_cnpj || ''));
+    const [cep, setCep] = useState(maskCep(cliente?.cep || ''));
     const [tipo, setTipo] = useState(extendedData.tipo || 'CLIENTE');
     const [ativo, setAtivo] = useState(extendedData.ativo !== false);
-    const [email, setEmail] = useState(extendedData.email || '');
-    const [telefone2, setTelefone2] = useState(extendedData.telefone2 || '');
-    const [cidade, setCidade] = useState(extendedData.cidade || '');
-    const [estado, setEstado] = useState(extendedData.estado || '');
-    const [observacaoInterna, setObservacaoInterna] = useState(extendedData.obs || '');
+    const [email, setEmail] = useState(normalizeEmail(extendedData.email || ''));
+    const [telefone2, setTelefone2] = useState(maskPhone(extendedData.telefone2 || ''));
+    const [cidade, setCidade] = useState(normalizeUpperText(extendedData.cidade || ''));
+    const [estado, setEstado] = useState(formatUfInput(extendedData.estado || ''));
+    const [observacaoInterna, setObservacaoInterna] = useState(normalizeUpperText(extendedData.obs || ''));
 
     // Focus state for generic input glow
     const [focusedField, setFocusedField] = useState(null);
 
     const handleSave = async () => {
-        if (!nome.trim()) { 
-            Alert.alert('Obrigatório', 'Nome ou Empresa é obrigatório.'); 
-            return; 
+        const cleanNome = normalizeUpperText(nome);
+        const cleanCidade = normalizeUpperText(cidade);
+        const cleanUf = formatUfInput(estado);
+        const cleanEmail = normalizeEmail(email);
+
+        if (cleanNome.length < 3) {
+            Alert.alert('Obrigatório', 'Nome ou Razão Social deve ter pelo menos 3 letras.');
+            return;
         }
+        if (onlyDigits(cpf).length > 0 && !isValidCpfCnpj(cpf)) {
+            Alert.alert('Documento inválido', 'CPF ou CNPJ inválido. Verifique os dígitos informados.');
+            return;
+        }
+        if (onlyDigits(telefone).length > 0 && !isValidPhone(telefone)) {
+            Alert.alert('Telefone inválido', 'Informe um WhatsApp/telefone válido com DDD.');
+            return;
+        }
+        if (onlyDigits(telefone2).length > 0 && !isValidPhone(telefone2)) {
+            Alert.alert('Telefone secundário inválido', 'Informe um telefone válido com DDD ou deixe em branco.');
+            return;
+        }
+        if (cleanEmail && !isValidEmail(cleanEmail)) {
+            Alert.alert('E-mail inválido', 'Informe um endereço de e-mail válido.');
+            return;
+        }
+        if (onlyDigits(cep).length > 0 && !isValidCep(cep)) {
+            Alert.alert('CEP inválido', 'Informe um CEP válido no formato 00000-000.');
+            return;
+        }
+        if ((cleanCidade || cleanUf) && (!cleanCidade || !isValidUf(cleanUf))) {
+            Alert.alert('Cidade e UF', 'Informe a cidade e uma UF válida com 2 letras (ex.: MG, SP).');
+            return;
+        }
+
         setLoading(true);
         try {
-            const clientData = { 
-                id: cliente?.id, 
-                uuid: cliente?.uuid || uuidv4(), 
-                nome: nome.toUpperCase(), 
-                telefone, 
-                endereco: endereco ? endereco.toUpperCase() : '', 
-                cpf_cnpj: cpf, 
-                observacao: '', // Limpo, já que usamos observacao_interna 
+            const clientData = {
+                id: cliente?.id,
+                uuid: cliente?.uuid || uuidv4(),
+                nome: cleanNome,
+                telefone: maskPhone(telefone),
+                endereco: normalizeUpperText(endereco),
+                cpf_cnpj: maskCpfCnpj(cpf),
+                observacao: '', // Limpo, já que usamos observacao_interna
                 tipo_cliente: tipo,
-                email,
-                telefone_secundario: telefone2,
-                cidade,
-                estado,
-                observacao_interna: observacaoInterna,
-                ativo: ativo ? 1 : 0
+                email: cleanEmail,
+                telefone_secundario: maskPhone(telefone2),
+                cidade: cleanCidade,
+                estado: cleanUf,
+                observacao_interna: normalizeUpperText(observacaoInterna),
+                ativo: ativo ? 1 : 0,
             };
             
             const now = new Date().toISOString();
@@ -201,14 +247,14 @@ export default function ClienteFormScreen({ navigation, route }) {
 
                     {/* Sessão 2: Informações Principais */}
                     <Text style={styles.groupTitleDivider}>IDENTIFICAÇÃO</Text>
-                    {renderInput('NOME COMPLETO / RAZÃO SOCIAL', nome, setNome, 'Ex: João Silva ou Agrotech LTDA', 'nome')}
-                    {renderInput('CPF / CNPJ (Somente Números)', cpf, setCpf, '12345678900', 'cpf', false, false, 'numeric')}
+                    {renderInput('NOME COMPLETO / RAZÃO SOCIAL', nome, (t) => setNome(formatUpperInput(t)), 'EX.: JOÃO SILVA OU AGROTECH LTDA', 'nome')}
+                    {renderInput('CPF / CNPJ', cpf, (t) => setCpf(maskCpfCnpj(t)), '000.000.000-00 ou 00.000.000/0000-00', 'cpf', false, false, 'numeric')}
 
                     {/* Sessão 3: Contatos */}
                     <Text style={styles.groupTitleDivider}>CONTATOS DIRETOS</Text>
                     <View style={{ flexDirection: 'row', gap: 15 }}>
-                        {renderInput('ATENDIMENTO (WHATSAPP)', telefone, setTelefone, '(11) 999...', 'tel1', false, true, 'phone-pad')}
-                        {renderInput('TELEFONE FIXO/EXTRA', telefone2, setTelefone2, '(11) 321...', 'tel2', false, true, 'phone-pad')}
+                        {renderInput('ATENDIMENTO (WHATSAPP)', telefone, (t) => setTelefone(maskPhone(t)), '(00) 00000-0000', 'tel1', false, true, 'phone-pad')}
+                        {renderInput('TELEFONE FIXO/EXTRA', telefone2, (t) => setTelefone2(maskPhone(t)), '(00) 0000-0000', 'tel2', false, true, 'phone-pad')}
                     </View>
                     {renderInput('ENDEREÇO DE E-MAIL', email, setEmail, 'contato@email.com', 'email', false, false, 'email-address')}
 

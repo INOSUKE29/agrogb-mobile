@@ -1,6 +1,19 @@
 ﻿import React, { useState, useCallback } from 'react';
-import { StyleSheet, View, Text, ScrollView, Alert, TextInput, TouchableOpacity, Image, KeyboardAvoidingView, Platform, StatusBar } from 'react-native';
+import {
+    StyleSheet,
+    View,
+    Text,
+    ScrollView,
+    Alert,
+    TextInput,
+    TouchableOpacity,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    StatusBar,
+} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import NetInfo from '@react-native-community/netinfo';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -9,45 +22,116 @@ import AppContainer from '../components/ui/AppContainer';
 import ScreenHeader from '../components/ui/ScreenHeader';
 import { showToast } from '../components/ui/Toast';
 import { AuthService } from '../services/authService';
+import { getSupabase } from '../services/supabase';
+import { SyncWorker } from '../services/SyncWorker';
 import { executeQuery } from '../database/database';
+import {
+    ADDRESS_TYPES,
+    buildNormalizedAddress,
+    formatCreaNumber,
+    formatUfInput,
+    formatUpperInput,
+    isValidCep,
+    isValidCpfCnpj,
+    isValidPhone,
+    isValidUf,
+    maskCep,
+    maskCpfCnpj,
+    maskPhone,
+    normalizeEmail,
+    normalizeUpperText,
+    onlyDigits,
+    splitLegacyCityUf,
+    translateFriendlyError,
+    validateAddress,
+    validateCrea,
+} from '../utils/formStandard';
 
 export default function ProfileEditScreen({ navigation }) {
-    const { colors, theme, setTheme } = useTheme();
+    const { theme, setTheme } = useTheme();
     const [loading, setLoading] = useState(false);
+    const [errors, setErrors] = useState({});
     const [user, setUser] = useState({
         id: null,
+        uuid: null,
         nome: '',
         usuario: '',
         email: '',
+        cpfCnpj: '',
         telefone: '',
-        endereco: '',
+        tipoEndereco: ADDRESS_TYPES.RURAL,
+        propriedadeNome: '',
+        bairroComunidade: '',
+        referenciaRural: '',
+        logradouro: '',
+        numeroEndereco: '',
+        complemento: '',
+        cep: '',
+        cidade: '',
+        uf: '',
+        creaNumero: '',
+        creaUf: '',
         nivel: '',
+        role: '',
         avatar: null,
-        nova_senha: ''
+        nova_senha: '',
     });
 
     const loadProfile = async () => {
         try {
             const session = await AuthService.checkSession();
-            if (session) {
-                const res = await executeQuery('SELECT * FROM usuarios WHERE id = ? OR uuid = ?', [session.userId, session.userId]);
-                if (res.rows.length > 0) {
-                    const u = res.rows.item(0);
-                    setUser({
-                        id: u.id,
-                        nome: u.nome_completo || u.usuario,
-                        usuario: u.usuario,
-                        email: u.email || '',
-                        telefone: u.telefone || '',
-                        endereco: u.endereco || '',
-                        nivel: u.nivel || 'USUARIO',
-                        avatar: u.avatar || null,
-                        nova_senha: ''
-                    });
+            if (!session) return;
+
+            const res = await executeQuery(
+                'SELECT * FROM usuarios WHERE id = ? OR uuid = ?',
+                [session.userId, session.userId]
+            );
+
+            let localUser = res.rows.length > 0 ? res.rows.item(0) : null;
+            let remoteProfile = null;
+
+            const supabase = getSupabase();
+            if (supabase) {
+                const { data: sess } = await supabase.auth.getSession();
+                if (sess?.session?.user?.id) {
+                    const { data } = await supabase
+                        .from('profiles')
+                        .select('*')
+                        .eq('id', sess.session.user.id)
+                        .maybeSingle();
+                    remoteProfile = data;
                 }
             }
+
+            const legacySplit = splitLegacyCityUf(localUser?.endereco || '');
+
+            setUser({
+                id: localUser?.id || null,
+                uuid: remoteProfile?.id || localUser?.uuid || session.userId,
+                nome: normalizeUpperText(remoteProfile?.nome_completo || remoteProfile?.full_name || localUser?.nome_completo || localUser?.usuario || ''),
+                usuario: localUser?.usuario || remoteProfile?.username || '',
+                email: normalizeEmail(remoteProfile?.email || localUser?.email || session.email || ''),
+                cpfCnpj: maskCpfCnpj(remoteProfile?.cpf_cnpj || ''),
+                telefone: maskPhone(remoteProfile?.telefone || localUser?.telefone || ''),
+                tipoEndereco: remoteProfile?.tipo_endereco === ADDRESS_TYPES.URBANO ? ADDRESS_TYPES.URBANO : ADDRESS_TYPES.RURAL,
+                propriedadeNome: normalizeUpperText(remoteProfile?.propriedade_nome || ''),
+                bairroComunidade: normalizeUpperText(remoteProfile?.bairro_comunidade || ''),
+                referenciaRural: normalizeUpperText(remoteProfile?.referencia_rural || ''),
+                logradouro: normalizeUpperText(remoteProfile?.endereco || localUser?.endereco || ''),
+                numeroEndereco: normalizeUpperText(remoteProfile?.numero_endereco || ''),
+                complemento: normalizeUpperText(remoteProfile?.complemento || ''),
+                cep: maskCep(remoteProfile?.cep || ''),
+                cidade: normalizeUpperText(remoteProfile?.cidade || legacySplit.cidade || ''),
+                uf: formatUfInput(remoteProfile?.uf || legacySplit.uf || ''),
+                creaNumero: formatCreaNumber(remoteProfile?.crea_numero || ''),
+                creaUf: formatUfInput(remoteProfile?.crea_uf || ''),
+                nivel: localUser?.nivel || 'USUARIO',
+                role: normalizeUpperText(remoteProfile?.role || localUser?.role || 'CLIENTE'),
+                avatar: localUser?.avatar || null,
+                nova_senha: '',
+            });
         } catch (e) {
-            console.error('[ProfileEdit] Erro:', e);
+            console.warn('[ProfileEdit] Erro ao carregar perfil:', e?.message || e);
         }
     };
 
@@ -55,9 +139,11 @@ export default function ProfileEditScreen({ navigation }) {
 
     const pickImage = async () => {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (status !== 'granted') return Alert.alert('PermissÃ£o', 'Acesso Ã  galeria Ã© necessÃ¡rio para mudar a foto.');
+        if (status !== 'granted') {
+            return Alert.alert('Permissão', 'Acesso à galeria é necessário para mudar a foto.');
+        }
 
-        let result = await ImagePicker.launchImageLibraryAsync({
+        const result = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ImagePicker.MediaTypeOptions.Images,
             allowsEditing: true,
             aspect: [1, 1],
@@ -65,53 +151,196 @@ export default function ProfileEditScreen({ navigation }) {
         });
 
         if (!result.canceled) {
-            setUser(prev => ({ ...prev, avatar: result.assets[0].uri }));
+            setUser((prev) => ({ ...prev, avatar: result.assets[0].uri }));
         }
     };
 
+    const isAgronomist = user.role === 'AGRONOMO' || user.role === 'PENDENTE_AGRONOMO';
+    const isRural = user.tipoEndereco === ADDRESS_TYPES.RURAL;
+
+    const validateField = (field, rawValue) => {
+        let msg = '';
+        if (field === 'nome') {
+            const clean = normalizeUpperText(rawValue);
+            setUser((prev) => ({ ...prev, nome: clean }));
+            if (clean.length < 3) msg = 'Informe o nome completo (mínimo 3 letras).';
+        } else if (field === 'cpfCnpj') {
+            if (onlyDigits(rawValue).length > 0 && !isValidCpfCnpj(rawValue)) {
+                msg = 'CPF ou CNPJ inválido.';
+            }
+        } else if (field === 'telefone') {
+            if (onlyDigits(rawValue).length > 0 && !isValidPhone(rawValue)) {
+                msg = 'Telefone/WhatsApp inválido.';
+            }
+        } else if (field === 'cidade') {
+            const clean = normalizeUpperText(rawValue);
+            setUser((prev) => ({ ...prev, cidade: clean }));
+            if (clean.length < 2) msg = 'Informe a cidade.';
+        } else if (field === 'uf') {
+            const clean = formatUfInput(rawValue);
+            setUser((prev) => ({ ...prev, uf: clean }));
+            if (!isValidUf(clean)) msg = 'UF inválida (2 letras, ex.: MG).';
+        } else if (field === 'cep') {
+            const digits = onlyDigits(rawValue);
+            if (!isRural && !isValidCep(rawValue)) msg = 'CEP obrigatório (00000-000).';
+            else if (isRural && digits.length > 0 && !isValidCep(rawValue)) msg = 'CEP inválido.';
+        } else if (field === 'creaNumero' && isAgronomist) {
+            const clean = formatCreaNumber(rawValue);
+            setUser((prev) => ({ ...prev, creaNumero: clean }));
+            const check = validateCrea(clean, user.creaUf);
+            if (check.errors.creaNumero) msg = check.errors.creaNumero;
+        } else if (field === 'creaUf' && isAgronomist) {
+            const clean = formatUfInput(rawValue);
+            setUser((prev) => ({ ...prev, creaUf: clean }));
+            if (!isValidUf(clean)) msg = 'UF do CREA inválida (2 letras).';
+        }
+
+        setErrors((prev) => {
+            const next = { ...prev };
+            if (msg) next[field] = msg;
+            else delete next[field];
+            return next;
+        });
+    };
+
     const handleSave = async () => {
-        if (!user.nome || user.nome.length < 3) return Alert.alert('Aviso', 'Nome muito curto.');
-        
+        const cleanNome = normalizeUpperText(user.nome);
+        const nextErrors = {};
+
+        if (cleanNome.length < 3) nextErrors.nome = 'Informe o nome completo (mínimo 3 letras).';
+        if (onlyDigits(user.cpfCnpj).length > 0 && !isValidCpfCnpj(user.cpfCnpj)) {
+            nextErrors.cpfCnpj = 'CPF ou CNPJ inválido.';
+        }
+        if (onlyDigits(user.telefone).length > 0 && !isValidPhone(user.telefone)) {
+            nextErrors.telefone = 'Informe um telefone/WhatsApp válido com DDD.';
+        }
+
+        if (user.cidade || user.uf) {
+            const addrCheck = validateAddress(user);
+            Object.assign(nextErrors, addrCheck.errors);
+        }
+
+        if (isAgronomist && (user.creaNumero || user.creaUf)) {
+            const creaCheck = validateCrea(user.creaNumero, user.creaUf);
+            Object.assign(nextErrors, creaCheck.errors);
+        }
+
+        setErrors(nextErrors);
+        const firstError = Object.values(nextErrors)[0];
+        if (firstError) {
+            return Alert.alert('Revise os campos', firstError);
+        }
+
         setLoading(true);
         try {
             const now = new Date().toISOString();
-            if (user.nova_senha) {
-                await executeQuery(
-                    `UPDATE usuarios SET nome_completo = ?, email = ?, telefone = ?, endereco = ?, senha = ?, avatar = ?, last_updated = ? WHERE id = ?`,
-                    [user.nome.toUpperCase(), user.email.toLowerCase(), user.telefone, user.endereco.toUpperCase(), user.nova_senha, user.avatar, now, user.id]
-                );
-            } else {
-                await executeQuery(
-                    `UPDATE usuarios SET nome_completo = ?, email = ?, telefone = ?, endereco = ?, avatar = ?, last_updated = ? WHERE id = ?`,
-                    [user.nome.toUpperCase(), user.email.toLowerCase(), user.telefone, user.endereco.toUpperCase(), user.avatar, now, user.id]
-                );
+            const normalizedAddr = buildNormalizedAddress(user);
+            const maskedPhone = maskPhone(user.telefone);
+            const maskedDoc = maskCpfCnpj(user.cpfCnpj);
+            const cleanEmail = normalizeEmail(user.email);
+
+            if (user.id) {
+                if (user.nova_senha) {
+                    await executeQuery(
+                        `UPDATE usuarios SET nome_completo = ?, email = ?, telefone = ?, endereco = ?, senha = ?, avatar = ?, sync_status = 0, last_updated = ? WHERE id = ?`,
+                        [cleanNome, cleanEmail, maskedPhone, normalizedAddr.endereco, user.nova_senha, user.avatar, now, user.id]
+                    );
+                } else {
+                    await executeQuery(
+                        `UPDATE usuarios SET nome_completo = ?, email = ?, telefone = ?, endereco = ?, avatar = ?, sync_status = 0, last_updated = ? WHERE id = ?`,
+                        [cleanNome, cleanEmail, maskedPhone, normalizedAddr.endereco, user.avatar, now, user.id]
+                    );
+                }
             }
+
+            const supabase = getSupabase();
+            if (supabase) {
+                const { data: sess } = await supabase.auth.getSession();
+                const authUserId = sess?.session?.user?.id;
+                if (authUserId) {
+                    const profilePayload = {
+                        id: authUserId,
+                        nome_completo: cleanNome,
+                        full_name: cleanNome,
+                        telefone: maskedPhone,
+                        cpf_cnpj: maskedDoc || null,
+                        cidade: normalizedAddr.cidade || null,
+                        uf: normalizedAddr.uf || null,
+                        cep: normalizedAddr.cep || null,
+                        tipo_endereco: normalizedAddr.tipo_endereco,
+                        endereco: normalizedAddr.endereco || null,
+                        numero_endereco: normalizedAddr.numero_endereco || null,
+                        complemento: normalizedAddr.complemento || null,
+                        bairro_comunidade: normalizedAddr.bairro_comunidade || null,
+                        referencia_rural: normalizedAddr.referencia_rural || null,
+                        propriedade_nome: normalizedAddr.propriedade_nome || null,
+                        crea_numero: isAgronomist ? formatCreaNumber(user.creaNumero) || null : null,
+                        crea_uf: isAgronomist ? formatUfInput(user.creaUf) || null : null,
+                        updated_at: now,
+                    };
+
+                    const netState = await NetInfo.fetch();
+                    if (netState?.isConnected !== false) {
+                        const { error: remoteErr } = await supabase
+                            .from('profiles')
+                            .upsert(profilePayload, { onConflict: 'id' });
+                        if (remoteErr) {
+                            const msg = String(remoteErr.message || '').toLowerCase();
+                            if (msg.includes('network') || msg.includes('fetch')) {
+                                await SyncWorker.enqueue('profiles', 'UPSERT', authUserId, profilePayload);
+                            } else {
+                                throw remoteErr;
+                            }
+                        } else if (user.id) {
+                            await executeQuery('UPDATE usuarios SET sync_status = 1 WHERE id = ?', [user.id]);
+                        }
+                    } else {
+                        await SyncWorker.enqueue('profiles', 'UPSERT', authUserId, profilePayload);
+                    }
+                }
+            }
+
             showToast('Perfil atualizado com sucesso!');
             navigation.goBack();
         } catch (e) {
-            Alert.alert('Erro', 'NÃ£o foi possÃ­vel salvar as alteraÃ§Ãµes.');
+            Alert.alert('Não foi possível salvar', translateFriendlyError(e));
         } finally {
             setLoading(false);
         }
     };
 
-    const InputBlock = ({ label, icon, value, onChange, placeholder, keyboardType, secureTextEntry, autoCapitalize = "words" }) => (
+    const InputBlock = ({
+        label,
+        icon,
+        value,
+        onChange,
+        onBlur,
+        error,
+        placeholder,
+        keyboardType,
+        secureTextEntry,
+        autoCapitalize = 'characters',
+        maxLength,
+    }) => (
         <View style={styles.inputBlock}>
             <View style={styles.inputLabelRow}>
-                <Ionicons name={icon} size={14} color="#10B981" />
+                {icon ? <Ionicons name={icon} size={15} color="#15803D" /> : null}
                 <Text style={styles.inputLabel}>{label}</Text>
             </View>
-            <TextInput 
-                style={styles.textInput} 
+            <TextInput
+                style={[styles.textInput, error && styles.textInputError]}
                 value={value}
                 onChangeText={onChange}
+                onBlur={onBlur}
                 placeholder={placeholder}
-                placeholderTextColor="rgba(255,255,255,0.1)"
+                placeholderTextColor="#64748B"
                 keyboardType={keyboardType}
                 secureTextEntry={secureTextEntry}
                 autoCapitalize={autoCapitalize}
-                selectionColor="#10B981"
+                maxLength={maxLength}
+                selectionColor="#15803D"
             />
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
         </View>
     );
 
@@ -124,24 +353,16 @@ export default function ProfileEditScreen({ navigation }) {
 
     return (
         <AppContainer>
-            <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
-            
-            {/* Background Color Solid #050914 as seen in mockup */}
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: '#050914' }]} />
-            
-            <ScreenHeader title="Minha Conta" onBack={() => navigation.goBack()} transparent />
-            
-            <KeyboardAvoidingView 
-                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                style={{ flex: 1 }}
-            >
-                <ScrollView 
-                    showsVerticalScrollIndicator={false} 
+            <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: '#F8FAFC' }]} />
+            <ScreenHeader title="Minha Conta" onBack={() => navigation.goBack()} />
+
+            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+                <ScrollView
+                    showsVerticalScrollIndicator={false}
                     contentContainerStyle={styles.scrollContent}
                     keyboardShouldPersistTaps="handled"
                 >
-                    
-                    {/* AVATAR CENTERED (Fiel ao Mockup Image 1) */}
                     <View style={styles.avatarContainer}>
                         <TouchableOpacity onPress={pickImage} activeOpacity={0.8} style={styles.avatarWrapper}>
                             <View style={styles.avatarBox}>
@@ -149,79 +370,227 @@ export default function ProfileEditScreen({ navigation }) {
                                     <Image source={{ uri: user.avatar }} style={styles.avatarImg} />
                                 ) : (
                                     <View style={styles.avatarPlaceholder}>
-                                        <Text style={styles.avatarLetter}>{user.nome?.charAt(0).toUpperCase() || 'P'}</Text>
+                                        <Text style={styles.avatarLetter}>
+                                            {user.nome?.charAt(0).toUpperCase() || 'P'}
+                                        </Text>
                                     </View>
                                 )}
                                 <View style={styles.cameraBadge}>
-                                    <Ionicons name="camera" size={12} color="#FFF" />
+                                    <Ionicons name="camera" size={14} color="#FFF" />
                                 </View>
                             </View>
                         </TouchableOpacity>
                         <Text style={styles.roleText}>
-                            {user.nivel === 'ADM' ? 'GESTOR MASTER' : 'COLABORADOR'}
+                            {isAgronomist ? 'AGRÔNOMO / CONSULTOR' : user.nivel === 'ADM' ? 'ADMINISTRADOR' : 'PRODUTOR RURAL'}
                         </Text>
                     </View>
 
-                    {/* DADOS DE CONTATO */}
-                    <SectionCard title="INFORMAÃ‡Ã•ES DE CONTATO">
-                        <InputBlock 
-                            label="NOME COMPLETO" icon="person-outline"
-                            value={user.nome} onChange={v => setUser({ ...user, nome: v })}
+                    <SectionCard title="IDENTIFICAÇÃO E CONTATO">
+                        <InputBlock
+                            label="NOME COMPLETO"
+                            icon="person-outline"
+                            value={user.nome}
+                            onChange={(v) => setUser({ ...user, nome: formatUpperInput(v) })}
+                            onBlur={() => validateField('nome', user.nome)}
+                            error={errors.nome}
+                            placeholder="EX.: JOÃO DA SILVA"
                         />
-                        <InputBlock 
-                            label="TELEFONE" icon="call-outline"
-                            value={user.telefone} onChange={v => setUser({ ...user, telefone: v })}
+                        <InputBlock
+                            label="CPF OU CNPJ"
+                            icon="document-text-outline"
+                            value={user.cpfCnpj}
+                            onChange={(v) => setUser({ ...user, cpfCnpj: maskCpfCnpj(v) })}
+                            onBlur={() => validateField('cpfCnpj', user.cpfCnpj)}
+                            error={errors.cpfCnpj}
+                            placeholder="000.000.000-00 ou 00.000.000/0000-00"
+                            keyboardType="numeric"
+                            maxLength={18}
+                        />
+                        <InputBlock
+                            label="TELEFONE / WHATSAPP"
+                            icon="call-outline"
+                            value={user.telefone}
+                            onChange={(v) => setUser({ ...user, telefone: maskPhone(v) })}
+                            onBlur={() => validateField('telefone', user.telefone)}
+                            error={errors.telefone}
+                            placeholder="(00) 00000-0000"
                             keyboardType="phone-pad"
+                            maxLength={15}
                         />
-                        <InputBlock 
-                            label="ENDEREÃ‡O / BASE" icon="location-outline"
-                            value={user.endereco} onChange={v => setUser({ ...user, endereco: v })}
-                        />
+
+                        {isAgronomist && (
+                            <View style={styles.rowFields}>
+                                <View style={{ flex: 2 }}>
+                                    <InputBlock
+                                        label="NÚMERO DO CREA"
+                                        icon="medal-outline"
+                                        value={user.creaNumero}
+                                        onChange={(v) => setUser({ ...user, creaNumero: formatCreaNumber(v) })}
+                                        onBlur={() => validateField('creaNumero', user.creaNumero)}
+                                        error={errors.creaNumero}
+                                        placeholder="EX.: 123456-D"
+                                        maxLength={20}
+                                    />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <InputBlock
+                                        label="UF CREA"
+                                        value={user.creaUf}
+                                        onChange={(v) => setUser({ ...user, creaUf: formatUfInput(v) })}
+                                        onBlur={() => validateField('creaUf', user.creaUf)}
+                                        error={errors.creaUf}
+                                        placeholder="MG"
+                                        maxLength={2}
+                                    />
+                                </View>
+                            </View>
+                        )}
                     </SectionCard>
 
-                    {/* SEGURANÃ‡A */}
-                    <SectionCard title="SEGURANÃ‡A" style={{ marginTop: 16 }}>
-                        <InputBlock 
-                            label="NOVA SENHA" icon="lock-closed-outline"
-                            value={user.nova_senha} onChange={v => setUser({ ...user, nova_senha: v })}
+                    <SectionCard title="ENDEREÇO (RURAL OU URBANO)" style={{ marginTop: 16 }}>
+                        <View style={styles.toggleRow}>
+                            <TouchableOpacity
+                                style={[styles.toggleBtn, isRural && styles.toggleBtnActive]}
+                                onPress={() => setUser({ ...user, tipoEndereco: ADDRESS_TYPES.RURAL })}
+                            >
+                                <Text style={[styles.toggleText, isRural && styles.toggleTextActive]}>ZONA RURAL</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[styles.toggleBtn, !isRural && styles.toggleBtnActive]}
+                                onPress={() => setUser({ ...user, tipoEndereco: ADDRESS_TYPES.URBANO })}
+                            >
+                                <Text style={[styles.toggleText, !isRural && styles.toggleTextActive]}>ZONA URBANA</Text>
+                            </TouchableOpacity>
+                        </View>
+
+                        {isRural ? (
+                            <>
+                                <InputBlock
+                                    label="PROPRIEDADE / SÍTIO / FAZENDA"
+                                    icon="home-outline"
+                                    value={user.propriedadeNome}
+                                    onChange={(v) => setUser({ ...user, propriedadeNome: formatUpperInput(v) })}
+                                    placeholder="EX.: SÍTIO BOA VISTA"
+                                />
+                                <InputBlock
+                                    label="BAIRRO RURAL / COMUNIDADE"
+                                    icon="location-outline"
+                                    value={user.bairroComunidade}
+                                    onChange={(v) => setUser({ ...user, bairroComunidade: formatUpperInput(v) })}
+                                    placeholder="EX.: BAIRRO DOS RIBEIROS"
+                                />
+                                <InputBlock
+                                    label="REFERÊNCIA DE ACESSO"
+                                    icon="navigate-outline"
+                                    value={user.referenciaRural}
+                                    onChange={(v) => setUser({ ...user, referenciaRural: formatUpperInput(v) })}
+                                    error={errors.referenciaRural}
+                                    placeholder="EX.: ESTRADA MUNICIPAL KM 4"
+                                />
+                            </>
+                        ) : (
+                            <>
+                                <InputBlock
+                                    label="RUA / AVENIDA"
+                                    icon="location-outline"
+                                    value={user.logradouro}
+                                    onChange={(v) => setUser({ ...user, logradouro: formatUpperInput(v) })}
+                                    error={errors.logradouro}
+                                    placeholder="EX.: AVENIDA BRASIL"
+                                />
+                                <View style={styles.rowFields}>
+                                    <View style={{ flex: 1 }}>
+                                        <InputBlock
+                                            label="NÚMERO"
+                                            value={user.numeroEndereco}
+                                            onChange={(v) => setUser({ ...user, numeroEndereco: formatUpperInput(v) })}
+                                            placeholder="120 / S/N"
+                                        />
+                                    </View>
+                                    <View style={{ flex: 2 }}>
+                                        <InputBlock
+                                            label="BAIRRO"
+                                            value={user.bairroComunidade}
+                                            onChange={(v) => setUser({ ...user, bairroComunidade: formatUpperInput(v) })}
+                                            error={errors.bairroComunidade}
+                                            placeholder="EX.: CENTRO"
+                                        />
+                                    </View>
+                                </View>
+                            </>
+                        )}
+
+                        <InputBlock
+                            label={isRural ? 'CEP (OPCIONAL)' : 'CEP'}
+                            icon="mail-open-outline"
+                            value={user.cep}
+                            onChange={(v) => setUser({ ...user, cep: maskCep(v) })}
+                            onBlur={() => validateField('cep', user.cep)}
+                            error={errors.cep}
+                            placeholder="00000-000"
+                            keyboardType="numeric"
+                            maxLength={9}
+                        />
+
+                        <View style={styles.rowFields}>
+                            <View style={{ flex: 2 }}>
+                                <InputBlock
+                                    label="CIDADE"
+                                    icon="map-outline"
+                                    value={user.cidade}
+                                    onChange={(v) => setUser({ ...user, cidade: formatUpperInput(v) })}
+                                    onBlur={() => validateField('cidade', user.cidade)}
+                                    error={errors.cidade}
+                                    placeholder="EX.: MUNHOZ"
+                                />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <InputBlock
+                                    label="UF"
+                                    value={user.uf}
+                                    onChange={(v) => setUser({ ...user, uf: formatUfInput(v) })}
+                                    onBlur={() => validateField('uf', user.uf)}
+                                    error={errors.uf}
+                                    placeholder="MG"
+                                    maxLength={2}
+                                />
+                            </View>
+                        </View>
+                    </SectionCard>
+
+                    <SectionCard title="SEGURANÇA" style={{ marginTop: 16 }}>
+                        <InputBlock
+                            label="NOVA SENHA"
+                            icon="lock-closed-outline"
+                            value={user.nova_senha}
+                            onChange={(v) => setUser({ ...user, nova_senha: v })}
                             placeholder="Deixe em branco para manter"
-                            secureTextEntry={true} autoCapitalize="none"
+                            secureTextEntry
+                            autoCapitalize="none"
                         />
                         <Text style={styles.infoNote}>
-                            A senha deve ser mantida em sigilo. Se alterar, sua sessÃ£o serÃ¡ mantida no aparelho local.
+                            A senha deve ser mantida em sigilo. Se alterar, sua sessão será mantida no aparelho local.
                         </Text>
                     </SectionCard>
 
-                    {/* APARÃŠNCIA */}
-                    <SectionCard title="APARÃŠNCIA DO APLICATIVO" style={{ marginTop: 16 }}>
+                    <SectionCard title="APARÊNCIA DO APLICATIVO" style={{ marginTop: 16 }}>
                         <View style={styles.appearanceGrid}>
                             {[
                                 { id: 'system', label: 'Auto', icon: 'settings-outline' },
                                 { id: 'light', label: 'Claro', icon: 'sunny-outline' },
                                 { id: 'dark', label: 'Escuro', icon: 'moon-outline' },
-                            ].map(t => (
-                                <TouchableOpacity 
+                            ].map((t) => (
+                                <TouchableOpacity
                                     key={t.id}
-                                    style={[
-                                        styles.themeBtn, 
-                                        theme === t.id && styles.themeBtnActive
-                                    ]}
+                                    style={[styles.themeBtn, theme === t.id && styles.themeBtnActive]}
                                     onPress={() => setTheme(t.id)}
                                 >
-                                    <View style={[
-                                        styles.themeIconBox,
-                                        theme === t.id ? { backgroundColor: '#042F2E' } : { backgroundColor: 'transparent' }
-                                    ]}>
-                                        <Ionicons 
-                                            name={t.icon} 
-                                            size={20} 
-                                            color={theme === t.id ? '#10B981' : 'rgba(255,255,255,0.3)'} 
-                                        />
-                                    </View>
-                                    <Text style={[
-                                        styles.themeBtnText, 
-                                        theme === t.id && { color: '#FFF' }
-                                    ]}>
+                                    <Ionicons
+                                        name={t.icon}
+                                        size={20}
+                                        color={theme === t.id ? '#15803D' : '#64748B'}
+                                    />
+                                    <Text style={[styles.themeBtnText, theme === t.id && { color: '#0F172A' }]}>
                                         {t.label}
                                     </Text>
                                 </TouchableOpacity>
@@ -229,20 +598,18 @@ export default function ProfileEditScreen({ navigation }) {
                         </View>
                     </SectionCard>
 
-                    {/* SAVE BUTTON (Fiel ao Mockup Image 2) */}
-                    <TouchableOpacity 
-                        style={styles.saveBtn} 
+                    <TouchableOpacity
+                        style={styles.saveBtn}
                         onPress={handleSave}
                         disabled={loading}
-                        activeOpacity={0.8}
+                        activeOpacity={0.85}
                     >
                         <View style={styles.saveSolid}>
                             <Text style={styles.saveBtnText}>
-                                {loading ? 'AGUARDE...' : 'SALVAR ALTERAÃ‡Ã•ES'}
+                                {loading ? 'SALVANDO...' : 'SALVAR ALTERAÇÕES'}
                             </Text>
                         </View>
                     </TouchableOpacity>
-
                 </ScrollView>
             </KeyboardAvoidingView>
         </AppContainer>
@@ -251,78 +618,89 @@ export default function ProfileEditScreen({ navigation }) {
 
 const styles = StyleSheet.create({
     scrollContent: { padding: 20, paddingBottom: 60 },
-    
-    avatarContainer: { alignItems: 'center', marginBottom: 28, marginTop: 10 },
+    avatarContainer: { alignItems: 'center', marginBottom: 24, marginTop: 8 },
     avatarWrapper: {
-        width: 100, height: 100, borderRadius: 50,
-        backgroundColor: 'transparent',
-        borderWidth: 1, borderColor: '#0f4c39', // Dark greenish border
-        justifyContent: 'center', alignItems: 'center',
+        width: 100,
+        height: 100,
+        borderRadius: 50,
+        borderWidth: 2,
+        borderColor: '#15803D',
+        justifyContent: 'center',
+        alignItems: 'center',
     },
-    avatarBox: { 
-        width: 86, height: 86, borderRadius: 43, 
-        overflow: 'hidden', backgroundColor: '#0B111A' 
-    },
+    avatarBox: { width: 88, height: 88, borderRadius: 44, overflow: 'hidden', backgroundColor: '#DCFCE7' },
     avatarImg: { width: '100%', height: '100%' },
-    avatarPlaceholder: { 
-        width: '100%', height: '100%', 
-        justifyContent: 'center', alignItems: 'center', 
-        backgroundColor: '#0B111A' 
-    },
-    avatarLetter: { color: '#10B981', fontSize: 36, fontWeight: '900' },
+    avatarPlaceholder: { width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' },
+    avatarLetter: { color: '#15803D', fontSize: 34, fontWeight: '900' },
     cameraBadge: {
-        position: 'absolute', bottom: 0, right: 0,
-        width: 26, height: 26, borderRadius: 13,
-        backgroundColor: '#10B981', justifyContent: 'center', alignItems: 'center',
-        borderWidth: 2, borderColor: '#050914'
+        position: 'absolute',
+        bottom: 0,
+        right: 0,
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        backgroundColor: '#15803D',
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderWidth: 2,
+        borderColor: '#FFFFFF',
     },
-    roleText: { 
-        color: '#10B981', fontSize: 11, fontWeight: '900', 
-        letterSpacing: 2, marginTop: 18 
-    },
-
+    roleText: { color: '#15803D', fontSize: 13, fontWeight: '900', letterSpacing: 1.2, marginTop: 12 },
     sectionCard: {
-        borderRadius: 20, padding: 20,
-        borderWidth: 1, borderColor: 'rgba(255,255,255,0.02)',
-        backgroundColor: '#0A0F1C', 
+        borderRadius: 18,
+        padding: 18,
+        borderWidth: 1,
+        borderColor: '#E2E8F0',
+        backgroundColor: '#FFFFFF',
     },
-    sectionTitle: { color: '#10B981', fontSize: 12, fontWeight: '800', letterSpacing: 1.5, marginBottom: 20 },
-    
-    inputBlock: { marginBottom: 18 },
-    inputLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
-    inputLabel: { color: '#94A3B8', fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
+    sectionTitle: { color: '#15803D', fontSize: 13, fontWeight: '900', letterSpacing: 1, marginBottom: 16 },
+    inputBlock: { marginBottom: 16 },
+    inputLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+    inputLabel: { color: '#0F172A', fontSize: 13, fontWeight: '800', letterSpacing: 0.4 },
     textInput: {
-        height: 54, borderRadius: 12, backgroundColor: '#03050B', // Very dark deep blue
-        borderWidth: 1, borderColor: 'rgba(255,255,255,0.02)',
-        paddingHorizontal: 16, color: '#FFF', fontSize: 15, fontWeight: '600'
+        minHeight: 52,
+        borderRadius: 12,
+        backgroundColor: '#FFFFFF',
+        borderWidth: 1.5,
+        borderColor: '#CBD5E1',
+        paddingHorizontal: 14,
+        color: '#0F172A',
+        fontSize: 16,
+        fontWeight: '600',
     },
-    infoNote: { color: '#475569', fontSize: 11, marginTop: 4, lineHeight: 16 },
-
-    appearanceGrid: { flexDirection: 'row', gap: 12 },
+    textInputError: { borderColor: '#DC2626' },
+    errorText: { color: '#DC2626', fontSize: 13, fontWeight: '600', marginTop: 6 },
+    infoNote: { color: '#64748B', fontSize: 13, marginTop: 4, lineHeight: 18 },
+    rowFields: { flexDirection: 'row', gap: 10 },
+    toggleRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+    toggleBtn: {
+        flex: 1,
+        minHeight: 48,
+        borderRadius: 12,
+        borderWidth: 1.5,
+        borderColor: '#CBD5E1',
+        backgroundColor: '#FFFFFF',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    toggleBtnActive: { backgroundColor: '#15803D', borderColor: '#15803D' },
+    toggleText: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+    toggleTextActive: { color: '#FFFFFF' },
+    appearanceGrid: { flexDirection: 'row', gap: 10 },
     themeBtn: {
-        flex: 1, height: 86, borderRadius: 18,
-        backgroundColor: '#0A0F1C', 
-        borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)',
-        justifyContent: 'center', alignItems: 'center', gap: 6,
+        flex: 1,
+        minHeight: 72,
+        borderRadius: 14,
+        backgroundColor: '#F8FAFC',
+        borderWidth: 1.5,
+        borderColor: '#E2E8F0',
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: 6,
     },
-    themeBtnActive: { 
-        backgroundColor: '#061A15', // Dark deep emerald tint
-        borderColor: '#10B981',
-        borderWidth: 1.5
-    },
-    themeIconBox: { 
-        width: 32, height: 32, borderRadius: 8, 
-        justifyContent: 'center', alignItems: 'center' 
-    },
-    themeBtnText: { color: '#64748B', fontSize: 12, fontWeight: '700' },
-
-    saveBtn: { 
-        marginTop: 24, borderRadius: 16, overflow: 'hidden'
-    },
-    saveSolid: { 
-        height: 56, justifyContent: 'center', alignItems: 'center',
-        backgroundColor: '#10B981'
-    },
-    saveBtnText: { color: '#FFF', fontSize: 15, fontWeight: '800', letterSpacing: 1 }
+    themeBtnActive: { backgroundColor: '#DCFCE7', borderColor: '#15803D' },
+    themeBtnText: { color: '#64748B', fontSize: 13, fontWeight: '700' },
+    saveBtn: { marginTop: 22, borderRadius: 14, overflow: 'hidden' },
+    saveSolid: { minHeight: 56, justifyContent: 'center', alignItems: 'center', backgroundColor: '#15803D' },
+    saveBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '900', letterSpacing: 0.8 },
 });
-

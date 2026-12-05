@@ -4,11 +4,32 @@ import { format, parseISO, isToday, isThisMonth } from 'date-fns';
 import {
     Users as UsersIcon, ShieldAlert, CheckCircle, Shield,
     Loader2, Plus, X, Eye, EyeOff, UserCheck, UserX, Leaf, User,
-    Search, Filter, ChevronDown, ChevronUp, History, Activity, AlertCircle, Calendar, Hash
+    Search, Filter, ChevronDown, ChevronUp, History, Activity, AlertCircle, Calendar, Hash, Trash2
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import SearchableSelect from '../../components/common/SearchableSelect';
+import {
+    ADDRESS_TYPES,
+    type AddressType,
+    buildNormalizedAddress,
+    formatCreaNumber,
+    formatUfInput,
+    formatUpperInput,
+    isValidCpf,
+    isValidCpfCnpj,
+    isValidEmail,
+    isValidPhone,
+    maskCep,
+    maskCpf,
+    maskCpfCnpj,
+    maskPhone,
+    normalizeEmail,
+    normalizeUpperText,
+    translateFriendlyError,
+    validateAddress,
+    validateCrea,
+} from '../../utils/formStandard';
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
 interface Profile {
@@ -53,6 +74,8 @@ export default function UsersScreen() {
     const [showDetailModal, setShowDetailModal] = useState(false);
     const [selectedUser, setSelectedUser] = useState<Profile | null>(null);
     const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+    const [userToDelete, setUserToDelete] = useState<Profile | null>(null);
+    const [deletingUser, setDeletingUser] = useState(false);
     
     // Filtros e Pesquisa
     const [searchTerm, setSearchTerm] = useState('');
@@ -73,6 +96,19 @@ export default function UsersScreen() {
     const [formEmail, setFormEmail] = useState('');
     const [formPass,  setFormPass]  = useState('');
     const [formRole,  setFormRole]  = useState('CLIENTE');
+    const [formCpfCnpj, setFormCpfCnpj] = useState('');
+    const [formPhone, setFormPhone] = useState('');
+    const [formCreaNumero, setFormCreaNumero] = useState('');
+    const [formCreaUf, setFormCreaUf] = useState('');
+    const [formTipoEndereco, setFormTipoEndereco] = useState<AddressType>(ADDRESS_TYPES.RURAL);
+    const [formPropriedadeNome, setFormPropriedadeNome] = useState('');
+    const [formBairroComunidade, setFormBairroComunidade] = useState('');
+    const [formReferenciaRural, setFormReferenciaRural] = useState('');
+    const [formLogradouro, setFormLogradouro] = useState('');
+    const [formNumeroEndereco, setFormNumeroEndereco] = useState('');
+    const [formCep, setFormCep] = useState('');
+    const [formCidade, setFormCidade] = useState('');
+    const [formUf, setFormUf] = useState('');
     const [formAgronomoId, setFormAgronomoId] = useState('');
     const [formError, setFormError] = useState('');
     const [saving, setSaving] = useState(false);
@@ -182,69 +218,138 @@ export default function UsersScreen() {
     // ── criar usuário ────────────────────────────────────────────────────────
     const handleCreate = async () => {
         setFormError('');
-        if (!formEmail.trim()) return setFormError('E-mail obrigatório.');
-        if (formPass.length < 6)  return setFormError('Senha deve ter ao menos 6 caracteres.');
+        const cleanName = normalizeUpperText(formName);
+        const cleanEmail = normalizeEmail(formEmail);
+        const cleanPhone = maskPhone(formPhone);
+        const cleanDoc = formRole === 'AGRONOMO' ? maskCpf(formCpfCnpj) : maskCpfCnpj(formCpfCnpj);
+
+        if (cleanName.length < 3) return setFormError('Informe o nome completo (mínimo 3 letras).');
+        if (!isValidEmail(cleanEmail)) return setFormError('Informe um e-mail válido.');
+        if (formPass.length < 8) return setFormError('A senha deve ter ao menos 8 caracteres.');
+
+        if (formRole === 'CLIENTE') {
+            if (!isValidCpfCnpj(cleanDoc)) return setFormError('CPF ou CNPJ inválido. Verifique os dígitos.');
+            if (!isValidPhone(cleanPhone)) return setFormError('Informe um telefone/WhatsApp válido com DDD.');
+        } else if (formRole === 'AGRONOMO') {
+            if (!isValidCpf(cleanDoc)) return setFormError('CPF do agrônomo inválido.');
+            if (!isValidPhone(cleanPhone)) return setFormError('Informe um telefone/WhatsApp válido com DDD.');
+            const creaCheck = validateCrea(formCreaNumero, formCreaUf);
+            if (!creaCheck.isValid) return setFormError(Object.values(creaCheck.errors)[0]);
+        } else {
+            if (cleanDoc && !isValidCpfCnpj(cleanDoc)) return setFormError('CPF ou CNPJ inválido.');
+            if (cleanPhone && !isValidPhone(cleanPhone)) return setFormError('Telefone/WhatsApp inválido.');
+        }
+
+        if (formRole !== 'ADMIN' || formCidade || formUf) {
+            const addrCheck = validateAddress({
+                tipoEndereco: formTipoEndereco,
+                cidade: formCidade,
+                uf: formUf,
+                cep: formCep,
+                propriedadeNome: formPropriedadeNome,
+                bairroComunidade: formBairroComunidade,
+                referenciaRural: formReferenciaRural,
+                logradouro: formLogradouro,
+                numeroEndereco: formNumeroEndereco,
+            });
+            if (!addrCheck.isValid) return setFormError(Object.values(addrCheck.errors)[0]);
+        }
+
+        const normalizedAddr = buildNormalizedAddress({
+            tipoEndereco: formTipoEndereco,
+            cidade: formCidade,
+            uf: formUf,
+            cep: formCep,
+            propriedadeNome: formPropriedadeNome,
+            bairroComunidade: formBairroComunidade,
+            referenciaRural: formReferenciaRural,
+            logradouro: formLogradouro,
+            numeroEndereco: formNumeroEndereco,
+        });
+        const creaData = formRole === 'AGRONOMO'
+            ? validateCrea(formCreaNumero, formCreaUf)
+            : { creaNumero: '', creaUf: '', creaFormatado: '' };
 
         setSaving(true);
         try {
             const { data: { session: adminSession } } = await supabase.auth.getSession();
+            if (!adminSession?.user?.id) {
+                throw new Error('Sessão expirada.');
+            }
 
             const { data: authData, error: authErr } = await supabase.auth.signUp({
-                email: formEmail.toLowerCase().trim(),
+                email: cleanEmail,
                 password: formPass,
-                options: { 
-                    data: { 
-                        nome_completo: formName.trim(),
-                        full_name: formName.trim(),
+                options: {
+                    data: {
+                        nome_completo: cleanName,
+                        full_name: cleanName,
                         role: formRole,
-                        nivel: formRole
-                    } 
+                        nivel: formRole,
+                    },
                 },
             });
-            
+
             if (authErr) throw authErr;
 
             const userId = authData?.user?.id;
-            if (!userId) throw new Error('Não foi possível obter o ID do usuário após a criação.');
+            if (!userId) throw new Error('Não foi possível concluir o cadastro do usuário.');
+
+            // Restaura sessão do Admin imediatamente para salvar o perfil com permissão válida (RLS)
+            await supabase.auth.setSession({
+                access_token: adminSession.access_token,
+                refresh_token: adminSession.refresh_token,
+            });
+
+            const { error: profileErr } = await supabase.from('profiles').upsert({
+                id: userId,
+                email: cleanEmail,
+                username: cleanEmail.split('@')[0],
+                nome_completo: cleanName,
+                full_name: cleanName,
+                role: formRole,
+                cpf_cnpj: cleanDoc || null,
+                telefone: cleanPhone || null,
+                cidade: normalizedAddr.cidade || null,
+                uf: normalizedAddr.uf || null,
+                cep: normalizedAddr.cep || null,
+                tipo_endereco: normalizedAddr.tipo_endereco,
+                endereco: normalizedAddr.endereco || null,
+                numero_endereco: normalizedAddr.numero_endereco || null,
+                bairro_comunidade: normalizedAddr.bairro_comunidade || null,
+                referencia_rural: normalizedAddr.referencia_rural || null,
+                propriedade_nome: normalizedAddr.propriedade_nome || null,
+                crea_numero: creaData.creaNumero || null,
+                crea_uf: creaData.creaUf || null,
+                updated_at: new Date().toISOString(),
+            }, { onConflict: 'id' });
+
+            if (profileErr) throw profileErr;
 
             if (formRole === 'CLIENTE') {
                 const { error: clienteErr } = await supabase.from('clientes').insert({
                     id: userId,
                     agronomo_id: formAgronomoId || null,
-                    nome: formName.trim(),
-                    email: formEmail.toLowerCase().trim()
+                    nome: cleanName,
+                    email: cleanEmail,
                 });
-                if (clienteErr) console.warn("Erro ao criar registro na tabela clientes:", clienteErr);
+                if (clienteErr) console.warn('Erro ao criar registro na tabela clientes:', clienteErr);
             }
 
             // Auditoria
-            if (adminSession?.user?.id) {
-                await supabase.from('audit_logs').insert([{
-                    actor_id: adminSession.user.id,
-                    target_user_id: userId,
-                    action_type: 'CRIACAO_USUARIO',
-                    description: `Admin criou o usuário com acesso ${formRole}`
-                }]);
-            }
-
-            if (adminSession) {
-                await supabase.auth.setSession({
-                    access_token: adminSession.access_token,
-                    refresh_token: adminSession.refresh_token,
-                });
-            }
+            await supabase.from('audit_logs').insert([{
+                actor_id: adminSession.user.id,
+                target_user_id: userId,
+                action_type: 'CRIACAO_USUARIO',
+                description: `Admin criou o usuário ${cleanName} com acesso ${formRole}`,
+            }]);
 
             setShowModal(false);
             resetForm();
-            setTimeout(() => fetchUsers(), 1500);
-            toast.success(`Usuário ${formName || formEmail} criado!`);
-
-        } catch (e: any) {
-            let errorMsg = e.message || 'Erro ao criar usuário.';
-            if (errorMsg.includes('Password should contain at least one character of each')) {
-                errorMsg = 'A senha do Supabase exige: Pelo menos 1 letra minúscula, 1 maiúscula, 1 número e 1 caractere especial (!@#$...).';
-            }
-            setFormError(errorMsg);
+            setTimeout(() => fetchUsers(), 1000);
+            toast.success(`Usuário ${cleanName} criado com sucesso!`);
+        } catch (e: unknown) {
+            setFormError(translateFriendlyError(e));
         } finally {
             setSaving(false);
         }
@@ -252,7 +357,13 @@ export default function UsersScreen() {
 
     const resetForm = () => {
         setFormName(''); setFormEmail(''); setFormPass('');
-        setFormRole('CLIENTE'); setFormAgronomoId(''); setFormError(''); setShowPass(false);
+        setFormRole('CLIENTE'); setFormCpfCnpj(''); setFormPhone('');
+        setFormCreaNumero(''); setFormCreaUf('');
+        setFormTipoEndereco(ADDRESS_TYPES.RURAL);
+        setFormPropriedadeNome(''); setFormBairroComunidade(''); setFormReferenciaRural('');
+        setFormLogradouro(''); setFormNumeroEndereco(''); setFormCep('');
+        setFormCidade(''); setFormUf('');
+        setFormAgronomoId(''); setFormError(''); setShowPass(false);
     };
 
     // ── alterar status / role rápida (sem modal) ──────────────────────────────
@@ -275,8 +386,8 @@ export default function UsersScreen() {
                 setSelectedUser({ ...selectedUser, role: newRole });
                 fetchAuditLogs(id);
             }
-        } catch (e: any) {
-            toast.error('Erro ao alterar nível: ' + e.message);
+        } catch (e: unknown) {
+            toast.error(translateFriendlyError(e));
         }
     };
 
@@ -304,8 +415,60 @@ export default function UsersScreen() {
                 setSelectedUser({ ...selectedUser, is_active: !isCurrentlyActive, status: newStatus });
                 fetchAuditLogs(id);
             }
-        } catch (e: any) {
-            toast.error('Erro: ' + e.message);
+        } catch (e: unknown) {
+            toast.error(translateFriendlyError(e));
+        }
+    };
+
+    const openDeleteConfirm = (target: Profile) => {
+        setUserToDelete(target);
+    };
+
+    const handleDeleteUser = async () => {
+        if (!userToDelete) return;
+
+        setDeletingUser(true);
+        try {
+            const { data: currentAuth } = await supabase.auth.getUser();
+            if (currentAuth.user?.id === userToDelete.id) {
+                toast.error('Você não pode excluir sua própria conta de administrador.');
+                return;
+            }
+
+            const { data: rpcDeleted, error: rpcError } = await supabase.rpc('admin_delete_user', {
+                target_user_id: userToDelete.id,
+            });
+
+            if (rpcError) {
+                if (rpcError.code === 'PGRST202') {
+                    throw new Error(
+                        'Função "admin_delete_user" não encontrada no cache do Supabase. Execute o SQL no SQL Editor (com NOTIFY pgrst, \'reload schema\').'
+                    );
+                }
+                throw new Error(rpcError.message || 'Erro ao executar exclusão no Supabase.');
+            } else if (rpcDeleted === false) {
+                throw new Error('Usuário não encontrado no Supabase para exclusão.');
+            }
+
+            await supabase.from('audit_logs').insert([{
+                actor_id: currentAuth.user?.id,
+                target_user_id: userToDelete.id,
+                action_type: 'EXCLUSAO_USUARIO',
+                description: `Usuário ${userToDelete.email || userToDelete.id} excluído permanentemente pelo admin.`,
+            }]).then(() => {});
+
+            toast.success(`Usuário ${userToDelete.email || userToDelete.full_name} excluído do Supabase!`);
+            if (selectedUser?.id === userToDelete.id) {
+                setShowDetailModal(false);
+                setSelectedUser(null);
+            }
+            setUserToDelete(null);
+            fetchUsers();
+        } catch (e: unknown) {
+            const msg = e instanceof Error ? e.message : 'Erro ao excluir usuário.';
+            toast.error(msg, { duration: 6000 });
+        } finally {
+            setDeletingUser(false);
         }
     };
 
@@ -389,24 +552,24 @@ export default function UsersScreen() {
             </div>
 
             {/* Controles de Filtro e Busca */}
-            <div className="glass p-4 rounded-2xl border border-[var(--color-border)] flex flex-col md:flex-row gap-4 items-center justify-between">
-                <div className="relative w-full md:w-96">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--color-muted)]" />
-                    <input 
-                        type="text" 
-                        placeholder="Pesquisar por nome, email, ID, empresa..." 
+            <div className="glass px-3.5 py-2.5 rounded-xl border border-[var(--color-border)] flex flex-col md:flex-row gap-3 items-center justify-between">
+                <div className="relative w-full md:w-80">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-muted)]" />
+                    <input
+                        type="text"
+                        placeholder="Pesquisar por nome, email, ID, empresa..."
                         value={searchTerm}
                         onChange={e => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                        className="w-full bg-[var(--color-background)] border border-[var(--color-border)] text-white rounded-xl py-3 pl-10 pr-4 focus:outline-none focus:border-[var(--color-primary)] transition-all"
+                        className="w-full h-9 bg-[var(--color-background)] border border-[var(--color-border)] text-white text-sm rounded-lg pl-9 pr-3 focus:outline-none focus:border-[var(--color-primary)] transition-all"
                     />
                 </div>
-                
-                <div className="flex gap-4 w-full md:w-auto">
-                    <div className="flex items-center gap-2">
-                        <Filter className="w-4 h-4 text-[var(--color-muted)]" />
-                        <SearchableSelect 
-                            value={filterRole} 
-                            onChange={val => { setFilterRole(val); setCurrentPage(1); }} 
+
+                <div className="flex gap-3 w-full md:w-auto">
+                    <div className="flex items-center gap-2 w-44">
+                        <Filter className="w-4 h-4 text-[var(--color-muted)] shrink-0" />
+                        <SearchableSelect
+                            value={filterRole}
+                            onChange={val => { setFilterRole(val); setCurrentPage(1); }}
                             options={[
                                 { label: 'Qualquer Tipo', value: '' },
                                 { label: 'Administrador', value: 'ADMIN' },
@@ -417,10 +580,10 @@ export default function UsersScreen() {
                             placeholder="Tipo"
                         />
                     </div>
-                    <div className="w-48">
-                        <SearchableSelect 
-                            value={filterStatus} 
-                            onChange={val => { setFilterStatus(val); setCurrentPage(1); }} 
+                    <div className="w-40">
+                        <SearchableSelect
+                            value={filterStatus}
+                            onChange={val => { setFilterStatus(val); setCurrentPage(1); }}
                             options={[
                                 { label: 'Qualquer Status', value: '' },
                                 { label: 'Ativo', value: 'ATIVO' },
@@ -435,35 +598,35 @@ export default function UsersScreen() {
 
             {/* Tabela Principal */}
             {loading ? (
-                <div className="glass p-12 rounded-3xl flex flex-col items-center justify-center text-[var(--color-muted)]">
-                    <Loader2 className="w-12 h-12 animate-spin mb-4 text-[var(--color-primary)]" />
-                    <p className="font-bold">Analisando dados dos usuários...</p>
+                <div className="glass p-10 rounded-2xl flex flex-col items-center justify-center text-[var(--color-muted)]">
+                    <Loader2 className="w-10 h-10 animate-spin mb-3 text-[var(--color-primary)]" />
+                    <p className="font-bold text-sm">Analisando dados dos usuários...</p>
                 </div>
             ) : filteredAndSortedProfiles.length === 0 ? (
-                <div className="glass p-12 rounded-3xl flex flex-col items-center justify-center text-[var(--color-muted)]">
-                    <UsersIcon className="w-16 h-16 mb-4 opacity-50" />
-                    <p className="font-bold text-white text-xl mb-2">Nenhum resultado encontrado</p>
+                <div className="glass p-10 rounded-2xl flex flex-col items-center justify-center text-[var(--color-muted)]">
+                    <UsersIcon className="w-12 h-12 mb-3 opacity-50" />
+                    <p className="font-bold text-white text-lg mb-1">Nenhum resultado encontrado</p>
                     <p className="text-sm text-center">Tente ajustar seus filtros ou termos de pesquisa.</p>
                 </div>
             ) : (
-                <div className="glass rounded-3xl overflow-hidden border border-[var(--color-border)] flex flex-col">
+                <div className="glass rounded-2xl overflow-hidden border border-[var(--color-border)] flex flex-col">
                     <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse" style={{ minWidth: '900px' }}>
+                        <table className="w-full text-left border-collapse" style={{ minWidth: '720px' }}>
                             <thead>
                                 <tr className="bg-[var(--color-background)]/80 border-b border-[var(--color-border)]">
-                                    <th className="p-5 text-xs font-black text-[var(--color-muted)] uppercase tracking-wider cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('name')}>
+                                    <th className="px-4 py-3 text-xs font-bold text-[var(--color-muted)] uppercase tracking-wider cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('name')}>
                                         Usuário {renderSortIcon('name')}
                                     </th>
-                                    <th className="p-5 text-xs font-black text-[var(--color-muted)] uppercase tracking-wider cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('role')}>
+                                    <th className="px-4 py-3 text-xs font-bold text-[var(--color-muted)] uppercase tracking-wider cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('role')}>
                                         Nível de Acesso {renderSortIcon('role')}
                                     </th>
-                                    <th className="p-5 text-xs font-black text-[var(--color-muted)] uppercase tracking-wider cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('status')}>
+                                    <th className="px-4 py-3 text-xs font-bold text-[var(--color-muted)] uppercase tracking-wider cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('status')}>
                                         Status {renderSortIcon('status')}
                                     </th>
-                                    <th className="p-5 text-xs font-black text-[var(--color-muted)] uppercase tracking-wider cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('last_access')}>
+                                    <th className="px-4 py-3 text-xs font-bold text-[var(--color-muted)] uppercase tracking-wider cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('last_access')}>
                                         Último Acesso {renderSortIcon('last_access')}
                                     </th>
-                                    <th className="p-5 text-xs font-black text-[var(--color-muted)] uppercase tracking-wider text-right">Ações</th>
+                                    <th className="px-4 py-3 text-xs font-bold text-[var(--color-muted)] uppercase tracking-wider text-right">Ações</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -474,47 +637,54 @@ export default function UsersScreen() {
 
                                     return (
                                         <tr key={row.id} className="border-b border-[var(--color-border)] hover:bg-white/5 transition-all cursor-pointer" onClick={() => openUserDetails(row)}>
-                                            <td className="p-5">
-                                                <div className="flex items-center gap-4">
-                                                    <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 flex items-center justify-center text-indigo-400 font-black text-lg border border-indigo-500/30">
+                                            <td className="px-4 py-3">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="w-9 h-9 rounded-lg bg-indigo-500/20 flex items-center justify-center text-indigo-400 font-bold text-sm border border-indigo-500/30 shrink-0">
                                                         {initials}
                                                     </div>
-                                                    <div>
-                                                        <p className="font-bold text-white text-base">{row.full_name || 'Usuário Sem Nome'}</p>
-                                                        <p className="text-sm text-[var(--color-muted)]">{row.email}</p>
-                                                        <p className="text-xs text-[var(--color-muted)]/60 font-mono mt-1 flex items-center gap-1"><Hash className="w-3 h-3"/> {row.id.substring(0, 13)}...</p>
+                                                    <div className="min-w-0">
+                                                        <p className="font-semibold text-white text-sm truncate">{row.full_name || 'Usuário Sem Nome'}</p>
+                                                        <p className="text-xs text-[var(--color-muted)] truncate">{row.email}</p>
+                                                        <p className="text-[11px] text-[var(--color-muted)]/60 font-mono flex items-center gap-1"><Hash className="w-3 h-3"/> {row.id.substring(0, 13)}...</p>
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="p-5">
-                                                <span className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-black border uppercase tracking-wider ${badgeClass}`}>
-                                                    {isAdmin ? <Shield className="w-4 h-4" /> : <Leaf className="w-4 h-4" />}
+                                            <td className="px-4 py-3">
+                                                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border uppercase tracking-wider ${badgeClass}`}>
+                                                    {isAdmin ? <Shield className="w-3.5 h-3.5" /> : <Leaf className="w-3.5 h-3.5" />}
                                                     {row.role}
                                                 </span>
                                             </td>
-                                            <td className="p-5">
+                                            <td className="px-4 py-3">
                                                 {(() => {
                                                     const stat = String(row.status || '').toLowerCase();
                                                     const isActive = stat === 'ativo' || stat === 'active' || stat === 'true';
                                                     const statusText = isActive ? 'ATIVO' : 'BLOQUEADO';
                                                     return (
-                                                        <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-black border tracking-wider ${isActive ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-red-500/15 text-red-400 border-red-500/30'}`}>
-                                                            {isActive ? <CheckCircle className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+                                                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border tracking-wider ${isActive ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-red-500/15 text-red-400 border-red-500/30'}`}>
+                                                            {isActive ? <CheckCircle className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
                                                             {statusText}
                                                         </span>
                                                     );
                                                 })()}
                                             </td>
-                                            <td className="p-5">
+                                            <td className="px-4 py-3">
                                                 <div className="flex flex-col">
-                                                    <span className="text-sm font-bold text-white">{row.last_access ? format(parseISO(row.last_access), 'dd/MM/yyyy') : 'Nunca'}</span>
-                                                    <span className="text-xs text-[var(--color-muted)]">{row.last_access ? format(parseISO(row.last_access), 'HH:mm') : ''}</span>
+                                                    <span className="text-xs font-semibold text-white">{row.last_access ? format(parseISO(row.last_access), 'dd/MM/yyyy') : 'Nunca'}</span>
+                                                    <span className="text-[11px] text-[var(--color-muted)]">{row.last_access ? format(parseISO(row.last_access), 'HH:mm') : ''}</span>
                                                 </div>
                                             </td>
-                                            <td className="p-5 text-right" onClick={(e) => e.stopPropagation()}>
-                                                <div className="flex items-center justify-end gap-2">
-                                                    <button onClick={() => openUserDetails(row)} className="px-4 py-2 bg-white/5 hover:bg-white/10 text-white text-xs font-bold rounded-xl transition-colors border border-[var(--color-border)]">
+                                            <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                                                <div className="flex items-center justify-end gap-1.5">
+                                                    <button onClick={() => openUserDetails(row)} className="px-3 py-1.5 bg-white/5 hover:bg-white/10 text-white text-xs font-semibold rounded-lg transition-colors border border-[var(--color-border)] cursor-pointer">
                                                         Detalhes
+                                                    </button>
+                                                    <button
+                                                        onClick={() => openDeleteConfirm(row)}
+                                                        title="Excluir usuário"
+                                                        className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg transition-colors border border-red-500/20 cursor-pointer"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
                                                     </button>
                                                 </div>
                                             </td>
@@ -586,9 +756,16 @@ export default function UsersScreen() {
 
                                         <button 
                                             onClick={() => toggleActive(selectedUser.id, selectedUser.status || 'ATIVO')}
-                                            className={`w-full py-4 rounded-2xl font-black flex items-center justify-center gap-2 border transition-all ${selectedUser.status === 'ATIVO' ? 'bg-red-500/10 text-red-400 border-red-500/30 hover:bg-red-500/20' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'}`}
+                                            className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 border transition-all cursor-pointer ${selectedUser.status === 'ATIVO' ? 'bg-amber-500/10 text-amber-400 border-amber-500/30 hover:bg-amber-500/20' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'}`}
                                         >
-                                            {selectedUser.status === 'ATIVO' ? <><UserX className="w-5 h-5"/> Bloquear Usuário</> : <><UserCheck className="w-5 h-5"/> Reativar Acesso</>}
+                                            {selectedUser.status === 'ATIVO' ? <><UserX className="w-4 h-4"/> Bloquear Usuário</> : <><UserCheck className="w-4 h-4"/> Reativar Acesso</>}
+                                        </button>
+
+                                        <button
+                                            onClick={() => openDeleteConfirm(selectedUser)}
+                                            className="w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 border bg-red-500/10 text-red-400 border-red-500/30 hover:bg-red-500/20 transition-all cursor-pointer"
+                                        >
+                                            <Trash2 className="w-4 h-4" /> Excluir Usuário Permanentemente
                                         </button>
                                     </div>
                                 </div>
@@ -684,22 +861,233 @@ export default function UsersScreen() {
                             })}
                         </div>
 
-                        <div className="space-y-4">
-                            <input type="text" placeholder="Nome Completo" value={formName} onChange={e => setFormName(e.target.value)} className="w-full px-5 py-4 rounded-xl bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none" />
-                            <input type="email" placeholder="E-mail *" value={formEmail} onChange={e => setFormEmail(e.target.value)} className="w-full px-5 py-4 rounded-xl bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none" />
-                            
+                        <div className="space-y-3 max-h-[65vh] overflow-y-auto pr-1 custom-scrollbar">
+                            <input
+                                type="text"
+                                placeholder="NOME COMPLETO *"
+                                value={formName}
+                                onChange={e => setFormName(formatUpperInput(e.target.value))}
+                                onBlur={() => setFormName(v => normalizeUpperText(v))}
+                                className="w-full h-10 px-3.5 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none uppercase"
+                            />
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <input
+                                    type="text"
+                                    placeholder={formRole === 'AGRONOMO' ? 'CPF * (000.000.000-00)' : 'CPF OU CNPJ *'}
+                                    maxLength={formRole === 'AGRONOMO' ? 14 : 18}
+                                    value={formCpfCnpj}
+                                    onChange={e => setFormCpfCnpj(formRole === 'AGRONOMO' ? maskCpf(e.target.value) : maskCpfCnpj(e.target.value))}
+                                    className="w-full h-10 px-3.5 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="TELEFONE / WHATSAPP *"
+                                    maxLength={15}
+                                    value={formPhone}
+                                    onChange={e => setFormPhone(maskPhone(e.target.value))}
+                                    className="w-full h-10 px-3.5 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none"
+                                />
+                            </div>
+
+                            {formRole === 'AGRONOMO' && (
+                                <div className="grid grid-cols-3 gap-3">
+                                    <input
+                                        type="text"
+                                        placeholder="NÚMERO DO CREA *"
+                                        maxLength={20}
+                                        value={formCreaNumero}
+                                        onChange={e => setFormCreaNumero(formatCreaNumber(e.target.value))}
+                                        className="col-span-2 w-full h-10 px-3.5 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none uppercase"
+                                    />
+                                    <input
+                                        type="text"
+                                        placeholder="UF CREA *"
+                                        maxLength={2}
+                                        value={formCreaUf}
+                                        onChange={e => setFormCreaUf(formatUfInput(e.target.value))}
+                                        className="w-full h-10 px-3.5 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none uppercase"
+                                    />
+                                </div>
+                            )}
+
+                            <input
+                                type="email"
+                                placeholder="E-mail *"
+                                value={formEmail}
+                                onChange={e => setFormEmail(e.target.value)}
+                                onBlur={() => setFormEmail(v => normalizeEmail(v))}
+                                className="w-full h-10 px-3.5 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none"
+                            />
+
                             <div className="relative">
-                                <input type={showPass ? 'text' : 'password'} placeholder="Senha Forte *" value={formPass} onChange={e => setFormPass(e.target.value)} className="w-full px-5 py-4 pr-12 rounded-xl bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none" />
-                                <button onClick={() => setShowPass(!showPass)} className="absolute right-5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300">
-                                    {showPass ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                                <input
+                                    type={showPass ? 'text' : 'password'}
+                                    placeholder="Senha Forte (mínimo 8 caracteres) *"
+                                    value={formPass}
+                                    onChange={e => setFormPass(e.target.value)}
+                                    className="w-full h-10 px-3.5 pr-10 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none"
+                                />
+                                <button type="button" onClick={() => setShowPass(!showPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300">
+                                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                                 </button>
                             </div>
 
-                            {formError && <div className="p-3 bg-red-500/10 border border-red-500/30 text-red-400 text-sm font-bold rounded-xl text-center">{formError}</div>}
-                            
-                            <button onClick={handleCreate} disabled={saving} className="mt-4 w-full py-4 bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 text-white font-black rounded-xl shadow-lg transition-all flex justify-center items-center gap-2">
-                                {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Plus className="w-5 h-5" />}
+                            <div className="flex gap-2 pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setFormTipoEndereco(ADDRESS_TYPES.RURAL)}
+                                    className={`flex-1 py-2 rounded-lg text-xs font-bold border cursor-pointer ${
+                                        formTipoEndereco === ADDRESS_TYPES.RURAL
+                                            ? 'bg-emerald-600 text-white border-emerald-500'
+                                            : 'bg-white/5 text-gray-400 border-white/10'
+                                    }`}
+                                >
+                                    ENDEREÇO RURAL
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setFormTipoEndereco(ADDRESS_TYPES.URBANO)}
+                                    className={`flex-1 py-2 rounded-lg text-xs font-bold border cursor-pointer ${
+                                        formTipoEndereco === ADDRESS_TYPES.URBANO
+                                            ? 'bg-emerald-600 text-white border-emerald-500'
+                                            : 'bg-white/5 text-gray-400 border-white/10'
+                                    }`}
+                                >
+                                    ENDEREÇO URBANO
+                                </button>
+                            </div>
+
+                            {formTipoEndereco === ADDRESS_TYPES.RURAL ? (
+                                <>
+                                    <input
+                                        type="text"
+                                        placeholder="PROPRIEDADE / SÍTIO / FAZENDA"
+                                        value={formPropriedadeNome}
+                                        onChange={e => setFormPropriedadeNome(formatUpperInput(e.target.value))}
+                                        onBlur={() => setFormPropriedadeNome(v => normalizeUpperText(v))}
+                                        className="w-full h-10 px-3.5 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none uppercase"
+                                    />
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <input
+                                            type="text"
+                                            placeholder="BAIRRO RURAL / COMUNIDADE"
+                                            value={formBairroComunidade}
+                                            onChange={e => setFormBairroComunidade(formatUpperInput(e.target.value))}
+                                            onBlur={() => setFormBairroComunidade(v => normalizeUpperText(v))}
+                                            className="w-full h-10 px-3.5 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none uppercase"
+                                        />
+                                        <input
+                                            type="text"
+                                            placeholder="ESTRADA / KM / REFERÊNCIA"
+                                            value={formReferenciaRural}
+                                            onChange={e => setFormReferenciaRural(formatUpperInput(e.target.value))}
+                                            onBlur={() => setFormReferenciaRural(v => normalizeUpperText(v))}
+                                            className="w-full h-10 px-3.5 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none uppercase"
+                                        />
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <div className="grid grid-cols-3 gap-3">
+                                        <input
+                                            type="text"
+                                            placeholder="RUA / AVENIDA *"
+                                            value={formLogradouro}
+                                            onChange={e => setFormLogradouro(formatUpperInput(e.target.value))}
+                                            onBlur={() => setFormLogradouro(v => normalizeUpperText(v))}
+                                            className="col-span-2 w-full h-10 px-3.5 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none uppercase"
+                                        />
+                                        <input
+                                            type="text"
+                                            placeholder="NÚMERO"
+                                            value={formNumeroEndereco}
+                                            onChange={e => setFormNumeroEndereco(formatUpperInput(e.target.value))}
+                                            className="w-full h-10 px-3.5 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none uppercase"
+                                        />
+                                    </div>
+                                    <input
+                                        type="text"
+                                        placeholder="BAIRRO *"
+                                        value={formBairroComunidade}
+                                        onChange={e => setFormBairroComunidade(formatUpperInput(e.target.value))}
+                                        onBlur={() => setFormBairroComunidade(v => normalizeUpperText(v))}
+                                        className="w-full h-10 px-3.5 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none uppercase"
+                                    />
+                                </>
+                            )}
+
+                            <div className="grid grid-cols-4 gap-3">
+                                <input
+                                    type="text"
+                                    placeholder={formTipoEndereco === ADDRESS_TYPES.RURAL ? 'CEP (OPC.)' : 'CEP *'}
+                                    maxLength={9}
+                                    value={formCep}
+                                    onChange={e => setFormCep(maskCep(e.target.value))}
+                                    className="w-full h-10 px-3 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="CIDADE *"
+                                    value={formCidade}
+                                    onChange={e => setFormCidade(formatUpperInput(e.target.value))}
+                                    onBlur={() => setFormCidade(v => normalizeUpperText(v))}
+                                    className="col-span-2 w-full h-10 px-3.5 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none uppercase"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="UF *"
+                                    maxLength={2}
+                                    value={formUf}
+                                    onChange={e => setFormUf(formatUfInput(e.target.value))}
+                                    className="w-full h-10 px-3 text-sm rounded-lg bg-black/40 border border-white/10 text-white placeholder-gray-500 focus:border-green-500 outline-none uppercase"
+                                />
+                            </div>
+
+                            {formError && <div className="p-2.5 bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-bold rounded-lg text-center">{formError}</div>}
+
+                            <button onClick={handleCreate} disabled={saving} className="mt-2 w-full h-10 bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 text-white text-sm font-bold rounded-lg shadow-lg transition-all flex justify-center items-center gap-2 cursor-pointer">
+                                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                                 {saving ? 'CRIANDO...' : 'CONFIRMAR CADASTRO'}
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
+
+            {/* ── MODAL: Confirmação de Exclusão Permanente ─────────────────── */}
+            {userToDelete && createPortal(
+                <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm" onClick={() => !deletingUser && setUserToDelete(null)}>
+                    <div className="glass w-full max-w-md rounded-2xl p-6 border border-red-500/30 animate-fade-in-up" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-start gap-3 mb-5">
+                            <div className="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center shrink-0">
+                                <Trash2 className="w-5 h-5 text-red-400" />
+                            </div>
+                            <div>
+                                <h3 className="text-lg font-black text-white">Confirmar exclusão?</h3>
+                                <p className="text-xs text-gray-300 mt-1 leading-relaxed">
+                                    Deseja realmente excluir <strong className="text-red-300">{userToDelete.email || userToDelete.full_name}</strong> permanentemente do aplicativo e do Supabase? Esta ação não pode ser desfeita.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                disabled={deletingUser}
+                                onClick={() => setUserToDelete(null)}
+                                className="px-4 py-2 rounded-lg text-xs font-bold bg-white/5 hover:bg-white/10 text-gray-200 border border-white/10 cursor-pointer"
+                            >
+                                Não, cancelar
+                            </button>
+                            <button
+                                type="button"
+                                disabled={deletingUser}
+                                onClick={handleDeleteUser}
+                                className="px-4 py-2 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white flex items-center gap-1.5 cursor-pointer"
+                            >
+                                {deletingUser ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                                {deletingUser ? 'Excluindo...' : 'Sim, excluir'}
                             </button>
                         </div>
                     </div>
