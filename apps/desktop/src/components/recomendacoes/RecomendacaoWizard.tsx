@@ -54,9 +54,9 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel }:
                 const agronomistService = new AgronomistService(supabase);
                 const links = await agronomistService.getLinkedClients();
                 if (links) {
-                    setClientes(links.map(c => ({
+                    setClientes(links.map((c: any) => ({
                         id: c.client_id,
-                        name: c.nome || c.email || 'Produtor Sem Nome'
+                        name: c.nome || c.name || c.email || 'Produtor Sem Nome'
                     })));
                 }
             } catch (err) {
@@ -160,7 +160,8 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel }:
             toast.error('Selecione um cliente antes de salvar.');
             return;
         }
-        if (data.insumos.filter(i => i.insumo_nome).length === 0) {
+        const allInsumos = data.aplicacoes.flatMap(a => a.insumos);
+        if (allInsumos.filter(i => i.insumo_nome).length === 0) {
             toast.error('Adicione pelo menos um produto na receita.');
             return;
         }
@@ -174,7 +175,7 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel }:
                 .insert({
                     name: `Prescrição Técnica — ${new Date().toLocaleDateString('pt-BR')}`,
                     type: 'foliar', // default for now
-                    culture: data.cultura || 'Geral',
+                    culture: (data as { cultura?: string }).cultura || 'Geral',
                     description: data.instrucoes || '',
                     user_id: user?.id || null,
                     sync_status: 1

@@ -51,7 +51,7 @@ export default function TalhoesScreen() {
 
     // Fechamento de Safra (ROI) State
     const [isFechamentoModalOpen, setIsFechamentoModalOpen] = useState(false);
-    const [fechamentoData, setFechamentoData] = useState<Record<string, string | number | boolean | null> | null>(null);
+    const [fechamentoData, setFechamentoData] = useState<Record<string, any> | null>(null);
     const [loadingFechamento, setLoadingFechamento] = useState(false);
 
     const fetchTalhoes = async () => {
@@ -89,7 +89,7 @@ export default function TalhoesScreen() {
             })).filter(t => !t.is_deleted);
 
             setTalhoes(normalizedData);
-        } catch (err: Record<string, string | number | boolean | null>) {
+        } catch (err: any) {
             console.error('Erro ao buscar talhões', err);
             setError(true);
             toast.error('Não foi possível carregar os talhões.', { id: 'fetch-talhoes' });
@@ -161,7 +161,7 @@ export default function TalhoesScreen() {
             }
             closeModal();
             fetchTalhoes();
-        } catch (err: Record<string, string | number | boolean | null>) {
+        } catch (err: any) {
             console.error('Erro ao salvar talhão', err);
             toast.error(err?.message || 'Erro ao salvar talhão.');
         }

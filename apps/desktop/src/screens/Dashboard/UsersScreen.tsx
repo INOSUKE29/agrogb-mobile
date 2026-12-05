@@ -98,7 +98,7 @@ export default function UsersScreen() {
             })) || [];
 
             setProfiles(enrichedData);
-        } catch (e: Record<string, string | number | boolean | null>) {
+        } catch (e: any) {
             console.error('Erro ao buscar usuários:', e);
             toast.error('Erro ao carregar lista de usuários.');
         } finally {
@@ -156,8 +156,8 @@ export default function UsersScreen() {
 
         // Ordenação
         result.sort((a, b) => {
-            let valA: Record<string, string | number | boolean | null> = a.created_at;
-            let valB: Record<string, string | number | boolean | null> = b.created_at;
+            let valA: string = a.created_at || '';
+            let valB: string = b.created_at || '';
 
             if (sortField === 'name') { valA = a.full_name || ''; valB = b.full_name || ''; }
             if (sortField === 'last_access') { valA = a.last_access || ''; valB = b.last_access || ''; }
@@ -239,7 +239,7 @@ export default function UsersScreen() {
             setTimeout(() => fetchUsers(), 1500);
             toast.success(`Usuário ${formName || formEmail} criado!`);
 
-        } catch (e: Record<string, string | number | boolean | null>) {
+        } catch (e: any) {
             let errorMsg = e.message || 'Erro ao criar usuário.';
             if (errorMsg.includes('Password should contain at least one character of each')) {
                 errorMsg = 'A senha do Supabase exige: Pelo menos 1 letra minúscula, 1 maiúscula, 1 número e 1 caractere especial (!@#$...).';
@@ -275,7 +275,7 @@ export default function UsersScreen() {
                 setSelectedUser({ ...selectedUser, role: newRole });
                 fetchAuditLogs(id);
             }
-        } catch (e: Record<string, string | number | boolean | null>) {
+        } catch (e: any) {
             toast.error('Erro ao alterar nível: ' + e.message);
         }
     };
@@ -304,7 +304,7 @@ export default function UsersScreen() {
                 setSelectedUser({ ...selectedUser, is_active: !isCurrentlyActive, status: newStatus });
                 fetchAuditLogs(id);
             }
-        } catch (e: Record<string, string | number | boolean | null>) {
+        } catch (e: any) {
             toast.error('Erro: ' + e.message);
         }
     };

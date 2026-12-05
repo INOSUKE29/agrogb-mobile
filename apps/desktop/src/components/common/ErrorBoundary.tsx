@@ -1,4 +1,4 @@
-import React, { Component, ErrorInfo, ReactNode } from 'react';
+import React, { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertOctagon, RotateCcw, Home, Send } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 

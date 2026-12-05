@@ -16,8 +16,8 @@ import SearchableSelect from '../../components/common/SearchableSelect';
 
 export default function CustosScreen() {
     const [loading, setLoading] = useState(true);
-    const [custos, setCustos] = useState<Record<string, string | number | boolean | null>[]>([]);
-    const [categorias, setCategorias] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [custos, setCustos] = useState<Record<string, any>[]>([]);
+    const [categorias, setCategorias] = useState<Record<string, any>[]>([]);
 
     // Form
     const [showModal, setShowModal] = useState(false);

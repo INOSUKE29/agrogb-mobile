@@ -5,7 +5,7 @@ import DraggableModal from '../../components/common/DraggableModal';
 
 export default function FornecedoresScreen() {
     const [loading, setLoading] = useState(true);
-    const [fornecedores, setFornecedores] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [fornecedores, setFornecedores] = useState<Record<string, any>[]>([]);
     const [selectedFornecedor, setSelectedFornecedor] = useState<any | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [menuOpen, setMenuOpen] = useState<string | null>(null);

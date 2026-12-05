@@ -1,6 +1,6 @@
 import React from 'react';
 
-interface SwitchProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> {
+interface SwitchProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'type'> {
     checked?: boolean;
     onCheckedChange?: (checked: boolean) => void;
 }

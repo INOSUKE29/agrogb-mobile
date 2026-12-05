@@ -13,7 +13,7 @@ import SearchableSelect from '../../components/common/SearchableSelect';
 
 export default function CategoriasDespesaScreen() {
     const [loading, setLoading] = useState(true);
-    const [categorias, setCategorias] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [categorias, setCategorias] = useState<Record<string, any>[]>([]);
 
     // Form
     const [showModal, setShowModal] = useState(false);

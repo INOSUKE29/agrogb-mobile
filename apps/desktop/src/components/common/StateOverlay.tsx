@@ -1,4 +1,4 @@
-import React, { ReactNode } from 'react';
+import React, { type ReactNode } from 'react';
 import { AlertCircle, RotateCcw } from 'lucide-react';
 
 interface StateOverlayProps {

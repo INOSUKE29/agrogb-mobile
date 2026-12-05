@@ -8,7 +8,7 @@ import SearchableSelect from '../../components/common/SearchableSelect';
 
 export default function EstoqueScreen() {
     const { clientOverrideId } = useAuth();
-    const [estoque, setEstoque] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [estoque, setEstoque] = useState<Record<string, any>[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<boolean>(false);
     const [searchTerm, setSearchTerm] = useState('');
@@ -16,7 +16,7 @@ export default function EstoqueScreen() {
     const [modalType, setModalType] = useState<'ENTRADA' | 'SAIDA'>('ENTRADA');
 
     // Formulário do Modal
-    const [produtos, setProdutos] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [produtos, setProdutos] = useState<Record<string, any>[]>([]);
     const [produtoId, setProdutoId] = useState('');
     const [quantidade, setQuantidade] = useState('');
     const [origem, setOrigem] = useState('COMPRA'); // ou VENDA, ADUBAÇÃO, etc
@@ -32,7 +32,7 @@ export default function EstoqueScreen() {
                 .order('last_updated', { ascending: false });
 
             // Fetch produtos separately
-            let produtosData: Record<string, string | number | boolean | null>[] = [];
+            let produtosData: Record<string, any>[] = [];
             if (!error) {
                 const prodResponse = await supabase.from('v2_produtos').select('*').order('nome');
                 produtosData = prodResponse.data || [];

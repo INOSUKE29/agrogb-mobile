@@ -16,12 +16,12 @@ import SearchableSelect from '../../components/common/SearchableSelect';
 
 export default function PlantioScreen() {
     const [loading, setLoading] = useState(true);
-    const [plantios, setPlantios] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [plantios, setPlantios] = useState<Record<string, any>[]>([]);
     const { clientOverrideId, user } = useAuth();
     
     // Selects
-    const [talhoes, setTalhoes] = useState<Record<string, string | number | boolean | null>[]>([]);
-    const [culturas, setCulturas] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [talhoes, setTalhoes] = useState<Record<string, any>[]>([]);
+    const [culturas, setCulturas] = useState<Record<string, any>[]>([]);
 
     // Form
     const [showModal, setShowModal] = useState(false);

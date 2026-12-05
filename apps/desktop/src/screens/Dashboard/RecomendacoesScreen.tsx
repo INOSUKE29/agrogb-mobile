@@ -31,7 +31,7 @@ import type { StatusRecomendacao } from '../../types/recomendacao';
 // ═══════════════════════════════════════════════════════════════════
 // Ícones para os status na lista
 // ═══════════════════════════════════════════════════════════════════
-const STATUS_ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
+const STATUS_ICON_MAP: Record<string, React.FC<{ className?: string; style?: React.CSSProperties }>> = {
     FileEdit, CalendarClock, Send, Eye, CheckCircle2, Play, CheckCheck, XCircle,
 };
 

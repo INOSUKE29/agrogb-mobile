@@ -317,7 +317,7 @@ export default function DashboardLayout() {
                                 )}
                                 
                                 {/* Group Items */}
-                                <div className={`flex flex-col gap-1 overflow-hidden transition-all duration-300 ${(!isSidebarOpen || openGroups.includes(group)) ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'}`}>
+                                <div className={`flex flex-col gap-1 overflow-hidden transition-all duration-300 ${(!isSidebarOpen || openGroups.includes(group || '')) ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'}`}>
                                     {navItems.filter(i => i.group === group).map((item, _index) => {
                                         const Icon = item.icon;
                                         const isActive = location.pathname === item.path;

@@ -4,7 +4,7 @@ import { supabase } from '../../services/supabase';
 
 export default function VisitasScreen() {
     const [loading, setLoading] = useState(true);
-    const [visitas, setVisitas] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [visitas, setVisitas] = useState<Record<string, any>[]>([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
     
     // Formulário de visita

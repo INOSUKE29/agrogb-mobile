@@ -208,7 +208,7 @@ export default function MeusClientesScreen() {
                                                 <td className="p-4">
                                                     <div className="flex items-center gap-3">
                                                         <div className="w-10 h-10 rounded-lg bg-[#0a192f] border border-[rgba(255,255,255,0.05)] flex items-center justify-center text-green-400 font-bold text-lg">
-                                                            {(link.nome || link.email || 'C').charAt(0).toUpperCase()}
+                                                            {(link.nome_completo || link.email || 'C').charAt(0).toUpperCase()}
                                                         </div>
                                                         <div>
                                                             <div className="font-bold text-white">{link.nome_completo || link.email}</div>

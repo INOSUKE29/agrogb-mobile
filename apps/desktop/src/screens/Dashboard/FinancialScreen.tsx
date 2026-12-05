@@ -19,7 +19,7 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import * as XLSX from 'xlsx';
 
 export default function FinancialScreen() {
-    const [transacoes, setTransacoes] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [transacoes, setTransacoes] = useState<Record<string, any>[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [filterTipo, setFilterTipo] = useState('TODOS');
@@ -52,7 +52,7 @@ export default function FinancialScreen() {
             // Calculate KPIs for current month / total
             let rec = 0;
             let des = 0;
-            records.forEach((r: Record<string, string | number | boolean | null>) => {
+            records.forEach((r: Record<string, any>) => {
                 if (r.status !== 'CANCELADO') {
                     if (r.tipo === 'RECEITA' || r.tipo === 'RECEBER') rec += Number(r.valor) || 0;
                     else if (r.tipo === 'DESPESA' || r.tipo === 'PAGAR') des += Number(r.valor) || 0;
@@ -274,7 +274,7 @@ export default function FinancialScreen() {
                                 <Tooltip 
                                     contentStyle={{ backgroundColor: '#152336', borderColor: 'rgba(255,255,255,0.1)', borderRadius: '12px' }}
                                     itemStyle={{ color: '#fff', fontWeight: 'bold' }}
-                                    formatter={(value: Record<string, string | number | boolean | null>) => [`R$ ${value}`, '']}
+                                    formatter={(value) => [`R$ ${value}`, '']}
                                 />
                                 <Area type="monotone" dataKey="receitas" stroke="#3B82F6" strokeWidth={3} fillOpacity={1} fill="url(#colorRec)" name="Receitas" />
                                 <Area type="monotone" dataKey="despesas" stroke="#F97316" strokeWidth={3} fillOpacity={1} fill="url(#colorDes)" name="Despesas" />

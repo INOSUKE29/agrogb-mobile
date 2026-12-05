@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import JoyridePkg, { STATUS } from 'react-joyride';
+import * as JoyridePkg from 'react-joyride';
+import { STATUS } from 'react-joyride';
 
 const Joyride = (JoyridePkg as any).default || (JoyridePkg as any).Joyride || JoyridePkg;
 

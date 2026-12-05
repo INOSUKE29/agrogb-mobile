@@ -10,7 +10,7 @@ export default function ReceituarioAgronomicoScreen() {
     const location = useLocation();
     const navigate = useNavigate();
     const isCliente = location.pathname.includes('/cliente');
-    const [receitas, setReceitas] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [receitas, setReceitas] = useState<Record<string, any>[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedReceita, setSelectedReceita] = useState<any | null>(null);
     const [isCreating, setIsCreating] = useState(false);

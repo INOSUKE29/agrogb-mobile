@@ -42,7 +42,7 @@ export default function ClienteDashboard() {
         atividadesAndamento: 0
     });
 
-    const [atividadesPendentes, setAtividadesPendentes] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [atividadesPendentes, setAtividadesPendentes] = useState<Record<string, any>[]>([]);
     
     // Novas métricas financeiras e alertas
     const [financialData, setFinancialData] = useState<any[]>([]);
@@ -51,7 +51,7 @@ export default function ClienteDashboard() {
     
     // Estado do Clima Real
     const [realWeather, setRealWeather] = useState<WeatherData | null>(null);
-    const [chartData, setChartData] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [chartData, setChartData] = useState<Record<string, any>[]>([]);
     
     const COLORS = ['#10B981', '#3B82F6', '#F59E0B', '#EF4444', '#8B5CF6'];
 

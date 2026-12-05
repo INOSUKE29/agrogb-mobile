@@ -5,9 +5,9 @@ import toast from 'react-hot-toast';
 import SearchableSelect from '../../components/common/SearchableSelect';
 
 export default function ComprasScreen() {
-    const [fornecedores, setFornecedores] = useState<Record<string, string | number | boolean | null>[]>([]);
-    const [produtos, setProdutos] = useState<Record<string, string | number | boolean | null>[]>([]);
-    const [cotacoes, setCotacoes] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [fornecedores, setFornecedores] = useState<Record<string, any>[]>([]);
+    const [produtos, setProdutos] = useState<Record<string, any>[]>([]);
+    const [cotacoes, setCotacoes] = useState<Record<string, any>[]>([]);
     const [loading, setLoading] = useState(true);
 
     // Modais

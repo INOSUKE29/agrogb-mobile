@@ -17,11 +17,11 @@ import SearchableSelect from '../../components/common/SearchableSelect';
 
 export default function VendasScreen() {
     const [loading, setLoading] = useState(true);
-    const [vendas, setVendas] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [vendas, setVendas] = useState<Record<string, any>[]>([]);
     
     // Relacionamentos para Selects
-    const [clientes, setClientes] = useState<Record<string, string | number | boolean | null>[]>([]);
-    const [produtos, setProdutos] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [clientes, setClientes] = useState<Record<string, any>[]>([]);
+    const [produtos, setProdutos] = useState<Record<string, any>[]>([]);
 
     // Form states
     const [showModal, setShowModal] = useState(false);
@@ -69,7 +69,7 @@ export default function VendasScreen() {
                 setQuantidade(location.state.quantidadeRestante?.toString() || '');
                 setVinculoEncomendaId(location.state.encomendaId || null);
 
-                const prod = (prodData || []).find((p: Record<string, string | number | boolean | null>) => p.id === pId);
+                const prod = (prodData || []).find((p: Record<string, any>) => p.id === pId);
                 if (prod && prod.preco_venda) {
                     setValorUnitario(prod.preco_venda.toString());
                 }

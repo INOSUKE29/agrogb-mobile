@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import SearchableSelect from '../../components/common/SearchableSelect';
 
 export default function FrotaScreen() {
-    const [frota, setFrota] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [frota, setFrota] = useState<Record<string, any>[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [showModal, setShowModal] = useState(false);

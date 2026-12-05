@@ -19,7 +19,7 @@ import QuickAddModal from '../../components/common/QuickAddModal';
 
 export default function EncomendasScreen() {
     const [loading, setLoading] = useState(true);
-    const [encomendas, setEncomendas] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [encomendas, setEncomendas] = useState<Record<string, any>[]>([]);
     
     // Filtros
     const [filter, setFilter] = useState('TODOS');
@@ -33,8 +33,8 @@ export default function EncomendasScreen() {
     const [quickAddName, setQuickAddName] = useState('');
 
     // Relacionamentos para Selects
-    const [clientes, setClientes] = useState<Record<string, string | number | boolean | null>[]>([]);
-    const [produtos, setProdutos] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [clientes, setClientes] = useState<Record<string, any>[]>([]);
+    const [produtos, setProdutos] = useState<Record<string, any>[]>([]);
 
     // Form states
     const [clienteId, setClienteId] = useState('');
@@ -179,7 +179,7 @@ export default function EncomendasScreen() {
         }
     };
 
-    const handleEfetivarVenda = (item: Record<string, string | number | boolean | null>) => {
+    const handleEfetivarVenda = (item: Record<string, any>) => {
         // Redirecionar para a tela de Vendas com os dados da encomenda
         navigate('/dashboard/cliente/vendas', {
             state: {
@@ -206,7 +206,7 @@ export default function EncomendasScreen() {
         setShowModal(true);
     };
 
-    const openModalEditar = (enc: Record<string, string | number | boolean | null>) => {
+    const openModalEditar = (enc: Record<string, any>) => {
         setEditingId(enc.id);
         setClienteId(enc.cliente_id || '');
         setProdutoId(enc.produto_id || '');

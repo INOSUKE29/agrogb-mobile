@@ -22,7 +22,7 @@ import SearchableSelect from '../../components/common/SearchableSelect';
 
 export default function CadastroBasicoScreen() {
     const [loading, setLoading] = useState(true);
-    const [items, setItems] = useState<Record<string, string | number | boolean | null>[]>([]);
+    const [items, setItems] = useState<Record<string, any>[]>([]);
     const [searchTerm, setSearchTerm] = useState('');
 
     // Form
@@ -248,7 +248,7 @@ export default function CadastroBasicoScreen() {
         }
     };
 
-    const handleDelete = async (item: Record<string, string | number | boolean | null>) => {
+    const handleDelete = async (item: Record<string, any>) => {
         if (item.is_global) return toast.error("Você não pode apagar um item da Biblioteca Global.");
         if (!window.confirm("Deseja apagar este cadastro?")) return;
 
@@ -267,7 +267,7 @@ export default function CadastroBasicoScreen() {
         }
     };
 
-    const openEditModal = (item: Record<string, string | number | boolean | null>) => {
+    const openEditModal = (item: Record<string, any>) => {
         if (item.is_global) return toast.error("Itens Globais não podem ser editados, apenas pelo ADM.");
         setEditingId(item.id);
         setNome(item.nome);

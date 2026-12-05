@@ -14,15 +14,15 @@ export default function AdminCatalogScreen() {
     const [activeTab, setActiveTab] = useState<'CULTURAS' | 'PRODUTOS' | 'FITOSSANITARIO' | 'RESULTADOS' | 'COMBINACOES' | 'FASES' | 'APROVACOES'>('CULTURAS');
     
     // Listas Principais
-    const [approvals, setApprovals] = useState<Record<string, string | number | boolean | null>[]>([]);
-    const [crops, setCrops] = useState<Record<string, string | number | boolean | null>[]>([]);
-    const [products, setProducts] = useState<Record<string, string | number | boolean | null>[]>([]);
-    const [pests, setPests] = useState<Record<string, string | number | boolean | null>[]>([]);
-    const [diseases, setDiseases] = useState<Record<string, string | number | boolean | null>[]>([]);
-    const [outcomes, setOutcomes] = useState<Record<string, string | number | boolean | null>[]>([]);
-    const [combinations, setCombinations] = useState<Record<string, string | number | boolean | null>[]>([]);
-    const [phases, setPhases] = useState<Record<string, string | number | boolean | null>[]>([]);
-    const [editingApproval, setEditingApproval] = useState<Record<string, string | number | boolean | null> | null>(null);
+    const [approvals, setApprovals] = useState<Record<string, any>[]>([]);
+    const [crops, setCrops] = useState<Record<string, any>[]>([]);
+    const [products, setProducts] = useState<Record<string, any>[]>([]);
+    const [pests, setPests] = useState<Record<string, any>[]>([]);
+    const [diseases, setDiseases] = useState<Record<string, any>[]>([]);
+    const [outcomes, setOutcomes] = useState<Record<string, any>[]>([]);
+    const [combinations, setCombinations] = useState<Record<string, any>[]>([]);
+    const [phases, setPhases] = useState<Record<string, any>[]>([]);
+    const [editingApproval, setEditingApproval] = useState<Record<string, any> | null>(null);
 
     // Estado do Modal de Criação
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -214,7 +214,7 @@ export default function AdminCatalogScreen() {
             
             resetModal();
             fetchDados();
-        } catch (error) {
+        } catch (error: any) {
             console.error(error);
             toast.error(error?.message || 'Erro desconhecido ao salvar no banco.');
         }
@@ -232,7 +232,7 @@ export default function AdminCatalogScreen() {
         }
     };
 
-    const handleApprove = async (item: Record<string, string | number | boolean | null>) => {
+    const handleApprove = async (item: Record<string, any>) => {
         try {
             await supabase.from('v2_produtos').update({ status_aprovacao: 'APROVADO', is_global: true }).eq('id', item.id);
             
@@ -250,7 +250,7 @@ export default function AdminCatalogScreen() {
         }
     };
 
-    const handleReject = async (item: Record<string, string | number | boolean | null>) => {
+    const handleReject = async (item: Record<string, any>) => {
         try {
             await supabase.from('v2_produtos').update({ status_aprovacao: 'LOCAL', is_global: false }).eq('id', item.id);
             toast.success('Produto rejeitado e retornado para uso apenas local.');

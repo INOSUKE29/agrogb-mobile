@@ -63,10 +63,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             
             if (!error && rolesData) {
                 const perms = new Set<string>();
-                rolesData.forEach((ur: Record<string, unknown>) => {
+                rolesData.forEach((ur: any) => {
                     const roleNode = ur.roles;
                     if (roleNode && roleNode.role_permissions) {
-                        roleNode.role_permissions.forEach((rp: Record<string, unknown>) => {
+                        roleNode.role_permissions.forEach((rp: any) => {
                             if (rp.permissions && rp.permissions.name) {
                                 perms.add(rp.permissions.name);
                             }
@@ -115,7 +115,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     return (
-        <AuthContext.Provider value={{ user, role, permissions, loading, clientOverrideId, setClientOverrideId, signOut: async () => await supabase.auth.signOut(), hasPermission }}>
+        <AuthContext.Provider value={{ user, role, permissions, loading, clientOverrideId, setClientOverrideId, signOut: async () => { await supabase.auth.signOut(); }, hasPermission }}>
             {children}
         </AuthContext.Provider>
     );
