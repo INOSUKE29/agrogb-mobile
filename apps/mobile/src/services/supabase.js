@@ -1,12 +1,24 @@
-
-import { executeQuery } from '../database/database';
+import {
+    executeQuery,
+    genericUpsert,
+    getSyncWatermark,
+    setSyncWatermark,
+} from '../database/database';
 import { supabase, getSupabase, testConnection } from './supabaseClient';
-import { SyncWorker, isFinancialTable } from './SyncWorker';
+import {
+    SyncWorker,
+    FINANCIAL_BLOCKED_ROLES,
+    getPrimaryKeyColumn,
+    isAllowedSyncTable,
+    isFinancialTable,
+} from './SyncWorker';
 
 export { supabase, getSupabase, testConnection };
 
+const PULL_PAGE_SIZE = 200;
+
 // Sincronização Bidirecional via Outbox — delegada ao motor único SyncWorker
-// (garante sigilo financeiro para AGRONOMO, upload de mídias e soft-delete padronizado)
+// (garante sigilo financeiro para AGRONOMO/STAFF, upload de mídias e soft-delete padronizado)
 export const processOutbox = async () => {
     return SyncWorker.processSyncQueue();
 };
@@ -14,62 +26,102 @@ export const processOutbox = async () => {
 export const syncTable = async (tableName) => {
     const client = getSupabase();
 
-    // 2. PULL: Baixa dados novos da nuvem com respeito ao sigilo financeiro e proteção offline
+    // 2. PULL INCREMENTAL SEGURO: paginado, ordenado por last_updated e com watermark do servidor
     try {
+        if (!isAllowedSyncTable(tableName)) {
+            console.warn(`⚠️ Pull ignorado: tabela não permitida (${tableName}).`);
+            return;
+        }
+
+        const safeTable = tableName.trim().toLowerCase();
         const authContext = await SyncWorker.getAuthenticatedContext();
         if (!authContext) {
             return;
         }
 
-        if (authContext.role === 'AGRONOMO' && isFinancialTable(tableName)) {
+        if (FINANCIAL_BLOCKED_ROLES.has(authContext.role) && isFinancialTable(safeTable)) {
             return;
         }
 
-        const resLast = await executeQuery(`SELECT MAX(last_updated) as max_date FROM ${tableName}`);
-        const lastDate = resLast.rows.item(0).max_date || '1970-01-01T00:00:00.000Z';
+        const pkCol = getPrimaryKeyColumn(safeTable);
+        const lastWatermark = await getSyncWatermark(safeTable);
 
-        const { data, error } = await client
-            .from(tableName)
-            .select('*')
-            .gt('last_updated', lastDate);
+        let from = 0;
+        let totalApplied = 0;
+        let maxServerWatermark = lastWatermark;
+        let hadPersistenceError = false;
 
-        if (error) {
-            console.log(`⚠️ Erro no Pull de ${tableName}:`, error.message);
-            return;
-        }
+        while (true) {
+            const to = from + PULL_PAGE_SIZE - 1;
+            const { data, error } = await client
+                .from(safeTable)
+                .select('*')
+                .gt('last_updated', lastWatermark)
+                .order('last_updated', { ascending: true })
+                .order(pkCol, { ascending: true })
+                .range(from, to);
 
-        if (data && data.length > 0) {
-            const { genericUpsert } = require('../database/database');
-            let appliedCount = 0;
+            if (error) {
+                console.log(`⚠️ Erro no Pull de ${safeTable}:`, error.message);
+                return;
+            }
+
+            if (!data || data.length === 0) {
+                break;
+            }
 
             for (const item of data) {
+                const recordKey = item[pkCol] ?? item.uuid ?? item.id;
+
                 // Proteção Offline-First: não sobrescrever alteração local ainda pendente de envio (sync_status = 0)
-                if (item.uuid) {
+                if (recordKey !== undefined && recordKey !== null) {
                     try {
                         const localRes = await executeQuery(
-                            `SELECT sync_status, last_updated FROM ${tableName} WHERE uuid = ?`,
-                            [item.uuid]
+                            `SELECT sync_status, last_updated FROM ${safeTable} WHERE ${pkCol} = ?`,
+                            [recordKey],
+                            { skipAudit: true }
                         );
                         if (localRes?.rows?.length > 0) {
                             const localRow = localRes.rows.item(0);
                             if (localRow.sync_status === 0) {
                                 console.log(
-                                    `🛡️ Pull ignorado para ${tableName}/${item.uuid}: existe alteração local pendente (sync_status=0).`
+                                    `🛡️ Pull ignorado para ${safeTable}/${recordKey}: existe alteração local pendente (sync_status=0).`
                                 );
+                                if (item.last_updated && item.last_updated > maxServerWatermark) {
+                                    maxServerWatermark = item.last_updated;
+                                }
                                 continue;
                             }
                         }
                     } catch {
-                        // Tabela sem coluna sync_status/uuid: segue upsert padrão
+                        // Tabela sem coluna sync_status/pk: segue upsert padrão
                     }
                 }
 
-                await genericUpsert(tableName, { ...item, sync_status: 1 });
-                appliedCount++;
+                const persisted = await genericUpsert(safeTable, { ...item, sync_status: 1 });
+                if (persisted) {
+                    totalApplied++;
+                    if (item.last_updated && item.last_updated > maxServerWatermark) {
+                        maxServerWatermark = item.last_updated;
+                    }
+                } else {
+                    hadPersistenceError = true;
+                }
             }
-            if (appliedCount > 0) {
-                console.log(`📥 Sincronizados ${appliedCount} registros de ${tableName}`);
+
+            if (data.length < PULL_PAGE_SIZE) {
+                break;
             }
+
+            from += PULL_PAGE_SIZE;
+        }
+
+        if (!hadPersistenceError && maxServerWatermark && maxServerWatermark !== lastWatermark) {
+            await setSyncWatermark(safeTable, maxServerWatermark);
+        }
+
+        if (totalApplied > 0) {
+            console.log(`📥 Sincronizados ${totalApplied} registros de ${safeTable}`);
         }
     } catch (e) {
         console.log(`❌ Erro no Pull de ${tableName}:`, e.message);

@@ -10,45 +10,161 @@ export const setCurrentUserUuid = (uuid) => {
     currentUserUuid = uuid;
 };
 
-const AUDIT_EXCLUDED_TABLES = new Set(['AUDIT_LOGS', 'SYNC_OUTBOX', 'SCHEMA_MIGRATIONS']);
+const AUDIT_EXCLUDED_TABLES = new Set(['AUDIT_LOGS', 'SYNC_OUTBOX', 'SYNC_METADATA', 'SCHEMA_MIGRATIONS']);
+const tableColumnsCache = new Map();
 
-// Função auxiliar para promissificar o executeSql
-export const executeQuery = (sql, params = []) => {
+// Função auxiliar para promissificar o executeSql aguardando o commit real da transação
+export const executeQuery = (sql, params = [], options = {}) => {
     return new Promise((resolve, reject) => {
         if (!db) {
             console.error('❌ Banco de dados não inicializado');
             reject(new Error('Banco não inicializado'));
             return;
         }
-        db.transaction(tx => {
-            tx.executeSql(
-                sql,
-                params,
-                (_, result) => {
-                    // Log de Auditoria Automático (ignora tabelas técnicas internas para evitar sobrecarga de I/O)
-                    const upperSql = sql.toUpperCase().trim();
-                    if (upperSql.startsWith('INSERT') || upperSql.startsWith('UPDATE') || upperSql.startsWith('DELETE')) {
-                        const tableMatch = upperSql.match(/(?:INSERT INTO|UPDATE|FROM)\s+([a-zA-Z0-9_]+)/);
-                        const table = tableMatch ? tableMatch[1] : 'UNKNOWN';
-                        if (!AUDIT_EXCLUDED_TABLES.has(table)) {
-                            const action = upperSql.startsWith('INSERT') ? 'INSERT' : upperSql.startsWith('UPDATE') ? 'UPDATE' : 'DELETE';
-                            tx.executeSql(
-                                'INSERT INTO audit_logs (usuario_uuid, acao, tabela, detalhes, data) VALUES (?, ?, ?, ?, ?)',
-                                [currentUserUuid, action, table, `SQL: ${sql.substring(0, 100)}...`, new Date().toISOString()]
-                            );
+        let queryResult = null;
+        let statementError = null;
+        const skipAudit = Boolean(options && options.skipAudit);
+
+        db.transaction(
+            tx => {
+                tx.executeSql(
+                    sql,
+                    params,
+                    (_, result) => {
+                        queryResult = result;
+                        // Log de Auditoria Automático (ignora tabelas técnicas internas e operações de sync pull)
+                        if (!skipAudit) {
+                            const upperSql = sql.toUpperCase().trim();
+                            if (upperSql.startsWith('INSERT') || upperSql.startsWith('UPDATE') || upperSql.startsWith('DELETE')) {
+                                const tableMatch = upperSql.match(/(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|FROM)\s+([a-zA-Z0-9_]+)/);
+                                const table = tableMatch ? tableMatch[1] : 'UNKNOWN';
+                                if (!AUDIT_EXCLUDED_TABLES.has(table)) {
+                                    const action = upperSql.startsWith('INSERT') ? 'INSERT' : upperSql.startsWith('UPDATE') ? 'UPDATE' : 'DELETE';
+                                    tx.executeSql(
+                                        'INSERT INTO audit_logs (usuario_uuid, acao, tabela, detalhes, data) VALUES (?, ?, ?, ?, ?)',
+                                        [currentUserUuid, action, table, `SQL: ${sql.substring(0, 100)}...`, new Date().toISOString()]
+                                    );
+                                }
+                            }
                         }
+                    },
+                    (_, error) => {
+                        statementError = error;
+                        if (__DEV__) {
+                            console.log('⚠️ Aviso SQL Interno:', sql, error.message);
+                        }
+                        return true; // Aborta a transação em caso de erro
                     }
-                    resolve(result);
-                },
-                (_, error) => {
-                    if (__DEV__) {
-                        console.log('⚠️ Aviso SQL Interno:', sql, error.message);
-                    }
-                    reject(error);
-                }
-            );
-        });
+                );
+            },
+            txError => {
+                reject(statementError || txError);
+            },
+            () => {
+                resolve(queryResult);
+            }
+        );
     });
+};
+
+// Executa múltiplas operações SQL na mesma transação atômica, resolvendo apenas após o commit real
+const executeTransaction = (callback) => {
+    return new Promise((resolve, reject) => {
+        if (!db) {
+            reject(new Error('Banco não inicializado'));
+            return;
+        }
+        let callbackResult;
+        db.transaction(
+            tx => {
+                callbackResult = callback(tx);
+            },
+            txError => reject(txError),
+            () => resolve(callbackResult)
+        );
+    });
+};
+
+// Enfileira item na sync_outbox dentro da mesma transação atômica:
+// - Remove apenas stubs mínimos gerados pelo trigger para evitar duplicidade
+// - Se já existir um INSERT/UPDATE pendente e a nova ação for UPDATE, mescla o payload
+//   preservando campos NOT NULL do registro criado offline
+const enqueueOutboxInTx = (tx, tabela, registroUuid, acao, payload, nowIso) => {
+    const cleanId = String(registroUuid || '').replace(/"/g, '');
+    const stubUuidJson = `{"uuid":"${cleanId}"}`;
+    const stubIdJson = `{"id":"${cleanId}"}`;
+    const normalizedPayload = typeof payload === 'string' ? (() => {
+        try { return JSON.parse(payload); } catch (_) { return {}; }
+    })() : (payload || {});
+
+    tx.executeSql(
+        "DELETE FROM sync_outbox WHERE tabela = ? AND registro_uuid = ? AND status = 'PENDENTE' AND (payload_json IS NULL OR payload_json = ? OR payload_json = ?)",
+        [tabela, registroUuid, stubUuidJson, stubIdJson]
+    );
+
+    if (acao === 'UPDATE') {
+        tx.executeSql(
+            "SELECT uuid, acao, payload_json FROM sync_outbox WHERE tabela = ? AND registro_uuid = ? AND status = 'PENDENTE' ORDER BY criado_em DESC LIMIT 1",
+            [tabela, registroUuid],
+            (_, res) => {
+                if (res?.rows?.length > 0) {
+                    const existing = res.rows.item(0);
+                    let existingObj = {};
+                    try {
+                        existingObj = existing.payload_json ? JSON.parse(existing.payload_json) : {};
+                    } catch (_) {
+                        existingObj = {};
+                    }
+                    const mergedJson = JSON.stringify({ ...existingObj, ...normalizedPayload });
+                    tx.executeSql(
+                        'UPDATE sync_outbox SET payload_json = ?, criado_em = ? WHERE uuid = ?',
+                        [mergedJson, nowIso, existing.uuid]
+                    );
+                } else {
+                    tx.executeSql(
+                        "INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, tentativas, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', 0, ?)",
+                        [uuidv4(), tabela, registroUuid, acao, JSON.stringify(normalizedPayload), nowIso]
+                    );
+                }
+            }
+        );
+        return;
+    }
+
+    tx.executeSql(
+        "INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, tentativas, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', 0, ?)",
+        [uuidv4(), tabela, registroUuid, acao, JSON.stringify(normalizedPayload), nowIso]
+    );
+};
+
+// Metadados de watermark do Pull Incremental (armazena o maior last_updated retornado pelo servidor)
+export const getSyncWatermark = async (tableName) => {
+    try {
+        const res = await executeQuery(
+            'SELECT last_pull_watermark FROM sync_metadata WHERE table_name = ?',
+            [tableName],
+            { skipAudit: true }
+        );
+        if (res?.rows?.length > 0 && res.rows.item(0).last_pull_watermark) {
+            return res.rows.item(0).last_pull_watermark;
+        }
+    } catch (_) {
+        // Tabela ainda não inicializada
+    }
+    return '1970-01-01T00:00:00.000Z';
+};
+
+export const setSyncWatermark = async (tableName, watermark) => {
+    if (!tableName || !watermark) return;
+    await executeQuery(
+        `INSERT INTO sync_metadata (table_name, last_pull_watermark, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(table_name) DO UPDATE SET
+            last_pull_watermark = excluded.last_pull_watermark,
+            updated_at = excluded.updated_at`,
+        [tableName, watermark, new Date().toISOString()],
+        { skipAudit: true }
+    );
 };
 
 export const initDB = async () => {
@@ -79,7 +195,13 @@ const createTables = async () => {
                 payload_json TEXT,
                 status TEXT DEFAULT 'PENDENTE',
                 tentativas INTEGER DEFAULT 0,
+                last_error TEXT,
                 criado_em TEXT NOT NULL
+            );`,
+            `CREATE TABLE IF NOT EXISTS sync_metadata (
+                table_name TEXT PRIMARY KEY,
+                last_pull_watermark TEXT NOT NULL,
+                updated_at TEXT NOT NULL
             );`,
             `CREATE TABLE IF NOT EXISTS usuarios (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -837,7 +959,7 @@ const createTables = async () => {
         }
         console.log('✅ Colunas de Anexo migradas');
 
-        // MIGRATION: Outbox Pattern (Fila de Postagem)
+        // MIGRATION: Outbox Pattern (Fila de Postagem) + Watermark Metadata
         try {
             await executeQuery(`
                 CREATE TABLE IF NOT EXISTS sync_outbox (
@@ -848,10 +970,19 @@ const createTables = async () => {
                     payload_json TEXT,
                     status TEXT DEFAULT 'PENDENTE',
                     tentativas INTEGER DEFAULT 0,
+                    last_error TEXT,
                     criado_em TEXT NOT NULL
                 )
-            `);
-            console.log('✅ Tabela sync_outbox verificada/criada com sucesso');
+            `, [], { skipAudit: true });
+            try { await executeQuery('ALTER TABLE sync_outbox ADD COLUMN last_error TEXT', [], { skipAudit: true }); } catch (_) { }
+            await executeQuery(`
+                CREATE TABLE IF NOT EXISTS sync_metadata (
+                    table_name TEXT PRIMARY KEY,
+                    last_pull_watermark TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            `, [], { skipAudit: true });
+            console.log('✅ Tabelas sync_outbox e sync_metadata verificadas/criadas com sucesso');
         } catch (e) { console.error('Erro na migração do sync_outbox', e); }
 
         console.log('✅ Soft delete migrado');
@@ -974,28 +1105,38 @@ const TABLES_TO_SYNC = [
 const generateOutboxTriggers = async () => {
     try {
         for (const table of TABLES_TO_SYNC) {
-            // INSERT Trigger
+            const pkKey = table === 'v2_produtos' ? 'id' : 'uuid';
+            const pkExpr = `NEW.${pkKey}`;
+            const payloadExpr = `'{"${pkKey}":"' || REPLACE(COALESCE(${pkExpr}, ''), '"', '') || '"}'`;
+            const isoNowExpr = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`;
+
+            // Recria triggers para aplicar correções em bancos já existentes
+            await executeQuery(`DROP TRIGGER IF EXISTS outbox_insert_${table}`, [], { skipAudit: true });
+            await executeQuery(`DROP TRIGGER IF EXISTS outbox_update_${table}`, [], { skipAudit: true });
+
+            // INSERT Trigger (ISO-8601 + payload_json válido)
             await executeQuery(`
                 CREATE TRIGGER IF NOT EXISTS outbox_insert_${table}
                 AFTER INSERT ON ${table}
                 FOR EACH ROW
                 WHEN NEW.sync_status = 0
                 BEGIN
-                    INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, criado_em)
-                    VALUES (lower(hex(randomblob(16))), '${table}', NEW.uuid, 'INSERT', datetime('now'));
+                    INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, tentativas, criado_em)
+                    VALUES (lower(hex(randomblob(16))), '${table}', ${pkExpr}, 'INSERT', ${payloadExpr}, 'PENDENTE', 0, ${isoNowExpr});
                 END;
-            `);
-            // UPDATE Trigger
+            `, [], { skipAudit: true });
+
+            // UPDATE Trigger: dispara também quando OLD.sync_status = 1 AND NEW.sync_status = 0
             await executeQuery(`
                 CREATE TRIGGER IF NOT EXISTS outbox_update_${table}
                 AFTER UPDATE ON ${table}
                 FOR EACH ROW
-                WHEN NEW.sync_status = 0 AND OLD.sync_status = 0
+                WHEN NEW.sync_status = 0 AND (OLD.sync_status = 1 OR OLD.sync_status = 0 OR OLD.sync_status IS NULL)
                 BEGIN
-                    INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, criado_em)
-                    VALUES (lower(hex(randomblob(16))), '${table}', NEW.uuid, 'UPDATE', datetime('now'));
+                    INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, tentativas, criado_em)
+                    VALUES (lower(hex(randomblob(16))), '${table}', ${pkExpr}, 'UPDATE', ${payloadExpr}, 'PENDENTE', 0, ${isoNowExpr});
                 END;
-            `);
+            `, [], { skipAudit: true });
         }
         console.log('✅ Triggers do Outbox gerados com sucesso!');
     } catch (e) {
@@ -1579,37 +1720,49 @@ export const getCosts = async () => {
 };
 
 export const insertCost = async (c) => {
-    const total = (parseFloat(c.quantity) || 0) * (parseFloat(c.unit_value) || 0);
+    const qty = parseFloat(c.quantity) || 0;
+    const unitVal = parseFloat(c.unit_value) || 0;
+    const total = qty * unitVal;
     const now = c.created_at || new Date().toISOString();
-    const id = uuidv4();
-    
-    await executeQuery(
-        `INSERT INTO v2_custos (id, categoria_id, categoria_nome, quantidade, valor_unitario, valor_total, observacao, is_deleted, created_at, sync_status) 
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'pending')`,
-        [id, c.category_id, up(c.category_name || ''), parseFloat(c.quantity) || 0, parseFloat(c.unit_value) || 0, total, up(c.notes), now]
-    );
-    
-    const payload = JSON.stringify({
+    const id = c.id || uuidv4();
+    const categoryName = up(c.category_name || '');
+    const notes = up(c.notes);
+
+    const payload = {
         id,
         categoria_id: c.category_id,
-        categoria_nome: up(c.category_name || ''),
-        quantidade: parseFloat(c.quantity) || 0,
-        valor_unitario: parseFloat(c.unit_value) || 0,
+        categoria_nome: categoryName,
+        quantidade: qty,
+        valor_unitario: unitVal,
         valor_total: total,
-        observacao: up(c.notes)
+        observacao: notes,
+        is_deleted: 0,
+        created_at: now,
+        last_updated: now,
+    };
+
+    await executeTransaction(tx => {
+        tx.executeSql(
+            `INSERT INTO v2_custos (id, categoria_id, categoria_nome, quantidade, valor_unitario, valor_total, observacao, is_deleted, created_at, sync_status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 0)`,
+            [id, c.category_id, categoryName, qty, unitVal, total, notes, now]
+        );
+        enqueueOutboxInTx(tx, 'v2_custos', id, 'INSERT', payload, now);
     });
-    
-    await executeQuery(`INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)`,
-        [uuidv4(), 'v2_custos', id, 'INSERT', payload, now]);
+    return id;
 };
 
 export const deleteCost = async (id) => {
     const now = new Date().toISOString();
-    await executeQuery('UPDATE v2_custos SET is_deleted = 1, sync_status = "pending" WHERE id = ?', [id]);
-    
-    const payload = JSON.stringify({ id, is_deleted: true });
-    await executeQuery(`INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)`,
-        [uuidv4(), 'v2_custos', id, 'UPDATE', payload, now]);
+    const payload = { id, is_deleted: 1, last_updated: now };
+
+    await executeTransaction(tx => {
+        tx.executeSql(
+            'UPDATE v2_custos SET is_deleted = 1, sync_status = 0 WHERE id = ?',
+            [id]
+        );
+        enqueueOutboxInTx(tx, 'v2_custos', id, 'SOFT_DELETE', payload, now);
+    });
 };
 
 export const getDadosPendentes = async () => {
@@ -1842,22 +1995,68 @@ export const getFields = async () => {
 };
 
 export const insertField = async (data) => {
-    const sql = `INSERT INTO fields (uuid, farm_uuid, nome, area, plant_count, source_platform, created_by, updated_by, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`;
-    await executeQuery(sql, [
-        data.uuid, data.farm_uuid || 'DEFAULT_FARM', data.nome, data.area || 0, data.plant_count || 0,
-        'mobile', data.created_by || '', data.updated_by || '', new Date().toISOString()
-    ]);
+    const now = new Date().toISOString();
+    const uuid = data.uuid || uuidv4();
+    const farmUuid = data.farm_uuid || 'DEFAULT_FARM';
+    const area = data.area || 0;
+    const plantCount = data.plant_count || 0;
+    const createdBy = data.created_by || '';
+    const updatedBy = data.updated_by || '';
+
+    const payload = {
+        uuid,
+        farm_uuid: farmUuid,
+        nome: data.nome,
+        area,
+        plant_count: plantCount,
+        source_platform: 'mobile',
+        created_by: createdBy,
+        updated_by: updatedBy,
+        last_updated: now,
+        is_deleted: 0,
+    };
+
+    await executeTransaction(tx => {
+        tx.executeSql(
+            `INSERT INTO fields (uuid, farm_uuid, nome, area, plant_count, source_platform, created_by, updated_by, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+            [uuid, farmUuid, data.nome, area, plantCount, 'mobile', createdBy, updatedBy, now]
+        );
+        enqueueOutboxInTx(tx, 'fields', uuid, 'INSERT', payload, now);
+    });
 };
 
 export const updateField = async (data) => {
-    const sql = `UPDATE fields SET nome = ?, area = ?, plant_count = ?, updated_by = ?, last_updated = ?, sync_status = 0 WHERE uuid = ?`;
-    await executeQuery(sql, [
-        data.nome, data.area, data.plant_count, data.updated_by || '', new Date().toISOString(), data.uuid
-    ]);
+    const now = new Date().toISOString();
+    const updatedBy = data.updated_by || '';
+    const payload = {
+        uuid: data.uuid,
+        nome: data.nome,
+        area: data.area,
+        plant_count: data.plant_count,
+        updated_by: updatedBy,
+        last_updated: now,
+    };
+
+    await executeTransaction(tx => {
+        tx.executeSql(
+            `UPDATE fields SET nome = ?, area = ?, plant_count = ?, updated_by = ?, last_updated = ?, sync_status = 0 WHERE uuid = ?`,
+            [data.nome, data.area, data.plant_count, updatedBy, now, data.uuid]
+        );
+        enqueueOutboxInTx(tx, 'fields', data.uuid, 'UPDATE', payload, now);
+    });
 };
 
 export const deleteField = async (uuid) => {
-    await executeQuery(`UPDATE fields SET is_deleted = 1, sync_status = 0, last_updated = ? WHERE uuid = ?`, [new Date().toISOString(), uuid]);
+    const now = new Date().toISOString();
+    const payload = { uuid, is_deleted: 1, last_updated: now };
+
+    await executeTransaction(tx => {
+        tx.executeSql(
+            `UPDATE fields SET is_deleted = 1, sync_status = 0, last_updated = ? WHERE uuid = ?`,
+            [now, uuid]
+        );
+        enqueueOutboxInTx(tx, 'fields', uuid, 'SOFT_DELETE', payload, now);
+    });
 };
 
 export const getAllPlantings = async () => {
@@ -1871,22 +2070,71 @@ export const getPlantingsByField = async (fieldUuid) => {
 };
 
 export const insertPlanting = async (data) => {
-    const sql = `INSERT INTO plantings (uuid, field_uuid, crop_name, variety_name, planting_date, expected_yield, status, source_platform, created_by, updated_by, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`;
-    await executeQuery(sql, [
-        data.uuid, data.field_uuid, data.crop_name, data.variety_name, data.planting_date, data.expected_yield || 0, data.status || 'ATIVO',
-        'mobile', data.created_by || '', data.updated_by || '', new Date().toISOString()
-    ]);
+    const now = new Date().toISOString();
+    const uuid = data.uuid || uuidv4();
+    const expectedYield = data.expected_yield || 0;
+    const status = data.status || 'ATIVO';
+    const createdBy = data.created_by || '';
+    const updatedBy = data.updated_by || '';
+
+    const payload = {
+        uuid,
+        field_uuid: data.field_uuid,
+        crop_name: data.crop_name,
+        variety_name: data.variety_name,
+        planting_date: data.planting_date,
+        expected_yield: expectedYield,
+        status,
+        source_platform: 'mobile',
+        created_by: createdBy,
+        updated_by: updatedBy,
+        last_updated: now,
+        is_deleted: 0,
+    };
+
+    await executeTransaction(tx => {
+        tx.executeSql(
+            `INSERT INTO plantings (uuid, field_uuid, crop_name, variety_name, planting_date, expected_yield, status, source_platform, created_by, updated_by, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+            [uuid, data.field_uuid, data.crop_name, data.variety_name, data.planting_date, expectedYield, status, 'mobile', createdBy, updatedBy, now]
+        );
+        enqueueOutboxInTx(tx, 'plantings', uuid, 'INSERT', payload, now);
+    });
 };
 
 export const updatePlanting = async (data) => {
-    const sql = `UPDATE plantings SET crop_name = ?, variety_name = ?, planting_date = ?, expected_yield = ?, status = ?, updated_by = ?, last_updated = ?, sync_status = 0 WHERE uuid = ?`;
-    await executeQuery(sql, [
-        data.crop_name, data.variety_name, data.planting_date, data.expected_yield, data.status, data.updated_by || '', new Date().toISOString(), data.uuid
-    ]);
+    const now = new Date().toISOString();
+    const updatedBy = data.updated_by || '';
+    const payload = {
+        uuid: data.uuid,
+        crop_name: data.crop_name,
+        variety_name: data.variety_name,
+        planting_date: data.planting_date,
+        expected_yield: data.expected_yield,
+        status: data.status,
+        updated_by: updatedBy,
+        last_updated: now,
+    };
+
+    await executeTransaction(tx => {
+        tx.executeSql(
+            `UPDATE plantings SET crop_name = ?, variety_name = ?, planting_date = ?, expected_yield = ?, status = ?, updated_by = ?, last_updated = ?, sync_status = 0 WHERE uuid = ?`,
+            [data.crop_name, data.variety_name, data.planting_date, data.expected_yield, data.status, updatedBy, now, data.uuid]
+        );
+        enqueueOutboxInTx(tx, 'plantings', data.uuid, 'UPDATE', payload, now);
+    });
 };
 
 export const deletePlanting = async (uuid) => {
-    await executeQuery(`UPDATE plantings SET is_deleted = 1, sync_status = 0, last_updated = ? WHERE uuid = ?`, [new Date().toISOString(), uuid]);
+    const now = new Date().toISOString();
+    const payload = { uuid, is_deleted: 1, last_updated: now };
+
+    await executeTransaction(tx => {
+        tx.executeSql(
+            `UPDATE plantings SET is_deleted = 1, sync_status = 0, last_updated = ? WHERE uuid = ?`,
+            [now, uuid]
+        );
+        enqueueOutboxInTx(tx, 'plantings', uuid, 'SOFT_DELETE', payload, now);
+    });
 };
 
 export const getDashboardCropStats = async () => {
@@ -1918,20 +2166,63 @@ export const getFinanceiroTransacoes = async () => {
 };
 
 export const insertFinanceiroTransacao = async (data) => {
-    const sql = `INSERT INTO financeiro_transacoes (uuid, tipo, descricao, valor, vencimento, status, categoria, entidade_nome, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`;
-    await executeQuery(sql, [
-        data.uuid, data.tipo, data.descricao, data.valor, data.vencimento, data.status || 'PENDENTE',
-        data.categoria || '', data.entidade_nome || '', new Date().toISOString()
-    ]);
+    const now = new Date().toISOString();
+    const uuid = data.uuid || uuidv4();
+    const status = data.status || 'PENDENTE';
+    const categoria = data.categoria || '';
+    const entidadeNome = data.entidade_nome || '';
+
+    const payload = {
+        uuid,
+        tipo: data.tipo,
+        descricao: data.descricao,
+        valor: data.valor,
+        vencimento: data.vencimento,
+        status,
+        categoria,
+        entidade_nome: entidadeNome,
+        last_updated: now,
+        is_deleted: 0,
+    };
+
+    await executeTransaction(tx => {
+        tx.executeSql(
+            `INSERT INTO financeiro_transacoes (uuid, tipo, descricao, valor, vencimento, status, categoria, entidade_nome, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+            [uuid, data.tipo, data.descricao, data.valor, data.vencimento, status, categoria, entidadeNome, now]
+        );
+        enqueueOutboxInTx(tx, 'financeiro_transacoes', uuid, 'INSERT', payload, now);
+    });
 };
 
 export const updateFinanceiroTransacaoStatus = async (uuid, status, dataPagamento = null) => {
-    const sql = `UPDATE financeiro_transacoes SET status = ?, data_pagamento = ?, last_updated = ?, sync_status = 0 WHERE uuid = ?`;
-    await executeQuery(sql, [status, dataPagamento, new Date().toISOString(), uuid]);
+    const now = new Date().toISOString();
+    const payload = {
+        uuid,
+        status,
+        data_pagamento: dataPagamento,
+        last_updated: now,
+    };
+
+    await executeTransaction(tx => {
+        tx.executeSql(
+            `UPDATE financeiro_transacoes SET status = ?, data_pagamento = ?, last_updated = ?, sync_status = 0 WHERE uuid = ?`,
+            [status, dataPagamento, now, uuid]
+        );
+        enqueueOutboxInTx(tx, 'financeiro_transacoes', uuid, 'UPDATE', payload, now);
+    });
 };
 
 export const deleteFinanceiroTransacao = async (uuid) => {
-    await executeQuery(`UPDATE financeiro_transacoes SET is_deleted = 1, sync_status = 0, last_updated = ? WHERE uuid = ?`, [new Date().toISOString(), uuid]);
+    const now = new Date().toISOString();
+    const payload = { uuid, is_deleted: 1, last_updated: now };
+
+    await executeTransaction(tx => {
+        tx.executeSql(
+            `UPDATE financeiro_transacoes SET is_deleted = 1, sync_status = 0, last_updated = ? WHERE uuid = ?`,
+            [now, uuid]
+        );
+        enqueueOutboxInTx(tx, 'financeiro_transacoes', uuid, 'SOFT_DELETE', payload, now);
+    });
 };
 
 export const getFinanceiroDashboardStats = async () => {
@@ -1952,21 +2243,69 @@ export const getFinanceiroDashboardStats = async () => {
     return { saldoReal, aPagar, aReceber };
 };
 
-// --- GENERIC UPSERT FOR SYNC ---
+// --- GENERIC UPSERT FOR SYNC (ON CONFLICT DO UPDATE + filtro de colunas locais) ---
+const getLocalTableColumns = async (tableName) => {
+    if (tableColumnsCache.has(tableName)) {
+        return tableColumnsCache.get(tableName);
+    }
+    const res = await executeQuery(`PRAGMA table_info(${tableName})`, [], { skipAudit: true });
+    const cols = new Set();
+    if (res?.rows) {
+        for (let i = 0; i < res.rows.length; i++) {
+            const name = res.rows.item(i)?.name;
+            if (name) cols.add(name);
+        }
+    }
+    if (cols.size > 0) {
+        tableColumnsCache.set(tableName, cols);
+    }
+    return cols;
+};
+
 export const genericUpsert = async (tableName, item) => {
     try {
-        const columns = Object.keys(item);
-        const placeholders = columns.map(() => '?').join(', ');
-        const setClause = columns.map(col => `${col} = ?`).join(', ');
-        const values = Object.values(item);
+        if (!tableName || !/^[a-zA-Z0-9_]+$/.test(tableName) || !item || typeof item !== 'object') {
+            return false;
+        }
 
-        // SQLite doesn't have UPSERT for multiple keys easily, so we use INSERT OR REPLACE 
-        // OR a manual check if uuid exists.
-        // Given we use UUID as unique key:
-        const sql = `INSERT OR REPLACE INTO ${tableName} (${columns.join(', ')}) VALUES (${placeholders})`;
-        await executeQuery(sql, values);
+        const existingCols = await getLocalTableColumns(tableName);
+        if (existingCols.size === 0) {
+            return false;
+        }
+
+        const columns = Object.keys(item).filter(col => existingCols.has(col) && item[col] !== undefined);
+        if (columns.length === 0) {
+            return false;
+        }
+
+        const values = columns.map(col => {
+            const val = item[col];
+            if (typeof val === 'boolean') return val ? 1 : 0;
+            if (val !== null && typeof val === 'object') return JSON.stringify(val);
+            return val;
+        });
+
+        const placeholders = columns.map(() => '?').join(', ');
+        const conflictCol =
+            columns.includes('uuid') && item.uuid !== null
+                ? 'uuid'
+                : (columns.includes('id') && item.id !== null ? 'id' : null);
+
+        if (conflictCol) {
+            const updateCols = columns.filter(col => col !== conflictCol);
+            const sql =
+                updateCols.length > 0
+                    ? `INSERT INTO ${tableName} (${columns.join(', ')}) VALUES (${placeholders}) ON CONFLICT(${conflictCol}) DO UPDATE SET ${updateCols.map(col => `${col} = excluded.${col}`).join(', ')}`
+                    : `INSERT INTO ${tableName} (${columns.join(', ')}) VALUES (${placeholders}) ON CONFLICT(${conflictCol}) DO NOTHING`;
+            await executeQuery(sql, values, { skipAudit: true });
+        } else {
+            const sql = `INSERT INTO ${tableName} (${columns.join(', ')}) VALUES (${placeholders})`;
+            await executeQuery(sql, values, { skipAudit: true });
+        }
+        return true;
     } catch (e) {
         console.error(`Upsert Error [${tableName}]:`, e.message);
+        return false;
     }
 };
 
@@ -1976,10 +2315,23 @@ export const inserirAlerta = async (tipo, mensagem) => {
     try {
         const uuid = uuidv4();
         const data = new Date().toISOString();
-        await executeQuery(
-            `INSERT INTO alertas_pendencias (uuid, tipo, mensagem, status, data_criacao, last_updated) VALUES (?, ?, ?, 'PENDENTE', ?, ?)`,
-            [uuid, tipo, mensagem, data, data]
-        );
+        const payload = {
+            uuid,
+            tipo,
+            mensagem,
+            status: 'PENDENTE',
+            data_criacao: data,
+            last_updated: data,
+            is_deleted: 0,
+        };
+
+        await executeTransaction(tx => {
+            tx.executeSql(
+                `INSERT INTO alertas_pendencias (uuid, tipo, mensagem, status, data_criacao, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, 'PENDENTE', ?, ?, 0, 0)`,
+                [uuid, tipo, mensagem, data, data]
+            );
+            enqueueOutboxInTx(tx, 'alertas_pendencias', uuid, 'INSERT', payload, data);
+        });
         return uuid;
     } catch (e) {
         console.error('Erro ao inserir alerta:', e);
@@ -2004,10 +2356,16 @@ export const getAlertasAtivos = async () => {
 
 export const resolverAlerta = async (uuid) => {
     try {
-        await executeQuery(
-            `UPDATE alertas_pendencias SET status = 'RESOLVIDO', last_updated = ?, sync_status = 0 WHERE uuid = ?`,
-            [new Date().toISOString(), uuid]
-        );
+        const now = new Date().toISOString();
+        const payload = { uuid, status: 'RESOLVIDO', last_updated: now };
+
+        await executeTransaction(tx => {
+            tx.executeSql(
+                `UPDATE alertas_pendencias SET status = 'RESOLVIDO', last_updated = ?, sync_status = 0 WHERE uuid = ?`,
+                [now, uuid]
+            );
+            enqueueOutboxInTx(tx, 'alertas_pendencias', uuid, 'UPDATE', payload, now);
+        });
     } catch (e) {
         console.error('Erro ao resolver alerta:', e);
     }

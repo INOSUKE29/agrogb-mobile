@@ -2,7 +2,7 @@ import { executeQuery, initDB } from '../src/database/database';
 
 jest.mock('expo-sqlite', () => ({
     openDatabase: jest.fn(() => ({
-        transaction: jest.fn((callback) => {
+        transaction: jest.fn((callback, _errorCallback, successCallback) => {
             callback({
                 executeSql: jest.fn((sql, params, success) => {
                     if (typeof success === 'function') {
@@ -10,6 +10,9 @@ jest.mock('expo-sqlite', () => ({
                     }
                 }),
             });
+            if (typeof successCallback === 'function') {
+                successCallback();
+            }
         }),
     })),
 }));

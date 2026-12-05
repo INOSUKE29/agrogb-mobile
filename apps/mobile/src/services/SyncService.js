@@ -1,16 +1,16 @@
 import { syncTable, testConnection, processOutbox } from './supabase';
-import { AppState } from 'react-native';
+import { SyncWorker } from './SyncWorker';
 import { SYNC_PULL_TABLES } from '@agrogb/types';
 
 /**
  * SyncService
- * Gerencia a sincronização automática em background usando o contrato canônico @agrogb/types.
+ * Executa o ciclo unificado de sincronização (Push Outbox -> Pull Incremental).
+ * A orquestração periódica (timers/rede) é centralizada exclusivamente no AutoSyncService.
  */
 
 const TABLES_TO_SYNC = SYNC_PULL_TABLES;
 
 let isSyncing = false;
-let syncInterval = null;
 let listeners = [];
 
 const SyncService = {
@@ -25,36 +25,26 @@ const SyncService = {
         listeners.forEach(l => l(status));
     },
 
+    // Mantido por compatibilidade de API: timer duplicado de 5 min desativado
+    // em favor do orquestrador único AutoSyncService.
     startAutoSync: () => {
-        if (syncInterval) return;
-
-        console.log('📡 Auto-Sync Service iniciado.');
-        
-        // Executa imediatamente ao iniciar
-        SyncService.performSync();
-
-        // Agenda para cada 5 minutos (300000 ms)
-        syncInterval = setInterval(() => {
-            SyncService.performSync();
-        }, 300000);
-
-        // Listener para AppState (Sync ao voltar para o app)
-        const subscription = AppState.addEventListener('change', nextAppState => {
-            if (nextAppState === 'active') {
-                console.log('🔄 App voltou para foreground, disparando sync...');
-                SyncService.performSync();
-            }
-        });
-
-        return () => {
-            clearInterval(syncInterval);
-            subscription.remove();
-        };
+        console.log('ℹ️ SyncService.startAutoSync: orquestração delegada ao AutoSyncService.');
+        return () => {};
     },
 
     performSync: async () => {
         if (isSyncing) return;
-        
+
+        // Evita tráfego de rede e leituras repetidas do SecureStore antes do usuário autenticar
+        try {
+            const authContext = await SyncWorker.getAuthenticatedContext();
+            if (!authContext) {
+                return;
+            }
+        } catch (_) {
+            return;
+        }
+
         const isOnline = await testConnection();
         if (!isOnline) {
             console.log('☁️ Offline: Sincronização adiada.');

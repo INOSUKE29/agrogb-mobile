@@ -313,13 +313,17 @@ export default function LoginScreen({ navigation }) {
         setLoadingState('Verificando conexão...');
 
         try {
-            const netState = await NetInfo.fetch();
+            // Checagem rápida de rede (máx. 1,5s) para não atrasar o login
+            const netState = await Promise.race([
+                NetInfo.fetch(),
+                new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+            ]);
             if (netState && netState.isConnected === false) {
                 setFeedback({
                     icon: 'cloud-offline-outline',
                     title: 'Sem conexão com a internet',
                     message:
-                        'O login inicial com senha exige conexão para validar seu token no servidor. Conecte-se à internet; depois de autenticado, seus dados funcionam offline.',
+                        'O login inicial com senha exige conexão para validar seu acesso no servidor. Conecte-se à internet; depois de autenticado, seus dados funcionam offline.',
                 });
                 return;
             }
@@ -331,23 +335,25 @@ export default function LoginScreen({ navigation }) {
             );
 
             const authSession = loginResult.session;
-            setLoadingState('Preparando ambiente...');
+            setLoadingState('Entrando...');
 
-            await syncLocalOperationalUserCache(authSession, cleanEmail);
-            await persistRememberPreference(cleanEmail);
-
+            // Libera a entrada imediata na Home; cache operacional SQLite e preferências rodam em paralelo sem bloquear
             await login({
                 id: authSession.id,
                 email: authSession.email || cleanEmail,
                 usuario: authSession.usuario,
                 nome: authSession.nome_completo,
                 role: authSession.role,
-                token: authSession.token,
                 timestamp: Date.now(),
             });
 
+            Promise.allSettled([
+                syncLocalOperationalUserCache(authSession, cleanEmail),
+                persistRememberPreference(cleanEmail),
+            ]).catch(() => {});
+
             if (authSession.role !== 'PENDENTE') {
-                await promptBiometricEnrollmentIfEligible(authSession.id);
+                promptBiometricEnrollmentIfEligible(authSession.id).catch(() => {});
             }
         } catch (err) {
             setFeedback(buildActionableLoginError(err));

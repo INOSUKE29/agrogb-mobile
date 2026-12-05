@@ -105,11 +105,13 @@ describe('SyncWorker Real Connector', () => {
     );
     expect(executeQuery).toHaveBeenCalledWith(
       'UPDATE farms SET sync_status = 1 WHERE uuid = ?',
-      ['farm-uuid-1']
+      ['farm-uuid-1'],
+      { skipAudit: true }
     );
     expect(executeQuery).toHaveBeenCalledWith(
-      "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?",
-      ['outbox-1']
+      "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL, last_error = NULL WHERE uuid = ?",
+      ['outbox-1'],
+      { skipAudit: true }
     );
   });
 
@@ -137,8 +139,9 @@ describe('SyncWorker Real Connector', () => {
     });
     expect(mockUpdateEq).toHaveBeenCalledWith('uuid', 'field-uuid-1');
     expect(executeQuery).toHaveBeenCalledWith(
-      "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?",
-      ['outbox-2']
+      "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL, last_error = NULL WHERE uuid = ?",
+      ['outbox-2'],
+      { skipAudit: true }
     );
   });
 
@@ -168,18 +171,18 @@ describe('SyncWorker Real Connector', () => {
     expect(supabase.from).toHaveBeenNthCalledWith(1, 'financial_accounts');
     expect(mockUpdate).toHaveBeenNthCalledWith(1, {
       description: 'Conta Energia',
-      uuid: 'fin-acc-uuid-1',
+      id: 'fin-acc-uuid-1',
       is_deleted: true,
     });
-    expect(mockUpdateEq).toHaveBeenNthCalledWith(1, 'uuid', 'fin-acc-uuid-1');
+    expect(mockUpdateEq).toHaveBeenNthCalledWith(1, 'id', 'fin-acc-uuid-1');
 
     expect(supabase.from).toHaveBeenNthCalledWith(2, 'financial_installments');
     expect(mockUpdate).toHaveBeenNthCalledWith(2, {
       installment_number: 2,
-      uuid: 'fin-inst-uuid-1',
+      id: 'fin-inst-uuid-1',
       is_deleted: true,
     });
-    expect(mockUpdateEq).toHaveBeenNthCalledWith(2, 'uuid', 'fin-inst-uuid-1');
+    expect(mockUpdateEq).toHaveBeenNthCalledWith(2, 'id', 'fin-inst-uuid-1');
   });
 
   it('deve manter item PENDENTE na sync_outbox em caso de falha de rede ou Supabase', async () => {
@@ -227,7 +230,7 @@ describe('SyncWorker Real Connector', () => {
     expect(supabase.storage.from).toHaveBeenCalledWith('midias_monitoramento');
     expect(mockStorageUpload).toHaveBeenCalledWith(
       'user-123/midia-1.jpg',
-      expect.any(Uint8Array),
+      expect.any(FormData),
       { contentType: 'image/jpeg', upsert: true }
     );
     expect(mockUpsert).toHaveBeenCalledWith(
@@ -312,14 +315,15 @@ describe('SyncWorker Real Connector', () => {
 
     expect(typeof outboxId).toBe('string');
     expect(executeQuery).toHaveBeenCalledWith(
-      "INSERT INTO sync_outbox (uuid, tabela, acao, registro_uuid, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)",
+      "INSERT INTO sync_outbox (uuid, tabela, acao, registro_uuid, payload_json, status, tentativas, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', 0, ?)",
       expect.arrayContaining([
         outboxId,
         'aplicacoes',
         'INSERT',
         'app-uuid-1',
         JSON.stringify({ produto_nome: 'BIOESTIMULANTE X', uuid: 'app-uuid-1' }),
-      ])
+      ]),
+      { skipAudit: true }
     );
   });
 });

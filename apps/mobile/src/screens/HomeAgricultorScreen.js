@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
     InteractionManager,
     RefreshControl,
@@ -17,6 +17,8 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { executeQuery, getDashboardStats } from '../database/database';
 import { SyncWorker } from '../services/SyncWorker';
+import { PermissionService } from '../services/PermissionService';
+import PermissionGuard from '../components/common/PermissionGuard';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useWeather } from '../context/WeatherContext';
@@ -45,6 +47,8 @@ export default function HomeAgricultorScreen({ navigation }) {
 
     const minTouchHeight = touchTarget?.minHeight || 48;
     const minTouchWidth = touchTarget?.minWidth || 48;
+    const canViewFinancial = PermissionService.isFinancialVisible(role);
+    const isMountedRef = useRef(true);
 
     const [status, setStatus] = useState('loading'); // 'loading' | 'success' | 'empty' | 'error'
     const [errorMessage, setErrorMessage] = useState('');
@@ -62,28 +66,27 @@ export default function HomeAgricultorScreen({ navigation }) {
         colheitaHoje: 0,
         vendasHoje: 0,
         plantioAtivo: 0,
-        maquinasAlert: 0,
         pendentes: 0,
         alertasPendentes: 0,
-        atendimentosHoje: 0,
-        recomendacoesPendentes: 0,
     });
 
     useEffect(() => {
-        let mounted = true;
+        isMountedRef.current = true;
         const unsubscribe = NetInfo.addEventListener((netState) => {
-            if (mounted) {
+            if (isMountedRef.current) {
                 setIsOnline(netState?.isConnected !== false);
             }
         });
 
         return () => {
-            mounted = false;
+            isMountedRef.current = false;
             unsubscribe?.();
         };
     }, []);
 
     const loadDashboardData = useCallback(async ({ isPullRefresh = false } = {}) => {
+        if (!isMountedRef.current) return;
+
         if (isPullRefresh) {
             setRefreshing(true);
         } else {
@@ -97,70 +100,77 @@ export default function HomeAgricultorScreen({ navigation }) {
                 getDashboardStats(),
             ]);
 
+            if (!isMountedRef.current) return;
+
             setIsOnline(netState?.isConnected !== false);
 
             const normalizedStats = {
-                saldo: Number(dashboardStats?.saldo || 0),
+                saldo: canViewFinancial ? Number(dashboardStats?.saldo || 0) : 0,
                 colheitaHoje: Number(dashboardStats?.colheitaHoje || 0),
-                vendasHoje: Number(dashboardStats?.vendasHoje || 0),
+                vendasHoje: canViewFinancial ? Number(dashboardStats?.vendasHoje || 0) : 0,
                 plantioAtivo: Number(dashboardStats?.plantioAtivo || 0),
-                maquinasAlert: Number(dashboardStats?.maquinasAlert || 0),
                 pendentes: Number(dashboardStats?.pendentes || 0),
                 alertasPendentes: Number(dashboardStats?.alertasPendentes || 0),
-                atendimentosHoje: Number(dashboardStats?.atendimentosHoje || 0),
-                recomendacoesPendentes: Number(dashboardStats?.recomendacoesPendentes || 0),
             };
             setStats(normalizedStats);
 
             try {
                 const outboxRes = await executeQuery(
-                    "SELECT COUNT(*) as total FROM sync_outbox WHERE status != 'CONCLUIDO'"
+                    "SELECT COUNT(*) as total FROM sync_outbox WHERE status = 'PENDENTE'"
                 );
-                if (outboxRes?.rows?.length > 0) {
+                if (isMountedRef.current && outboxRes?.rows?.length > 0) {
                     setPendingSyncCount(Number(outboxRes.rows.item(0).total || 0));
                 }
             } catch (outboxErr) {
-                console.warn('[HomeAgricultorScreen] Falha ao ler sync_outbox:', outboxErr?.message || outboxErr);
+                console.warn('[HomeAgricultorScreen] Falha ao ler pendências locais:', outboxErr?.message || outboxErr);
             }
 
             try {
                 const farmRes = await executeQuery(
                     'SELECT nome FROM v2_fazendas WHERE is_deleted IS NULL OR is_deleted = 0 ORDER BY id ASC LIMIT 1'
                 );
+                if (!isMountedRef.current) return;
                 if (farmRes?.rows?.length > 0) {
                     setFarmName(farmRes.rows.item(0).nome || '');
                 } else {
                     const legacyFarmRes = await executeQuery('SELECT nome FROM fazendas ORDER BY id ASC LIMIT 1');
-                    setFarmName(legacyFarmRes?.rows?.length > 0 ? legacyFarmRes.rows.item(0).nome || '' : '');
+                    if (isMountedRef.current) {
+                        setFarmName(legacyFarmRes?.rows?.length > 0 ? legacyFarmRes.rows.item(0).nome || '' : '');
+                    }
                 }
             } catch (farmErr) {
                 console.warn('[HomeAgricultorScreen] Falha ao ler propriedade:', farmErr?.message || farmErr);
             }
 
+            if (!isMountedRef.current) return;
+
             const hasOperationalData =
                 normalizedStats.plantioAtivo > 0 ||
                 normalizedStats.colheitaHoje > 0 ||
                 normalizedStats.pendentes > 0 ||
-                normalizedStats.vendasHoje > 0 ||
-                normalizedStats.saldo !== 0;
+                (canViewFinancial && (normalizedStats.vendasHoje > 0 || normalizedStats.saldo !== 0));
 
             setStatus(hasOperationalData ? 'success' : 'empty');
 
             if (isPullRefresh && netState?.isConnected !== false) {
                 SyncWorker.run().catch((syncErr) => {
-                    console.warn('[HomeAgricultorScreen] Falha ao acionar SyncWorker:', syncErr?.message || syncErr);
+                    console.warn('[HomeAgricultorScreen] Falha ao acionar sincronização:', syncErr?.message || syncErr);
                 });
             }
         } catch (err) {
             console.error('[HomeAgricultorScreen] Erro ao carregar resumo:', err?.message || err);
-            setErrorMessage(
-                'Ocorreu uma falha ao ler os indicadores locais do banco de dados. Toque em "Tentar novamente" para recarregar o painel.'
-            );
-            setStatus('error');
+            if (isMountedRef.current) {
+                setErrorMessage(
+                    'Não foi possível carregar o resumo do campo agora. Toque em "Tentar novamente" para atualizar.'
+                );
+                setStatus('error');
+            }
         } finally {
-            setRefreshing(false);
+            if (isMountedRef.current) {
+                setRefreshing(false);
+            }
         }
-    }, []);
+    }, [canViewFinancial]);
 
     useFocusEffect(
         useCallback(() => {
@@ -191,6 +201,7 @@ export default function HomeAgricultorScreen({ navigation }) {
             return;
         }
         if (tabId === 'financeiro' || tabId === 'extrato') {
+            if (!canViewFinancial) return;
             navigation.navigate('FinanceiroDashboard');
             return;
         }
@@ -204,29 +215,48 @@ export default function HomeAgricultorScreen({ navigation }) {
     };
 
     const producerName = user?.nome || user?.name || 'Produtor';
-    const roleLabel = String(role || '').toUpperCase() === 'AGRONOMO' ? 'Agrônomo' : 'Produtor';
+    const upperRole = String(role || '').trim().toUpperCase();
+    const roleLabel =
+        upperRole === 'AGRONOMO' || upperRole === 'AGRÔNOMO'
+            ? 'Agrônomo'
+            : upperRole === 'STAFF'
+            ? 'Equipe'
+            : upperRole === 'ADMIN'
+            ? 'Administrador'
+            : 'Produtor';
 
-    const tempValue =
-        weather?.temp !== undefined && weather?.temp !== null
-            ? `${Math.round(weather.temp)}°C`
-            : '14°C';
-    const weatherCondition = weather?.description || weather?.condition || 'Clima de campo';
+    const hasWeatherData =
+        Boolean(weather) &&
+        weather.temp !== undefined &&
+        weather.temp !== null &&
+        Number.isFinite(Number(weather.temp));
+    const tempValue = hasWeatherData ? `${Math.round(Number(weather.temp))}°C` : '--°C';
+    const weatherCondition = hasWeatherData
+        ? (weather.description || weather.condition || 'Clima de campo')
+        : 'Clima indisponível offline';
     const rainChance =
-        weather?.rainChance !== undefined && weather?.rainChance !== null
-            ? `${Math.round(weather.rainChance)}%`
-            : weather?.humidity !== undefined && weather?.humidity !== null
-            ? `${Math.round(weather.humidity)}%`
-            : '15%';
+        hasWeatherData && weather?.rainChance !== undefined && weather?.rainChance !== null
+            ? `${Math.round(Number(weather.rainChance))}%`
+            : hasWeatherData && weather?.humidity !== undefined && weather?.humidity !== null
+            ? `${Math.round(Number(weather.humidity))}%`
+            : '--%';
     const windSpeed =
-        weather?.windSpeed !== undefined && weather?.windSpeed !== null
-            ? `${Math.round(weather.windSpeed)} km/h`
-            : '9 km/h';
+        hasWeatherData && weather?.windSpeed !== undefined && weather?.windSpeed !== null
+            ? `${Math.round(Number(weather.windSpeed))} km/h`
+            : '-- km/h';
     const primaryWeatherAlert =
         Array.isArray(weather?.alerts) && weather.alerts.length > 0
             ? weather.alerts[0]?.event || 'Alerta Climático'
             : stats.alertasPendentes > 0
             ? `${stats.alertasPendentes} Alerta(s)`
-            : 'Clima Estável';
+            : hasWeatherData
+            ? 'Clima Estável'
+            : 'Sem previsão';
+
+    const pendingBannerText =
+        pendingSyncCount > 0
+            ? `${pendingSyncCount} ${pendingSyncCount === 1 ? 'registro aguardando conexão' : 'registros aguardando conexão'}`
+            : 'Dados salvos no aparelho';
 
     const mostAccessedShortcuts = [
         { id: 'plantio', label: 'Plantio', icon: MODULE_ICONS.plantio, screen: 'Plantio' },
@@ -410,6 +440,7 @@ export default function HomeAgricultorScreen({ navigation }) {
                             style={[
                                 styles.syncPill,
                                 {
+                                    minHeight: minTouchHeight,
                                     backgroundColor: isOnline ? colors.syncPillBg : colors.amberBg,
                                     borderColor: isOnline ? colors.syncPillBorder : colors.warning,
                                 },
@@ -433,7 +464,13 @@ export default function HomeAgricultorScreen({ navigation }) {
                                     { color: isOnline ? colors.greenMint : colors.warningDeep },
                                 ]}
                             >
-                                {!isOnline ? 'Offline' : 'Online'}
+                                {!isOnline
+                                    ? pendingSyncCount > 0
+                                        ? `Offline (${pendingSyncCount})`
+                                        : 'Offline'
+                                    : pendingSyncCount > 0
+                                    ? `${pendingSyncCount} aguardando`
+                                    : 'Online'}
                             </Text>
                         </TouchableOpacity>
 
@@ -476,7 +513,7 @@ export default function HomeAgricultorScreen({ navigation }) {
                     <TouchableOpacity
                         accessibilityRole="button"
                         onPress={() => navigation.navigate('Propriedades')}
-                        style={styles.farmTrigger}
+                        style={[styles.farmTrigger, { minHeight: minTouchHeight }]}
                     >
                         <Text
                             style={[styles.subStripText, { color: colors.subStripText }]}
@@ -584,7 +621,7 @@ export default function HomeAgricultorScreen({ navigation }) {
                                 {
                                     backgroundColor: colors.card,
                                     shadowColor: colors.loginBg,
-                                    minHeight: 42,
+                                    minHeight: minTouchHeight,
                                 },
                             ]}
                         >
@@ -608,8 +645,8 @@ export default function HomeAgricultorScreen({ navigation }) {
                 >
                     <View style={[styles.dragHandle, { backgroundColor: colors.inputBorder }]} />
 
-                    {/* BANNER OFFLINE (ESTADO 5) */}
-                    {!isOnline ? (
+                    {/* BANNER OFFLINE / PENDÊNCIAS AMIGÁVEL */}
+                    {!isOnline || pendingSyncCount > 0 ? (
                         <View
                             testID="home-offline-banner"
                             style={[
@@ -621,15 +658,51 @@ export default function HomeAgricultorScreen({ navigation }) {
                             ]}
                         >
                             <Ionicons
-                                name="cloud-offline-outline"
+                                name={!isOnline ? 'cloud-offline-outline' : 'cloud-upload-outline'}
                                 size={20}
                                 color={colors.warningDeep}
                             />
                             <Text style={[styles.offlineText, { color: colors.warningDeep }]}>
-                                Modo Offline • Dados salvos no aparelho
+                                {!isOnline
+                                    ? `Modo Offline • ${pendingBannerText}`
+                                    : pendingBannerText}
                             </Text>
                         </View>
                     ) : null}
+
+                    {/* ATALHO FINANCEIRO PROTEGIDO POR PERMISSÃO */}
+                    <PermissionGuard permission="financial">
+                        <TouchableOpacity
+                            testID="home-financial-shortcut"
+                            accessibilityRole="button"
+                            accessibilityLabel="Abrir painel financeiro"
+                            activeOpacity={0.82}
+                            onPress={() => navigation.navigate('FinanceiroDashboard')}
+                            style={[
+                                styles.financialBanner,
+                                {
+                                    backgroundColor: colors.card,
+                                    borderColor: colors.border,
+                                    minHeight: minTouchHeight,
+                                },
+                            ]}
+                        >
+                            <View style={styles.financialBannerLeft}>
+                                <View style={[styles.leafIco, { backgroundColor: colors.trustBg }]}>
+                                    <Ionicons name="wallet-outline" size={20} color={colors.primary} />
+                                </View>
+                                <View style={styles.financialTextWrap}>
+                                    <Text style={[styles.financialTitle, { color: colors.textPrimary }]}>
+                                        Financeiro da Propriedade
+                                    </Text>
+                                    <Text style={[styles.financialSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                                        Contas, vendas e fluxo de caixa
+                                    </Text>
+                                </View>
+                            </View>
+                            <Ionicons name="chevron-forward" size={18} color={colors.primary} />
+                        </TouchableOpacity>
+                    </PermissionGuard>
 
                     {/* CABEÇALHO RESUMO DO CAMPO + PÍLULA OCULTAR */}
                     <View style={styles.secHead}>
@@ -642,7 +715,7 @@ export default function HomeAgricultorScreen({ navigation }) {
                             onPress={() => setShowSummarySheet((prev) => !prev)}
                             style={[
                                 styles.hideBtn,
-                                { backgroundColor: colors.hideBtnBg },
+                                { backgroundColor: colors.hideBtnBg, minHeight: minTouchHeight },
                             ]}
                         >
                             <Text style={[styles.hideBtnText, { color: colors.hideBtnText }]}>
@@ -1070,6 +1143,7 @@ const styles = StyleSheet.create({
     },
     farmTrigger: {
         flex: 1,
+        justifyContent: 'center',
     },
     subStripText: {
         fontSize: 12.5,
@@ -1248,10 +1322,40 @@ const styles = StyleSheet.create({
     hideBtn: {
         flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'center',
         gap: 4,
-        paddingHorizontal: 11,
-        paddingVertical: 5,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
         borderRadius: 999,
+    },
+    financialBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginHorizontal: 18,
+        marginBottom: 14,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        borderRadius: 16,
+        borderWidth: 1,
+    },
+    financialBannerLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        flex: 1,
+    },
+    financialTextWrap: {
+        flex: 1,
+    },
+    financialTitle: {
+        fontSize: 15,
+        fontWeight: '800',
+    },
+    financialSub: {
+        fontSize: 12.5,
+        fontWeight: '500',
+        marginTop: 2,
     },
     hideBtnText: {
         fontSize: 11.5,

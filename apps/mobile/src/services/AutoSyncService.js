@@ -29,24 +29,34 @@ class AutoSyncService {
         this._listeners = [];
         this._lastSync = null;
         this._unsubscribeNetInfo = null;
+        this._wasOffline = false;
     }
 
     // Inicia o serviço de auto-sync
     start() {
         if (this._interval) return; // já iniciado
 
-        console.log('🔁 AutoSyncService: iniciado (Sync agendado para daqui a 15s)');
-        
-        // Atrasar o sync inicial em 25 segundos (v10.6.2) para não travar o banco durante o login
+        console.log('🔁 AutoSyncService: iniciado (Sync agendado para daqui a 25s)');
+        this._wasOffline = false;
+
+        // Atrasar o sync inicial em 25 segundos para não competir com o login/boot
         this._initialTimer = setTimeout(() => {
             this._initialTimer = null;
             this._runSync();
         }, 25000);
 
-        // Gatilho de Reconexão de Rede (Smart Trigger)
+        // Gatilho de Reconexão de Rede (dispara apenas na transição offline -> online,
+        // evitando sync imediato no boot durante o login)
         this._unsubscribeNetInfo = NetInfo.addEventListener(state => {
-            if (state.isConnected && state.isInternetReachable !== false) {
-                console.log('🌐 AutoSyncService: Conexão detectada (' + state.type + '). Agendando sync inteligente...');
+            if (state.isConnected === null) return;
+            const isNowOnline = Boolean(state.isConnected && state.isInternetReachable !== false);
+            if (!isNowOnline) {
+                this._wasOffline = true;
+                return;
+            }
+            if (this._wasOffline) {
+                this._wasOffline = false;
+                console.log('🌐 AutoSyncService: Reconexão detectada (' + state.type + '). Agendando sync...');
                 this.trigger();
             }
         });
@@ -80,7 +90,7 @@ class AutoSyncService {
 
     // Enfileira uma mutação offline na sync_outbox via SyncWorker
     async queueItem(tabela, registroUuid, acao = 'INSERT', payload = {}) {
-        return SyncWorker.enqueue(tabela, registroUuid, acao, payload);
+        return SyncWorker.enqueue(tabela, acao, registroUuid, payload);
     }
 
     // Gatilho manual — chame após salvar dados

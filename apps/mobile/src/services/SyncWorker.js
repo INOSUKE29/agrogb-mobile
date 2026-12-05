@@ -3,15 +3,68 @@ import * as FileSystem from 'expo-file-system';
 import { supabase } from './supabaseClient';
 import {
     BOOLEAN_IS_DELETED_TABLES as SHARED_BOOLEAN_IS_DELETED_TABLES,
+    SYNC_PULL_TABLES,
+    TABLE_NAMES,
     isFinancialTable,
 } from '@agrogb/types';
 
 const STORAGE_BUCKET_MIDIAS = 'midias_monitoramento';
+const MAX_SYNC_ATTEMPTS = 5;
 
 // Tabelas no Supabase cuja coluna is_deleted é BOOLEAN em vez de INTEGER (0/1)
 const BOOLEAN_IS_DELETED_TABLES = new Set(SHARED_BOOLEAN_IS_DELETED_TABLES);
 
+// Tabelas V2/Financeiras cuja chave primária no Supabase e no SQLite é `id` em vez de `uuid`
+export const ID_PRIMARY_KEY_TABLES = new Set([
+    'v2_produtos',
+    'v2_custos',
+    'financial_accounts',
+    'financial_installments',
+]);
+
+// Perfis sem permissão de envio/leitura de tabelas financeiras
+export const FINANCIAL_BLOCKED_ROLES = new Set(['AGRONOMO', 'AGRÔNOMO', 'STAFF']);
+
+// Allowlist explícita de tabelas sincronizáveis (impede SQL injection em queries locais)
+export const ALLOWED_SYNC_TABLES = new Set([
+    ...Object.values(TABLE_NAMES),
+    ...SYNC_PULL_TABLES,
+    'usuarios',
+    'colheitas',
+    'plantio',
+    'culturas',
+    'planos_adubacao',
+    'caderno_notas',
+    'alertas_pendencias',
+    'products',
+    'v2_categorias_despesa',
+    'v2_custos_agricolas',
+    'v2_analise_solo',
+    'v2_notifications',
+    'v2_maquinas',
+]);
+
 export { isFinancialTable };
+
+export const isAllowedSyncTable = (tableName) => {
+    if (!tableName || typeof tableName !== 'string') return false;
+    return ALLOWED_SYNC_TABLES.has(tableName.trim().toLowerCase());
+};
+
+export const getPrimaryKeyColumn = (tableName) => {
+    const normalized = String(tableName || '').trim().toLowerCase();
+    return ID_PRIMARY_KEY_TABLES.has(normalized) ? 'id' : 'uuid';
+};
+
+const toBooleanFlag = (val) => {
+    if (typeof val === 'boolean') return val;
+    if (typeof val === 'number') return val !== 0;
+    if (typeof val === 'string') {
+        const lower = val.trim().toLowerCase();
+        return lower === '1' || lower === 'true' || lower === 't';
+    }
+    return false;
+};
 
 const MIME_BY_EXTENSION = {
     jpg: 'image/jpeg',
@@ -25,31 +78,6 @@ const MIME_BY_EXTENSION = {
     mp4: 'video/mp4',
     mov: 'video/quicktime',
 };
-
-const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-
-function decodeBase64ToUint8Array(base64) {
-    const clean = (base64 || '').replace(/[^A-Za-z0-9+/=]/g, '');
-    const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
-    const byteLength = Math.max(0, Math.floor((clean.length * 3) / 4) - padding);
-    const bytes = new Uint8Array(byteLength);
-
-    let byteIndex = 0;
-    for (let i = 0; i < clean.length; i += 4) {
-        const c1 = BASE64_CHARS.indexOf(clean[i]);
-        const c2 = BASE64_CHARS.indexOf(clean[i + 1]);
-        const c3 = clean[i + 2] === '=' ? 0 : BASE64_CHARS.indexOf(clean[i + 2]);
-        const c4 = clean[i + 3] === '=' ? 0 : BASE64_CHARS.indexOf(clean[i + 3]);
-
-        const triplet = (c1 << 18) | (c2 << 12) | (c3 << 6) | c4;
-
-        if (byteIndex < byteLength) bytes[byteIndex++] = (triplet >> 16) & 0xff;
-        if (byteIndex < byteLength) bytes[byteIndex++] = (triplet >> 8) & 0xff;
-        if (byteIndex < byteLength) bytes[byteIndex++] = triplet & 0xff;
-    }
-
-    return bytes;
-}
 
 function getFileExtension(filePath, tipo) {
     if (filePath && typeof filePath === 'string') {
@@ -70,24 +98,35 @@ class SyncWorkerService {
         this.isSyncing = false;
     }
 
+    isAllowedSyncTable(tableName) {
+        return isAllowedSyncTable(tableName);
+    }
+
     async enqueue(tabela, acao = 'INSERT', registroUuid = null, payload = {}) {
-        if (!tabela || typeof tabela !== 'string') {
-            console.warn('[SyncWorker] enqueue ignorado: tabela inválida.');
+        if (!isAllowedSyncTable(tabela)) {
+            console.warn(`[SyncWorker] enqueue ignorado: tabela inválida ou não permitida (${tabela}).`);
             return null;
         }
 
+        const safeTable = tabela.trim().toLowerCase();
         const action = String(acao || 'INSERT').toUpperCase();
-        const recordUuid = registroUuid || payload?.uuid || null;
+        const pkCol = getPrimaryKeyColumn(safeTable);
+        const recordKey = registroUuid || payload?.[pkCol] || payload?.uuid || payload?.id || null;
         const outboxUuid = `outbox_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-        const payloadJson =
+        const payloadObj =
             typeof payload === 'string'
                 ? payload
-                : JSON.stringify(recordUuid ? { ...payload, uuid: recordUuid } : payload || {});
+                : JSON.stringify(
+                    recordKey
+                        ? { ...payload, [pkCol]: recordKey }
+                        : payload || {}
+                );
         const nowIso = new Date().toISOString();
 
         await executeQuery(
-            "INSERT INTO sync_outbox (uuid, tabela, acao, registro_uuid, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)",
-            [outboxUuid, tabela, action, recordUuid, payloadJson, nowIso]
+            "INSERT INTO sync_outbox (uuid, tabela, acao, registro_uuid, payload_json, status, tentativas, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', 0, ?)",
+            [outboxUuid, safeTable, action, recordKey, payloadObj, nowIso],
+            { skipAudit: true }
         );
 
         return outboxUuid;
@@ -102,14 +141,41 @@ class SyncWorkerService {
         if (!session?.user?.id) {
             return null;
         }
+        // Prioriza app_metadata.role (fonte autoritativa do servidor) sobre user_metadata.role
         const rawRole =
-            session.user.user_metadata?.role ||
             session.user.app_metadata?.role ||
+            session.user.user_metadata?.role ||
             '';
         return {
             userId: session.user.id,
-            role: String(rawRole).toUpperCase(),
+            role: String(rawRole).trim().toUpperCase(),
         };
+    }
+
+    async markOutboxFailedOrRetry(item, errorMessage) {
+        const nextAttempts = (Number(item.tentativas) || 0) + 1;
+        const nextStatus = nextAttempts >= MAX_SYNC_ATTEMPTS ? 'FAILED' : 'PENDENTE';
+        const safeError = String(errorMessage || 'Erro desconhecido').slice(0, 500);
+
+        try {
+            await executeQuery(
+                'UPDATE sync_outbox SET tentativas = ?, status = ?, last_error = ? WHERE uuid = ?',
+                [nextAttempts, nextStatus, safeError, item.uuid],
+                { skipAudit: true }
+            );
+        } catch (_) {
+            await executeQuery(
+                'UPDATE sync_outbox SET tentativas = ?, status = ? WHERE uuid = ?',
+                [nextAttempts, nextStatus, item.uuid],
+                { skipAudit: true }
+            );
+        }
+
+        if (nextStatus === 'FAILED') {
+            console.error(
+                `[SyncWorker] Item ${item.uuid} (${item.tabela}) atingiu ${nextAttempts} falhas e foi marcado como FAILED: ${safeError}`
+            );
+        }
     }
 
     async syncMediaItem(item, payload, userId) {
@@ -124,18 +190,21 @@ class SyncWorkerService {
             payload.caminho_arquivo.startsWith('file://');
 
         if (isLocalFile) {
-            const encoding = FileSystem.EncodingType?.Base64 || 'base64';
-            const base64Data = await FileSystem.readAsStringAsync(payload.caminho_arquivo, {
-                encoding,
-            });
-            const fileBytes = decodeBase64ToUint8Array(base64Data);
             const ext = getFileExtension(payload.caminho_arquivo, payload.tipo);
             const contentType = MIME_BY_EXTENSION[ext] || 'application/octet-stream';
             const storagePath = `${userId}/${mediaUuid}.${ext}`;
 
+            // Envio nativo via FormData/URI para evitar leitura Base64 integral na RAM (previne OOM no Android)
+            const formData = new FormData();
+            formData.append('file', {
+                uri: payload.caminho_arquivo,
+                name: `${mediaUuid}.${ext}`,
+                type: contentType,
+            });
+
             const { error: uploadError } = await supabase.storage
                 .from(STORAGE_BUCKET_MIDIAS)
-                .upload(storagePath, fileBytes, {
+                .upload(storagePath, formData, {
                     contentType,
                     upsert: true,
                 });
@@ -172,12 +241,14 @@ class SyncWorkerService {
         // Atualiza registro local e marca fila como concluída antes de remover arquivo físico
         await executeQuery(
             'UPDATE v2_monitoramentos_midia SET caminho_arquivo = ?, sync_status = 1 WHERE uuid = ?',
-            [cloudUrl, mediaUuid]
+            [cloudUrl, mediaUuid],
+            { skipAudit: true }
         );
 
         await executeQuery(
-            "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?",
-            [item.uuid]
+            "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL, last_error = NULL WHERE uuid = ?",
+            [item.uuid],
+            { skipAudit: true }
         );
 
         // Regra 12: Expurgar mídia local somente após confirmação real de sucesso
@@ -193,10 +264,19 @@ class SyncWorkerService {
     async syncDataItem(item, payload, authContext = null) {
         const action = String(item.acao || 'INSERT').toUpperCase();
         const normalizedTable = String(item.tabela || '').trim().toLowerCase();
-        const recordUuid = item.registro_uuid || payload.uuid || payload.id;
+
+        if (!isAllowedSyncTable(normalizedTable)) {
+            throw new Error(`Tabela não permitida para sincronização: ${item.tabela}`);
+        }
+
+        const pkCol = getPrimaryKeyColumn(normalizedTable);
+        const recordKey =
+            pkCol === 'id'
+                ? (payload.id || item.registro_uuid || payload.uuid)
+                : (item.registro_uuid || payload.uuid || payload.id);
 
         if (normalizedTable === 'profiles') {
-            const profileId = payload.id || recordUuid || authContext?.userId;
+            const profileId = payload.id || recordKey || authContext?.userId;
             if (!profileId || (authContext?.userId && profileId !== authContext.userId)) {
                 throw new Error('Sessão incompatível para sincronizar perfil do usuário.');
             }
@@ -218,7 +298,8 @@ class SyncWorkerService {
             try {
                 await executeQuery(
                     'UPDATE usuarios SET sync_status = 1 WHERE uuid = ?',
-                    [profileId]
+                    [profileId],
+                    { skipAudit: true }
                 );
             } catch (tableErr) {
                 console.warn(
@@ -228,54 +309,62 @@ class SyncWorkerService {
             }
 
             await executeQuery(
-                "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?",
-                [item.uuid]
+                "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL, last_error = NULL WHERE uuid = ?",
+                [item.uuid],
+                { skipAudit: true }
             );
             return;
         }
 
-        const recordPayload = recordUuid ? { ...payload, uuid: recordUuid } : { ...payload };
+        const recordPayload = recordKey ? { ...payload, [pkCol]: recordKey } : { ...payload };
+
+        // Converte is_deleted para booleano em tabelas tipadas como BOOLEAN (INSERT, UPDATE e SOFT_DELETE)
+        if (BOOLEAN_IS_DELETED_TABLES.has(normalizedTable) && 'is_deleted' in recordPayload) {
+            recordPayload.is_deleted = toBooleanFlag(recordPayload.is_deleted);
+        }
 
         if (action === 'SOFT_DELETE' || action === 'DELETE') {
-            if (!recordUuid) {
-                throw new Error(`SOFT_DELETE sem registro_uuid para tabela ${item.tabela}.`);
+            if (!recordKey) {
+                throw new Error(`SOFT_DELETE sem identificador (${pkCol}) para tabela ${normalizedTable}.`);
             }
             const isDeletedValue = BOOLEAN_IS_DELETED_TABLES.has(normalizedTable) ? true : 1;
             const { error } = await supabase
-                .from(item.tabela)
+                .from(normalizedTable)
                 .update({ ...recordPayload, is_deleted: isDeletedValue })
-                .eq('uuid', recordUuid);
+                .eq(pkCol, recordKey);
 
             if (error) {
-                throw new Error(`Erro no SOFT_DELETE (${item.tabela}): ${error.message}`);
+                throw new Error(`Erro no SOFT_DELETE (${normalizedTable}): ${error.message}`);
             }
         } else {
             const { error } = await supabase
-                .from(item.tabela)
-                .upsert(recordPayload, { onConflict: 'uuid' });
+                .from(normalizedTable)
+                .upsert(recordPayload, { onConflict: pkCol });
 
             if (error) {
-                throw new Error(`Erro no ${action} (${item.tabela}): ${error.message}`);
+                throw new Error(`Erro no ${action} (${normalizedTable}): ${error.message}`);
             }
         }
 
         try {
-            if (recordUuid) {
+            if (recordKey) {
                 await executeQuery(
-                    `UPDATE ${item.tabela} SET sync_status = 1 WHERE uuid = ?`,
-                    [recordUuid]
+                    `UPDATE ${normalizedTable} SET sync_status = 1 WHERE ${pkCol} = ?`,
+                    [recordKey],
+                    { skipAudit: true }
                 );
             }
         } catch (tableErr) {
             console.warn(
-                `[SyncWorker] Aviso: tabela ${item.tabela} sem coluna sync_status ou registro ausente:`,
+                `[SyncWorker] Aviso: tabela ${normalizedTable} sem coluna sync_status ou registro ausente:`,
                 tableErr?.message || tableErr
             );
         }
 
         await executeQuery(
-            "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?",
-            [item.uuid]
+            "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL, last_error = NULL WHERE uuid = ?",
+            [item.uuid],
+            { skipAudit: true }
         );
     }
 
@@ -300,11 +389,21 @@ class SyncWorkerService {
 
             for (let i = 0; i < res.rows.length; i++) {
                 const item = res.rows.item(i);
+                const normalizedTable = String(item.tabela || '').trim().toLowerCase();
 
-                // Proteção de sigilo financeiro do perfil AGRONOMO
-                if (authContext.role === 'AGRONOMO' && isFinancialTable(item.tabela)) {
+                // Validação contra allowlist antes de qualquer operação remota ou SQL local
+                if (!isAllowedSyncTable(normalizedTable)) {
+                    await this.markOutboxFailedOrRetry(
+                        { ...item, tentativas: MAX_SYNC_ATTEMPTS },
+                        `Tabela não permitida na allowlist de sync: ${item.tabela}`
+                    );
+                    continue;
+                }
+
+                // Proteção de sigilo financeiro para perfis AGRONOMO, AGRÔNOMO e STAFF
+                if (FINANCIAL_BLOCKED_ROLES.has(authContext.role) && isFinancialTable(normalizedTable)) {
                     console.warn(
-                        `[SyncWorker] Bloqueio de sigilo financeiro: perfil AGRONOMO não pode sincronizar tabela "${item.tabela}" (item ${item.uuid}).`
+                        `[SyncWorker] Bloqueio de sigilo financeiro: perfil ${authContext.role} não pode sincronizar tabela "${normalizedTable}" (item ${item.uuid}).`
                     );
                     continue;
                 }
@@ -317,7 +416,7 @@ class SyncWorkerService {
 
                     const action = String(item.acao || 'INSERT').toUpperCase();
                     if (
-                        item.tabela === 'v2_monitoramentos_midia' &&
+                        normalizedTable === 'v2_monitoramentos_midia' &&
                         action !== 'SOFT_DELETE' &&
                         action !== 'DELETE'
                     ) {
@@ -326,11 +425,12 @@ class SyncWorkerService {
                         await this.syncDataItem(item, payload, authContext);
                     }
                 } catch (itemError) {
-                    // Mantém item como PENDENTE na sync_outbox para retry seguro
+                    const errMsg = itemError?.message || String(itemError);
                     console.error(
-                        `[SyncWorker] Falha ao sincronizar item ${item.uuid} (${item.tabela}). Mantido PENDENTE:`,
-                        itemError?.message || itemError
+                        `[SyncWorker] Falha ao sincronizar item ${item.uuid} (${normalizedTable}):`,
+                        errMsg
                     );
+                    await this.markOutboxFailedOrRetry(item, errMsg);
                 }
             }
         } catch (error) {

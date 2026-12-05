@@ -115,32 +115,43 @@ export const AuthService = {
 
             if (error) throw error;
 
-            // Busca o perfil atualizado do Supabase para saber a Role (Cliente, Agronomo, Admin)
-            const { data: profileData, error: profileError } = await supabase
-                .from('profiles')
-                .select('*')
-                .eq('id', data.user.id)
-                .single();
-
-            if (profileError) {
-                console.warn('[AuthService] Erro ao buscar profile, usando dados padrão:', profileError);
+            // Busca enxuta do perfil com timeout curto (4s) para nunca travar o login em rede rural
+            let profileData = null;
+            try {
+                const profileQuery = supabase
+                    .from('profiles')
+                    .select('username, role, nome_completo')
+                    .eq('id', data.user.id)
+                    .single();
+                const timeoutPromise = new Promise((resolve) =>
+                    setTimeout(() => resolve({ data: null, error: { message: 'PROFILE_TIMEOUT' } }), 4000)
+                );
+                const { data: fetchedProfile, error: profileError } = await Promise.race([
+                    profileQuery,
+                    timeoutPromise,
+                ]);
+                if (profileError) {
+                    console.warn('[AuthService] Fallback para claims JWT ao buscar profile:', profileError.message || profileError);
+                } else {
+                    profileData = fetchedProfile;
+                }
+            } catch (profileErr) {
+                console.warn('[AuthService] Erro ao buscar profile, usando claims JWT:', profileErr?.message || profileErr);
             }
 
-            // [RBAC Granular - Supreme Architecture] Lê a claim injetada no JWT pelo Auth Hook (Evita query extra O(1))
-            const jwtRole = data.user.app_metadata?.role?.toUpperCase();
-            const rbacRole = jwtRole || profileData?.role || 'PENDENTE';
+            // Fail-Closed: prioriza exclusivamente fontes autoritativas (app_metadata.role -> profiles.role -> PENDENTE)
+            const jwtRole = data.user.app_metadata?.role?.trim().toUpperCase();
+            const profileRole = profileData?.role?.trim().toUpperCase();
+            const rbacRole = jwtRole || profileRole || 'PENDENTE';
 
+            // Metadados não sensíveis para UI (tokens permanecem exclusivamente no SecureStore)
             const sessionObj = {
                 id: data.user.id,
                 email: data.user.email,
-                usuario: profileData?.username || cleanedIdentifier.split('@')[0],
+                usuario: profileData?.username || data.user.user_metadata?.username || cleanedIdentifier.split('@')[0],
                 role: rbacRole,
-                nome_completo: profileData?.nome_completo || '',
-                token: data.session.access_token
+                nome_completo: profileData?.nome_completo || data.user.user_metadata?.nome_completo || '',
             };
-
-            // Salva no AsyncStorage para não precisar logar de novo
-            await AsyncStorage.setItem('user_session', JSON.stringify(sessionObj));
 
             return { success: true, session: sessionObj };
         } catch (error) {

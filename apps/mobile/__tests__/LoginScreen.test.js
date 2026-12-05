@@ -161,17 +161,19 @@ describe('LoginScreen (T01 — SolarLightTheme)', () => {
                     id: 'uuid-prod-1',
                     email: 'produtor@agrogb.com',
                     role: 'CLIENTE',
-                    token: 'jwt-token-xyz',
                 })
             );
         });
+        expect(mockLogin.mock.calls[0][0].token).toBeUndefined();
 
-        const insertOrUpdateCall = executeQuery.mock.calls.find(([sql]) =>
-            /INSERT INTO usuarios|UPDATE usuarios/i.test(sql)
-        );
-        expect(insertOrUpdateCall).toBeDefined();
-        expect(insertOrUpdateCall[0]).toMatch(/NULL/i);
-        expect(JSON.stringify(insertOrUpdateCall[1])).not.toContain('SenhaForte123');
+        await waitFor(() => {
+            const insertOrUpdateCall = executeQuery.mock.calls.find(([sql]) =>
+                /INSERT INTO usuarios|UPDATE usuarios/i.test(sql)
+            );
+            expect(insertOrUpdateCall).toBeDefined();
+            expect(insertOrUpdateCall[0]).toMatch(/NULL/i);
+            expect(JSON.stringify(insertOrUpdateCall[1])).not.toContain('SenhaForte123');
+        });
     });
 
     it('displays actionable offline feedback when device has no internet connection', async () => {
