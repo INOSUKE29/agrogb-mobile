@@ -30,17 +30,17 @@ export const syncTable = async (tableName) => {
     try {
         if (!isAllowedSyncTable(tableName)) {
             console.warn(`⚠️ Pull ignorado: tabela não permitida (${tableName}).`);
-            return;
+            return { ok: true, table: String(tableName || ''), applied: 0, skipped: true };
         }
 
         const safeTable = tableName.trim().toLowerCase();
         const authContext = await SyncWorker.getAuthenticatedContext();
         if (!authContext) {
-            return;
+            return { ok: true, table: safeTable, applied: 0, skipped: true };
         }
 
         if (FINANCIAL_BLOCKED_ROLES.has(authContext.role) && isFinancialTable(safeTable)) {
-            return;
+            return { ok: true, table: safeTable, applied: 0, skipped: true };
         }
 
         const pkCol = getPrimaryKeyColumn(safeTable);
@@ -63,7 +63,7 @@ export const syncTable = async (tableName) => {
 
             if (error) {
                 console.log(`⚠️ Erro no Pull de ${safeTable}:`, error.message);
-                return;
+                return { ok: false, table: safeTable, applied: totalApplied, skipped: false, error: error.message };
             }
 
             if (!data || data.length === 0) {
@@ -123,7 +123,22 @@ export const syncTable = async (tableName) => {
         if (totalApplied > 0) {
             console.log(`📥 Sincronizados ${totalApplied} registros de ${safeTable}`);
         }
+
+        return {
+            ok: !hadPersistenceError,
+            table: safeTable,
+            applied: totalApplied,
+            skipped: false,
+            error: hadPersistenceError ? `Falha ao persistir um ou mais registros de ${safeTable}` : null,
+        };
     } catch (e) {
         console.log(`❌ Erro no Pull de ${tableName}:`, e.message);
+        return {
+            ok: false,
+            table: String(tableName || ''),
+            applied: 0,
+            skipped: false,
+            error: e?.message || String(e),
+        };
     }
 };

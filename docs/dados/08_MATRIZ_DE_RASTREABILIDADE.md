@@ -38,4 +38,5 @@ Esta matriz conecta os dados em sua jornada dentro do ecossistema AgroGB. Ela re
 | O que entra (Tela) | Onde Salva (SQLite) | Quem consome / Onde Aparece | Impacto se mudar/excluir |
 | :--- | :--- | :--- | :--- |
 | **Baixa / Pagamento** (`FinanceiroScreen`) | `financeiro_transacoes` | `FinanceiroDashboardScreen` (DRE e Fluxo de Caixa Realizado). | Muda a cor do mês no gráfico de DRE. |
-| **Qualquer Ação de Escrita** (Telas acima) | `sync_outbox` | `SyncWorker.js` | Uma falha na exclusão de `sync_outbox` causará loops de upload pro Supabase. |
+| **Qualquer Ação de Escrita** (Telas acima) | `sync_outbox` (`status`: `PENDENTE` / `CONCLUIDO` / `FAILED`, `tentativas`, `last_error`) | `SyncWorker.js` (`processSyncQueue`, `getOutboxSummary`, `retryFailedItems`) e `SyncService.js` (`getState`, `subscribeState`). | Após 5 falhas (`MAX_SYNC_ATTEMPTS`), o item entra em quarentena (`FAILED`) para não travar a fila; pode ser reabilitado via `retryFailedItems()`. |
+| **Pull Incremental do Servidor** (`syncTable` em `supabase.js`) | `sync_metadata` (`table_name`, `last_pull_watermark`, `updated_at`) | `supabase.js` (`getSyncWatermark`, `setSyncWatermark`) e `genericUpsert` (`ON CONFLICT DO UPDATE`). | Controla o cursor de pull por tabela usando o maior `last_updated` do servidor; nunca sobrescreve registros locais pendentes (`sync_status = 0`). |

@@ -1,12 +1,18 @@
 import { createClient } from '@supabase/supabase-js';
+import {
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY,
+    isSupabaseConfigured,
+} from '../config/env';
 
-const SUPABASE_URL =
-    import.meta.env.VITE_SUPABASE_URL || 'https://uklygrvibmiknwarzqap.supabase.co';
-const SUPABASE_ANON_KEY =
-    import.meta.env.VITE_SUPABASE_ANON_KEY ||
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVrbHlncnZpYm1pa253YXJ6cWFwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA4MDcyODgsImV4cCI6MjA4NjM4MzI4OH0.aY-R2vzuTzUNbjy1iGmMleikxHOT8MAtL82Rpm5q6ac';
+// Placeholders inofensivos usados apenas para impedir crash síncrono de importação
+// quando o módulo é carregado em testes sem arquivo .env
+const EFFECTIVE_SUPABASE_URL = SUPABASE_URL || 'https://missing-env.supabase.invalid';
+const EFFECTIVE_SUPABASE_ANON_KEY = SUPABASE_ANON_KEY || 'missing-anon-key';
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+export { isSupabaseConfigured };
+
+export const supabase = createClient(EFFECTIVE_SUPABASE_URL, EFFECTIVE_SUPABASE_ANON_KEY, {
     auth: {
         autoRefreshToken: true,
         persistSession: true,

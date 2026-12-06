@@ -5,6 +5,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { getEstoque, atualizarEstoque, insertFinanceiroTransacao } from '../database/database';
 import AgroOptionsModal from '../components/common/AgroOptionsModal';
+import QRScannerModal from '../components/QRScannerModal';
 import {
     BaseInternalScreen,
     AgroCard,
@@ -37,6 +38,7 @@ export default function EstoqueScreen({ navigation }) {
     const [qty, setQty] = useState('');
     const [valorTotal, setValorTotal] = useState('');
     const [selectedItemActions, setSelectedItemActions] = useState(null);
+    const [qrVisible, setQrVisible] = useState(false);
 
     const applyFilter = useCallback((data, mode, text) => {
         let res = data;
@@ -149,12 +151,25 @@ export default function EstoqueScreen({ navigation }) {
                 </AgroCard>
             </View>
 
-            <AgroInput
-                placeholder="Buscar produto..."
-                value={searchText}
-                onChangeText={setSearchText}
-                icon="search-outline"
-            />
+            <View style={styles.searchRow}>
+                <View style={styles.searchInputWrap}>
+                    <AgroInput
+                        placeholder="Buscar produto..."
+                        value={searchText}
+                        onChangeText={setSearchText}
+                        icon="search-outline"
+                    />
+                </View>
+                <TouchableOpacity
+                    testID="estoque-qr-button"
+                    accessibilityRole="button"
+                    accessibilityLabel="Ler QR Code ou código de barras do produto"
+                    onPress={() => setQrVisible(true)}
+                    style={styles.qrSearchBtn}
+                >
+                    <Ionicons name="qr-code-outline" size={24} color={AGRO_COLORS.primary} />
+                </TouchableOpacity>
+            </View>
 
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filtersRow}>
                 {FILTROS.map((f) => {
@@ -328,6 +343,17 @@ export default function EstoqueScreen({ navigation }) {
                 editLabel="Lançar Entrada"
                 deleteLabel="Lançar Saída"
             />
+
+            <QRScannerModal
+                visible={qrVisible}
+                title="Ler Código do Estoque"
+                hint="Aponte para o QR Code ou código de barras do insumo"
+                onScan={({ parsed, raw }) => {
+                    const term = parsed?.produto || parsed?.code || raw || '';
+                    if (term) setSearchText(term);
+                }}
+                onClose={() => setQrVisible(false)}
+            />
         </View>
     );
 }
@@ -345,6 +371,18 @@ const styles = StyleSheet.create({
     kpiValue: { fontSize: 19, fontWeight: '800', color: AGRO_COLORS.textPrimary },
     kpiLabel: { fontSize: 10, fontWeight: '800', color: AGRO_COLORS.textMuted, marginTop: 2 },
     filtersRow: { gap: 8 },
+    searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    searchInputWrap: { flex: 1 },
+    qrSearchBtn: {
+        minWidth: 48,
+        minHeight: 48,
+        borderRadius: AGRO_RADIUS.input,
+        backgroundColor: AGRO_COLORS.primarySoftBg,
+        borderWidth: 1,
+        borderColor: AGRO_COLORS.border,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
     pill: {
         paddingHorizontal: 15,
         paddingVertical: 8,

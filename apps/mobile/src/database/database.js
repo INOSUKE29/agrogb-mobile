@@ -68,7 +68,7 @@ export const executeQuery = (sql, params = [], options = {}) => {
 };
 
 // Executa múltiplas operações SQL na mesma transação atômica, resolvendo apenas após o commit real
-const executeTransaction = (callback) => {
+export const executeTransaction = (callback) => {
     return new Promise((resolve, reject) => {
         if (!db) {
             reject(new Error('Banco não inicializado'));
@@ -89,7 +89,7 @@ const executeTransaction = (callback) => {
 // - Remove apenas stubs mínimos gerados pelo trigger para evitar duplicidade
 // - Se já existir um INSERT/UPDATE pendente e a nova ação for UPDATE, mescla o payload
 //   preservando campos NOT NULL do registro criado offline
-const enqueueOutboxInTx = (tx, tabela, registroUuid, acao, payload, nowIso) => {
+export const enqueueOutboxInTx = (tx, tabela, registroUuid, acao, payload, nowIso) => {
     const cleanId = String(registroUuid || '').replace(/"/g, '');
     const stubUuidJson = `{"uuid":"${cleanId}"}`;
     const stubIdJson = `{"id":"${cleanId}"}`;

@@ -368,23 +368,93 @@ class SyncWorkerService {
         );
     }
 
+    async getOutboxSummary() {
+        try {
+            const res = await executeQuery(
+                `SELECT
+                    SUM(CASE WHEN status = 'PENDENTE' THEN 1 ELSE 0 END) AS pending,
+                    SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END) AS failed
+                 FROM sync_outbox`,
+                [],
+                { skipAudit: true }
+            );
+            const row = res?.rows?.length > 0 ? res.rows.item(0) : null;
+            const pending = Number(row?.pending) || 0;
+            const failed = Number(row?.failed) || 0;
+
+            let lastError = null;
+            if (failed > 0) {
+                try {
+                    const errRes = await executeQuery(
+                        "SELECT last_error FROM sync_outbox WHERE status = 'FAILED' AND last_error IS NOT NULL ORDER BY criado_em DESC LIMIT 1",
+                        [],
+                        { skipAudit: true }
+                    );
+                    if (errRes?.rows?.length > 0) {
+                        lastError = errRes.rows.item(0)?.last_error || null;
+                    }
+                } catch (_) {
+                    // Compatibilidade com bancos antigos sem coluna last_error
+                }
+            }
+
+            return {
+                pending,
+                failed,
+                total: pending + failed,
+                lastError,
+            };
+        } catch (error) {
+            console.warn('[SyncWorker] Não foi possível consultar resumo da fila:', error?.message || error);
+            return { pending: 0, failed: 0, total: 0, lastError: null };
+        }
+    }
+
+    async retryFailedItems() {
+        try {
+            await executeQuery(
+                "UPDATE sync_outbox SET status = 'PENDENTE', tentativas = 0, last_error = NULL WHERE status = 'FAILED'",
+                [],
+                { skipAudit: true }
+            );
+            return true;
+        } catch (_) {
+            try {
+                await executeQuery(
+                    "UPDATE sync_outbox SET status = 'PENDENTE', tentativas = 0 WHERE status = 'FAILED'",
+                    [],
+                    { skipAudit: true }
+                );
+                return true;
+            } catch (error) {
+                console.error('[SyncWorker] Erro ao reabilitar itens FAILED:', error?.message || error);
+                return false;
+            }
+        }
+    }
+
     async processSyncQueue() {
-        if (this.isSyncing) return;
+        if (this.isSyncing) {
+            return { processed: 0, succeeded: 0, failed: 0, skipped: 0, busy: true };
+        }
         this.isSyncing = true;
+        const summary = { processed: 0, succeeded: 0, failed: 0, skipped: 0, busy: false, lastError: null };
 
         try {
             const authContext = await this.getAuthenticatedContext();
             if (!authContext) {
                 console.warn('[SyncWorker] Sessão Supabase ausente. Fila mantida pendente para retry.');
-                return;
+                return summary;
             }
 
             const res = await executeQuery(
-                "SELECT * FROM sync_outbox WHERE status = 'PENDENTE' ORDER BY criado_em ASC"
+                "SELECT * FROM sync_outbox WHERE status = 'PENDENTE' ORDER BY criado_em ASC",
+                [],
+                { skipAudit: true }
             );
 
             if (!res?.rows || res.rows.length === 0) {
-                return;
+                return summary;
             }
 
             for (let i = 0; i < res.rows.length; i++) {
@@ -393,10 +463,14 @@ class SyncWorkerService {
 
                 // Validação contra allowlist antes de qualquer operação remota ou SQL local
                 if (!isAllowedSyncTable(normalizedTable)) {
+                    const msg = `Tabela não permitida na allowlist de sync: ${item.tabela}`;
                     await this.markOutboxFailedOrRetry(
                         { ...item, tentativas: MAX_SYNC_ATTEMPTS },
-                        `Tabela não permitida na allowlist de sync: ${item.tabela}`
+                        msg
                     );
+                    summary.processed++;
+                    summary.failed++;
+                    summary.lastError = msg;
                     continue;
                 }
 
@@ -405,9 +479,11 @@ class SyncWorkerService {
                     console.warn(
                         `[SyncWorker] Bloqueio de sigilo financeiro: perfil ${authContext.role} não pode sincronizar tabela "${normalizedTable}" (item ${item.uuid}).`
                     );
+                    summary.skipped++;
                     continue;
                 }
 
+                summary.processed++;
                 try {
                     const payload =
                         typeof item.payload_json === 'string'
@@ -424,6 +500,7 @@ class SyncWorkerService {
                     } else {
                         await this.syncDataItem(item, payload, authContext);
                     }
+                    summary.succeeded++;
                 } catch (itemError) {
                     const errMsg = itemError?.message || String(itemError);
                     console.error(
@@ -431,10 +508,16 @@ class SyncWorkerService {
                         errMsg
                     );
                     await this.markOutboxFailedOrRetry(item, errMsg);
+                    summary.failed++;
+                    summary.lastError = errMsg;
                 }
             }
+            return summary;
         } catch (error) {
-            console.error('[SyncWorker] Erro durante a sincronização:', error?.message || error);
+            const errMsg = error?.message || String(error);
+            console.error('[SyncWorker] Erro durante a sincronização:', errMsg);
+            summary.lastError = errMsg;
+            return summary;
         } finally {
             this.isSyncing = false;
         }

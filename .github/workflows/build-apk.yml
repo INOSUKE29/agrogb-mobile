@@ -36,6 +36,9 @@ jobs:
       # Desativa hooks locais do Husky na CI (isolamento de workspaces fica restrito ao npm ci)
       HUSKY: "0"
       CI: "true"
+      EXPO_PUBLIC_APP_ENV: "production"
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
 
     defaults:
       run:

@@ -1,11 +1,17 @@
 import { createClient } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
 import 'react-native-url-polyfill/auto'; // Required for Supabase in React Native
+import {
+    APP_ENV,
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY,
+    isSupabaseConfigured,
+} from '../config/env';
 
-// Configuração via variáveis de ambiente (arquivo .env) com fallbacks de segurança
-// Estes valores garantem que o APK funcione mesmo que o ambiente de build falhe em injetar as chaves
-const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://uklygrvibmiknwarzqap.supabase.co';
-const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_6e3KZkbHgcfd_-xaOeIBLA_2AJeN9Ew';
+// Placeholders inofensivos usados apenas para impedir crash síncrono de importação
+// quando o módulo é carregado em testes unitários sem arquivo .env
+const EFFECTIVE_SUPABASE_URL = SUPABASE_URL || 'https://missing-env.supabase.invalid';
+const EFFECTIVE_SUPABASE_ANON_KEY = SUPABASE_ANON_KEY || 'missing-anon-key';
 
 // Limite seguro abaixo dos 2048 bytes do expo-secure-store no Android/iOS
 const SECURE_STORE_CHUNK_BYTES = 1800;
@@ -165,7 +171,9 @@ export const SecureStoreAdapter = {
         }),
 };
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+export { isSupabaseConfigured };
+
+export const supabase = createClient(EFFECTIVE_SUPABASE_URL, EFFECTIVE_SUPABASE_ANON_KEY, {
     auth: {
         storage: SecureStoreAdapter,
         autoRefreshToken: true,
@@ -183,6 +191,9 @@ export const getSupabase = () => supabase;
  * Testa se o servidor Supabase está acessível
  */
 export const testConnection = async () => {
+    if (!isSupabaseConfigured) {
+        return false;
+    }
     try {
         const { error } = await supabase.from('profiles').select('id').limit(1);
         if (error) throw error;
@@ -194,8 +205,5 @@ export const testConnection = async () => {
 };
 
 if (__DEV__) {
-    console.log('[SupabaseClient] Configurado com URL:', SUPABASE_URL);
-    console.log('[SupabaseClient] Chave Anon (fragmento):',
-        SUPABASE_ANON_KEY ? `${SUPABASE_ANON_KEY.substring(0, 6)}...${SUPABASE_ANON_KEY.substring(SUPABASE_ANON_KEY.length - 4)}` : 'NULL'
-    );
+    console.log(`[SupabaseClient] Ambiente: ${APP_ENV} | Configurado: ${isSupabaseConfigured ? 'SIM' : 'NÃO'}`);
 }

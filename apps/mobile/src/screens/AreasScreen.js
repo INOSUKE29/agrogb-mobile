@@ -16,6 +16,7 @@ import { v4 as uuidv4 } from 'uuid';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { executeQuery } from '../database/database';
 import AgroOptionsModal from '../components/common/AgroOptionsModal';
+import FieldTimelineModal from '../components/FieldTimelineModal';
 import {
     BaseInternalScreen,
     AgroCard,
@@ -38,6 +39,7 @@ export default function AreasScreen({ route, navigation }) {
     const [editItem, setEditItem] = useState(null);
     const [form, setForm] = useState({ nome: '', area: '', plant_count: '' });
     const [selectedItemActions, setSelectedItemActions] = useState(null);
+    const [timelineField, setTimelineField] = useState(null);
 
     useEffect(() => {
         async function resolveFarmAndLoad() {
@@ -243,6 +245,15 @@ export default function AreasScreen({ route, navigation }) {
                             <Text style={styles.itemMeta}>{item.plant_count} plantas</Text>
                         ) : null}
                     </View>
+                    <TouchableOpacity
+                        testID={`area-timeline-${item.uuid}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Ver linha do tempo de ${item.nome}`}
+                        onPress={() => setTimelineField(item)}
+                        style={styles.timelineBtn}
+                    >
+                        <Ionicons name="time-outline" size={20} color={AGRO_COLORS.primary} />
+                    </TouchableOpacity>
                     <Ionicons name="chevron-forward" size={20} color={AGRO_COLORS.textMuted} />
                 </View>
             </AgroCard>
@@ -356,6 +367,12 @@ export default function AreasScreen({ route, navigation }) {
                 editLabel="Editar Área"
                 deleteLabel="Excluir Área"
             />
+
+            <FieldTimelineModal
+                visible={!!timelineField}
+                field={timelineField}
+                onClose={() => setTimelineField(null)}
+            />
         </View>
     );
 }
@@ -378,6 +395,14 @@ const styles = StyleSheet.create({
     itemName: { fontSize: 15.5, fontWeight: '800', color: AGRO_COLORS.textPrimary },
     itemSub: { fontSize: 13, color: AGRO_COLORS.textSecondary, marginTop: 2 },
     itemMeta: { fontSize: 11.5, color: AGRO_COLORS.textMuted, marginTop: 2 },
+    timelineBtn: {
+        minWidth: 48,
+        minHeight: 48,
+        borderRadius: AGRO_RADIUS.sm,
+        backgroundColor: AGRO_COLORS.primarySoftBg,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
     fab: {
         position: 'absolute',
         bottom: 26,
