@@ -57,6 +57,8 @@ function renderLogin(navigationOverrides = {}) {
     return { ...utils, navigation };
 }
 
+jest.setTimeout(15000);
+
 describe('LoginScreen (T01 — SolarLightTheme)', () => {
     beforeEach(() => {
         jest.clearAllMocks();

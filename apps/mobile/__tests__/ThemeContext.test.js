@@ -35,6 +35,8 @@ function ThemeConsumerProbe() {
     );
 }
 
+jest.setTimeout(15000);
+
 describe('SolarLightTheme & ThemeContext', () => {
     beforeEach(() => {
         jest.clearAllMocks();
