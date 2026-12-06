@@ -47,7 +47,7 @@ const RURAL_BG = require('../../assets/farm_bg.png');
 export default function OnboardingProfileScreen({ navigation }) {
     const { login } = useAuth();
     const [step, setStep] = useState(1); // 1 = Escolha, 2 = Formulário
-    const [role, setRole] = useState(''); // 'CLIENTE' ou 'AGRONOMO'
+    const [role, setRole] = useState(''); // 'AGRICULTOR' ou 'AGRONOMO'
     const [loading, setLoading] = useState(false);
     const [fieldErrors, setFieldErrors] = useState({});
 
@@ -75,6 +75,7 @@ export default function OnboardingProfileScreen({ navigation }) {
         creaNumero: '',
         creaUf: '',
         telefone: '',
+        creaTermAccepted: false,
         tipoEndereco: ADDRESS_TYPES.URBANO,
         propriedadeNome: '',
         bairroComunidade: '',
@@ -114,14 +115,14 @@ export default function OnboardingProfileScreen({ navigation }) {
     };
 
     const updateCurrentForm = (patch) => {
-        if (role === 'CLIENTE') {
+        if (role === 'AGRICULTOR') {
             setClientForm((prev) => ({ ...prev, ...patch }));
         } else {
             setAgroForm((prev) => ({ ...prev, ...patch }));
         }
     };
 
-    const currentForm = role === 'CLIENTE' ? clientForm : agroForm;
+    const currentForm = role === 'AGRICULTOR' ? clientForm : agroForm;
 
     const clearFieldError = (field) => {
         setFieldErrors((prev) => {
@@ -198,7 +199,7 @@ export default function OnboardingProfileScreen({ navigation }) {
             errors.nomeCompleto = 'Informe o nome completo (mínimo 3 letras).';
         }
 
-        if (role === 'CLIENTE') {
+        if (role === 'AGRICULTOR') {
             if (!isValidCpfCnpj(clientForm.cpfCnpj)) {
                 errors.cpfCnpj = 'CPF ou CNPJ inválido. Verifique os dígitos informados.';
             }
@@ -213,6 +214,10 @@ export default function OnboardingProfileScreen({ navigation }) {
             Object.assign(errors, creaCheck.errors);
             if (!isValidPhone(agroForm.telefone)) {
                 errors.telefone = 'Informe um telefone/WhatsApp válido com DDD.';
+            }
+            if (!agroForm.creaTermAccepted) {
+                errors.creaTermAccepted =
+                    'Confirme a declaração de veracidade do CREA e responsabilidade técnica para continuar.';
             }
         }
 
@@ -253,11 +258,11 @@ export default function OnboardingProfileScreen({ navigation }) {
             const nowIso = new Date().toISOString();
             const finalNome = normalizeUpperText(currentForm.nomeCompleto);
             const finalUsername = (authUser.email || '').split('@')[0].toLowerCase();
-            const actualRole = role === 'AGRONOMO' ? 'PENDENTE_AGRONOMO' : 'CLIENTE';
+            const actualRole = role === 'AGRONOMO' ? 'AGRONOMO' : 'AGRICULTOR';
             const normalizedAddress = buildNormalizedAddress(currentForm);
             const maskedPhone = maskPhone(currentForm.telefone);
             const maskedDoc =
-                role === 'CLIENTE' ? maskCpfCnpj(clientForm.cpfCnpj) : maskCpf(agroForm.cpf);
+                role === 'AGRICULTOR' ? maskCpfCnpj(clientForm.cpfCnpj) : maskCpf(agroForm.cpf);
             const creaData =
                 role === 'AGRONOMO'
                     ? validateCrea(agroForm.creaNumero, agroForm.creaUf)
@@ -288,7 +293,7 @@ export default function OnboardingProfileScreen({ navigation }) {
             };
 
             // 1. Persistência Offline-First no SQLite local
-            const nivelLocal = actualRole === 'PENDENTE_AGRONOMO' ? 'AGRONOMO' : 'USUARIO';
+            const nivelLocal = actualRole === 'AGRONOMO' ? 'AGRONOMO' : 'USUARIO';
             const existingLocal = await executeQuery(
                 'SELECT id FROM usuarios WHERE uuid = ?',
                 [authUser.id]
@@ -357,6 +362,18 @@ export default function OnboardingProfileScreen({ navigation }) {
                     );
 
                     if (role === 'AGRONOMO' && creaData.creaFormatado) {
+                        await supabase.auth
+                            .updateUser({
+                                data: {
+                                    role: 'AGRONOMO',
+                                    nome_completo: finalNome,
+                                    crea_numero: creaData.creaNumero,
+                                    crea_uf: creaData.creaUf,
+                                    crea_termo_aceito_em: nowIso,
+                                },
+                            })
+                            .catch(() => {});
+
                         const { error: codeError } = await supabase
                             .from('agronomist_codes')
                             .upsert(
@@ -443,7 +460,7 @@ export default function OnboardingProfileScreen({ navigation }) {
                             <TouchableOpacity
                                 activeOpacity={0.85}
                                 style={styles.roleCard}
-                                onPress={() => handleSelectRole('CLIENTE')}
+                                onPress={() => handleSelectRole('AGRICULTOR')}
                             >
                                 <LinearGradient
                                     colors={['rgba(255,255,255,0.97)', 'rgba(240,253,244,0.97)']}
@@ -453,7 +470,7 @@ export default function OnboardingProfileScreen({ navigation }) {
                                         <Text style={styles.cardEmoji}>🧑‍🌾</Text>
                                         <Ionicons name="chevron-forward-circle-outline" size={26} color="#10B981" />
                                     </View>
-                                    <Text style={styles.cardTitle}>PRODUTOR RURAL</Text>
+                                    <Text style={styles.cardTitle}>AGRICULTOR / PRODUTOR</Text>
                                     <Text style={styles.cardDesc}>
                                         Acompanhe cultivos de morango e flores, alertas simples de geada, sol muito quente, chuva forte e vento, estoque e caderno de campo.
                                     </Text>
@@ -495,17 +512,17 @@ export default function OnboardingProfileScreen({ navigation }) {
 
                             <View style={styles.formTitleRow}>
                                 <Ionicons
-                                    name={role === 'CLIENTE' ? 'leaf' : 'ribbon'}
+                                    name={role === 'AGRICULTOR' ? 'leaf' : 'ribbon'}
                                     size={22}
                                     color="#10B981"
                                 />
                                 <Text style={styles.formTitle}>
-                                    {role === 'CLIENTE' ? 'CADASTRO DE PRODUTOR' : 'CADASTRO DE AGRÔNOMO'}
+                                    {role === 'AGRICULTOR' ? 'CADASTRO DE AGRICULTOR' : 'CADASTRO DE AGRÔNOMO'}
                                 </Text>
                             </View>
 
                             <AgroInput
-                                label={role === 'CLIENTE' ? 'NOME COMPLETO DO PRODUTOR' : 'NOME COMPLETO DO PROFISSIONAL'}
+                                label={role === 'AGRICULTOR' ? 'NOME COMPLETO DO AGRICULTOR' : 'NOME COMPLETO DO PROFISSIONAL'}
                                 placeholder="EX.: JOÃO DA SILVA"
                                 value={currentForm.nomeCompleto}
                                 autoCapitalize="characters"
@@ -518,7 +535,7 @@ export default function OnboardingProfileScreen({ navigation }) {
                                 icon="person-outline"
                             />
 
-                            {role === 'CLIENTE' ? (
+                            {role === 'AGRICULTOR' ? (
                                 <AgroInput
                                     label="CPF OU CNPJ"
                                     placeholder="000.000.000-00 ou 00.000.000/0000-00"
@@ -809,6 +826,33 @@ export default function OnboardingProfileScreen({ navigation }) {
                                 </View>
                             </View>
 
+                            {role === 'AGRONOMO' && (
+                                <View style={styles.creaTermBox}>
+                                    <TouchableOpacity
+                                        style={styles.creaTermRow}
+                                        activeOpacity={0.8}
+                                        onPress={() => {
+                                            clearFieldError('creaTermAccepted');
+                                            updateCurrentForm({
+                                                creaTermAccepted: !agroForm.creaTermAccepted,
+                                            });
+                                        }}
+                                    >
+                                        <Ionicons
+                                            name={agroForm.creaTermAccepted ? 'checkbox' : 'square-outline'}
+                                            size={24}
+                                            color={agroForm.creaTermAccepted ? '#15803D' : '#64748B'}
+                                        />
+                                        <Text style={styles.creaTermText}>
+                                            Declaro, sob as penas da lei, que meu registro CREA está ativo e regular, assumindo total responsabilidade técnica pelas recomendações enviadas pelo AgroGB.
+                                        </Text>
+                                    </TouchableOpacity>
+                                    {fieldErrors.creaTermAccepted ? (
+                                        <Text style={styles.creaTermError}>{fieldErrors.creaTermAccepted}</Text>
+                                    ) : null}
+                                </View>
+                            )}
+
                             <AgroButton
                                 title="CONCLUIR MEU CADASTRO"
                                 onPress={handleFinishOnboarding}
@@ -882,4 +926,32 @@ const styles = StyleSheet.create({
     rowFields: { flexDirection: 'row', gap: 10 },
     flexTwo: { flex: 2 },
     flexOne: { flex: 1 },
+    creaTermBox: {
+        marginTop: 4,
+        marginBottom: 16,
+        padding: 12,
+        borderRadius: 12,
+        backgroundColor: '#F8FAFC',
+        borderWidth: 1,
+        borderColor: '#CBD5E1',
+    },
+    creaTermRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: 10,
+        minHeight: 48,
+    },
+    creaTermText: {
+        flex: 1,
+        fontSize: 14,
+        color: '#0F172A',
+        lineHeight: 20,
+        fontWeight: '600',
+    },
+    creaTermError: {
+        marginTop: 6,
+        fontSize: 13,
+        color: '#DC2626',
+        fontWeight: '700',
+    },
 });

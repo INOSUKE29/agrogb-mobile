@@ -8,6 +8,63 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        function renderFatalError(title, detail) {
+          var root = document.getElementById('root');
+          if (!root || (root.childElementCount > 0 && !root.dataset.fatalError)) return;
+          root.dataset.fatalError = 'true';
+          var safeTitle = String(title || 'Erro fatal ao iniciar o AgroGB Desktop');
+          var safeDetail = String(detail || 'Sem detalhes adicionais.');
+          root.innerHTML =
+            '<div style="min-height:100vh;background:#0D1711;color:#F8FAFC;font-family:Segoe UI,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;">' +
+              '<div style="max-width:760px;width:100%;background:#132219;border:1px solid rgba(239,68,68,0.4);border-radius:16px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,0.5);">' +
+                '<h1 style="margin:0 0 8px;font-size:22px;color:#FCA5A5;">Falha ao iniciar o AgroGB Desktop</h1>' +
+                '<p style="margin:0 0 16px;color:#CBD5E1;font-size:14px;">' + safeTitle.replace(/</g, '&lt;') + '</p>' +
+                '<pre id="agrogb-fatal-detail" style="margin:0 0 16px;padding:14px;background:#09110C;border:1px solid rgba(255,255,255,0.1);border-radius:10px;color:#FECACA;font-size:12px;line-height:1.5;overflow:auto;max-height:320px;white-space:pre-wrap;word-break:break-word;">' +
+                  safeDetail.replace(/</g, '&lt;') +
+                '</pre>' +
+                '<div style="display:flex;flex-wrap:wrap;gap:10px;">' +
+                  '<button onclick="window.location.reload()" style="padding:10px 18px;border:none;border-radius:10px;background:#10B981;color:#052E16;font-weight:700;cursor:pointer;">Recarregar</button>' +
+                  '<button onclick="window.print()" style="padding:10px 18px;border:none;border-radius:10px;background:#DC2626;color:#FFFFFF;font-weight:700;cursor:pointer;">Salvar Relatório (PDF)</button>' +
+                  '<button id="agrogb-fatal-email" style="padding:10px 18px;border:none;border-radius:10px;background:#0284C7;color:#FFFFFF;font-weight:700;cursor:pointer;">Enviar por E-mail</button>' +
+                  '<button id="agrogb-fatal-copy" style="padding:10px 18px;border:1px solid rgba(255,255,255,0.2);border-radius:10px;background:rgba(255,255,255,0.08);color:#F8FAFC;font-weight:700;cursor:pointer;">Copiar Erro</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>';
+          var emailBtn = document.getElementById('agrogb-fatal-email');
+          if (emailBtn) {
+            emailBtn.onclick = function () {
+              var subj = encodeURIComponent('Relatório de Erro AgroGB Desktop - ' + safeTitle);
+              var body = encodeURIComponent('Erro ao iniciar o AgroGB Desktop:\n\n' + safeTitle + '\n\nDetalhes:\n' + safeDetail);
+              window.location.href = 'mailto:suporte@agrogb.com.br?subject=' + subj + '&body=' + body;
+            };
+          }
+          var copyBtn = document.getElementById('agrogb-fatal-copy');
+          if (copyBtn) {
+            copyBtn.onclick = function () {
+              if (navigator.clipboard) navigator.clipboard.writeText(safeTitle + '\n\n' + safeDetail);
+              copyBtn.textContent = 'Copiado!';
+            };
+          }
+        }
+
+        window.addEventListener('error', function (event) {
+          var msg = event && event.message ? event.message : 'Erro de execução não tratado';
+          var stack = (event && event.error && event.error.stack)
+            ? event.error.stack
+            : (event && event.filename ? event.filename + ':' + event.lineno + ':' + event.colno : '');
+          renderFatalError(msg, stack || msg);
+        });
+
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event ? event.reason : null;
+          var msg = reason && reason.message ? reason.message : String(reason || 'Promise rejeitada sem tratamento');
+          var stack = reason && reason.stack ? reason.stack : msg;
+          renderFatalError('Erro assíncrono na inicialização', stack);
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

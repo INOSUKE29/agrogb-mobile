@@ -69,8 +69,8 @@ export default function SearchableSelect({
 
     return (
         <div ref={wrapperRef} className="relative w-full text-left">
-            <div 
-                className={`flex items-center justify-between w-full p-3 bg-white/5 border border-white/10 rounded-xl transition-all cursor-text ${disabled ? 'opacity-50 cursor-not-allowed' : 'hover:border-[var(--color-primary)]/50 focus-within:border-[var(--color-primary)] focus-within:ring-2 focus-within:ring-[var(--color-primary)]/20'}`}
+            <div
+                className={`flex items-center justify-between w-full h-9 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-sm transition-all cursor-text ${disabled ? 'opacity-50 cursor-not-allowed' : 'hover:border-[var(--color-primary)]/50 focus-within:border-[var(--color-primary)] focus-within:ring-2 focus-within:ring-[var(--color-primary)]/20'}`}
                 onClick={() => {
                     if (disabled) return;
                     setIsOpen(true);
@@ -78,11 +78,11 @@ export default function SearchableSelect({
                 }}
             >
                 <div className="flex items-center flex-1 min-w-0 pr-2">
-                    {isOpen && <Search className="w-4 h-4 text-[var(--color-muted)] mr-2 shrink-0" />}
+                    {isOpen && <Search className="w-3.5 h-3.5 text-[var(--color-muted)] mr-2 shrink-0" />}
                     <input
                         ref={inputRef}
                         type="text"
-                        className="w-full bg-transparent border-none outline-none text-white placeholder-[var(--color-muted)] truncate"
+                        className="w-full bg-transparent border-none outline-none text-sm text-white placeholder-[var(--color-muted)] truncate"
                         placeholder={placeholder}
                         value={displayValue}
                         onChange={(e) => {
@@ -93,9 +93,9 @@ export default function SearchableSelect({
                         readOnly={disabled}
                     />
                 </div>
-                <button 
-                    type="button" 
-                    className="p-1 text-[var(--color-muted)] hover:text-white shrink-0"
+                <button
+                    type="button"
+                    className="p-0.5 text-[var(--color-muted)] hover:text-white shrink-0"
                     onClick={(e) => {
                         e.stopPropagation();
                         if (disabled) return;
@@ -103,18 +103,18 @@ export default function SearchableSelect({
                         if (!isOpen) inputRef.current?.focus();
                     }}
                 >
-                    <ChevronDown className={`w-5 h-5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                    <ChevronDown className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                 </button>
             </div>
 
             {isOpen && (
-                <div className="absolute z-50 w-full mt-2 bg-[#1a1f2e] border border-white/10 rounded-xl shadow-2xl overflow-hidden animate-fade-in max-h-60 overflow-y-auto custom-scrollbar">
+                <div className="absolute z-50 w-full mt-1.5 bg-[#1a1f2e] border border-white/10 rounded-lg shadow-2xl overflow-hidden animate-fade-in max-h-56 overflow-y-auto custom-scrollbar">
                     {filteredOptions.length > 0 ? (
                         filteredOptions.map((opt, i) => (
                             <button
                                 key={i}
                                 type="button"
-                                className="w-full text-left p-3 text-white hover:bg-[var(--color-primary)]/20 hover:text-[var(--color-primary)] transition-colors border-b border-white/5 last:border-0"
+                                className="w-full text-left px-3 py-2 text-sm text-white hover:bg-[var(--color-primary)]/20 hover:text-[var(--color-primary)] transition-colors border-b border-white/5 last:border-0"
                                 onClick={() => handleSelect(opt.value)}
                             >
                                 {opt.label}

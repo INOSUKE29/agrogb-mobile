@@ -7,7 +7,7 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 
-import { useTheme } from '../theme/ThemeContext';
+import { useTheme, FONT_SCALE_LABELS } from '../theme/ThemeContext';
 import { showToast } from '../components/ui/Toast';
 import { AuthService } from '../services/authService';
 import { executeQuery, getAppSettings, updateAppSetting } from '../database/database';
@@ -29,7 +29,7 @@ import {
 const BIO_STORE_ID = 'agrogb_biometric_credentials';
 
 export default function SettingsScreen({ navigation }) {
-    const { theme, saveTheme } = useTheme();
+    const { theme, saveTheme, fontScale, setFontScale } = useTheme();
     const { logout } = useAuth();
     const [loading, setLoading] = useState(false);
     const [user, setUser] = useState({
@@ -162,6 +162,18 @@ export default function SettingsScreen({ navigation }) {
     };
 
     useFocusEffect(useCallback(() => { loadData(); }, []));
+
+    const cycleFontScale = async () => {
+        const order = ['compact', 'normal', 'large', 'xlarge'];
+        const currentIdx = order.indexOf(fontScale || 'normal');
+        const nextScale = order[(currentIdx + 1) % order.length];
+        try {
+            await setFontScale(nextScale);
+            showToast(`Tamanho da fonte: ${FONT_SCALE_LABELS[nextScale]}`);
+        } catch {
+            showToast('Erro ao alterar tamanho da fonte');
+        }
+    };
 
     const cycleTheme = async () => {
         const currentMode = theme?.theme_mode || 'light';
@@ -490,6 +502,13 @@ export default function SettingsScreen({ navigation }) {
                     value={theme?.theme_mode === 'dark' ? 'Escuro' : theme?.theme_mode === 'system' ? 'Automático' : 'Claro'}
                     onPress={cycleTheme}
                     iconColor={AGRO_COLORS.primary}
+                />
+                <SettingsItem
+                    icon="text-outline"
+                    label="Tamanho da Fonte"
+                    value={FONT_SCALE_LABELS[fontScale] || 'Normal'}
+                    onPress={cycleFontScale}
+                    iconColor="#0284C7"
                 />
                 <SettingsItem icon="globe-outline" label="Idioma" value={idioma} onPress={() => setActiveModal('idioma')} iconColor="#2563EB" />
                 <SettingsItem icon="layers-outline" label="Unidade Padrão" value={unidade} onPress={() => setActiveModal('unidade')} />

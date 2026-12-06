@@ -43,12 +43,48 @@ function createWindow() {
     win?.webContents.send('main-process-message', (new Date).toLocaleString())
   })
 
-  if (VITE_DEV_SERVER_URL) {
-    win.loadURL(VITE_DEV_SERVER_URL)
-  } else {
-    // win.loadFile('dist/index.html')
-    win.loadFile(path.join(RENDERER_DIST, 'index.html'))
+  const loadApp = () => {
+    if (!win) return
+    if (VITE_DEV_SERVER_URL) {
+      win.loadURL(VITE_DEV_SERVER_URL)
+    } else {
+      win.loadFile(path.join(RENDERER_DIST, 'index.html'))
+    }
   }
+
+  // Intercepta clique no botão "Tentar Recarregar" da tela de erro do Electron
+  win.webContents.on('will-navigate', (event, url) => {
+    if (url === 'agrogb://reload') {
+      event.preventDefault()
+      loadApp()
+    }
+  })
+
+  // Fallback visual caso o carregamento da página/bundle falhe no Electron (evita tela branca silenciosa)
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
+    if (!win || errorCode === -3) return // -3 = ERR_ABORTED
+    const html = `<!doctype html>
+      <html lang="pt-BR"><body style="margin:0;min-height:100vh;background:#0D1711;color:#F8FAFC;font-family:Segoe UI,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px;">
+        <div style="max-width:700px;width:100%;background:#132219;border:1px solid rgba(239,68,68,0.4);border-radius:16px;padding:24px;">
+          <h1 style="margin:0 0 8px;color:#FCA5A5;font-size:22px;">Falha ao carregar o AgroGB Desktop</h1>
+          <p style="margin:0 0 12px;color:#CBD5E1;">O Electron não conseguiu carregar a interface da aplicação.</p>
+          <pre style="margin:0 0 16px;padding:12px;background:#09110C;border-radius:10px;color:#FECACA;font-size:12px;white-space:pre-wrap;">Código: ${errorCode}
+Descrição: ${errorDescription}
+URL: ${validatedURL || '(não informada)'}</pre>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <a href="agrogb://reload" style="padding:10px 18px;border-radius:10px;background:#10B981;color:#052E16;font-weight:700;text-decoration:none;">Tentar Recarregar</a>
+            <button onclick="window.print()" style="padding:10px 18px;border:none;border-radius:10px;background:#DC2626;color:#FFFFFF;font-weight:700;cursor:pointer;">Salvar Relatório (PDF)</button>
+          </div>
+        </div>
+      </body></html>`
+    win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+  })
+
+  win.webContents.on('render-process-gone', (_event, details) => {
+    console.error('Processo de renderização encerrado:', details)
+  })
+
+  loadApp()
 }
 
 app.on('window-all-closed', () => {

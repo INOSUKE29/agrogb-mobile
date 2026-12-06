@@ -54,9 +54,9 @@ interface AuditLog {
 }
 
 const ROLES = [
-    { id: 'ADMIN',    label: 'Administrador', color: 'purple',  icon: Shield,      desc: 'Acesso total ao sistema' },
-    { id: 'AGRONOMO', label: 'Agrônomo',       color: 'green',   icon: Leaf,        desc: 'Dashboard do agrônomo'  },
-    { id: 'CLIENTE',  label: 'Agricultor',     color: 'yellow',    icon: User,        desc: 'Portal do agricultor'   },
+    { id: 'ADMIN',      label: 'Administrador', color: 'purple', icon: Shield, desc: 'Acesso total ao sistema' },
+    { id: 'AGRONOMO',   label: 'Agrônomo',      color: 'green',  icon: Leaf,   desc: 'Dashboard do agrônomo'   },
+    { id: 'AGRICULTOR', label: 'Agricultor',    color: 'yellow', icon: User,   desc: 'Portal do agricultor'    },
 ];
 
 const roleStyle: Record<string, string> = {
@@ -95,7 +95,7 @@ export default function UsersScreen() {
     const [formName,  setFormName]  = useState('');
     const [formEmail, setFormEmail] = useState('');
     const [formPass,  setFormPass]  = useState('');
-    const [formRole,  setFormRole]  = useState('CLIENTE');
+    const [formRole,  setFormRole]  = useState('AGRICULTOR');
     const [formCpfCnpj, setFormCpfCnpj] = useState('');
     const [formPhone, setFormPhone] = useState('');
     const [formCreaNumero, setFormCreaNumero] = useState('');
@@ -227,7 +227,7 @@ export default function UsersScreen() {
         if (!isValidEmail(cleanEmail)) return setFormError('Informe um e-mail válido.');
         if (formPass.length < 8) return setFormError('A senha deve ter ao menos 8 caracteres.');
 
-        if (formRole === 'CLIENTE') {
+        if (formRole === 'AGRICULTOR') {
             if (!isValidCpfCnpj(cleanDoc)) return setFormError('CPF ou CNPJ inválido. Verifique os dígitos.');
             if (!isValidPhone(cleanPhone)) return setFormError('Informe um telefone/WhatsApp válido com DDD.');
         } else if (formRole === 'AGRONOMO') {
@@ -326,7 +326,7 @@ export default function UsersScreen() {
 
             if (profileErr) throw profileErr;
 
-            if (formRole === 'CLIENTE') {
+            if (formRole === 'AGRICULTOR') {
                 const { error: clienteErr } = await supabase.from('clientes').insert({
                     id: userId,
                     agronomo_id: formAgronomoId || null,
@@ -357,7 +357,7 @@ export default function UsersScreen() {
 
     const resetForm = () => {
         setFormName(''); setFormEmail(''); setFormPass('');
-        setFormRole('CLIENTE'); setFormCpfCnpj(''); setFormPhone('');
+        setFormRole('AGRICULTOR'); setFormCpfCnpj(''); setFormPhone('');
         setFormCreaNumero(''); setFormCreaUf('');
         setFormTipoEndereco(ADDRESS_TYPES.RURAL);
         setFormPropriedadeNome(''); setFormBairroComunidade(''); setFormReferenciaRural('');

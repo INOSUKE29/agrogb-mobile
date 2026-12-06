@@ -126,7 +126,7 @@ export default function ProfileEditScreen({ navigation }) {
                 creaNumero: formatCreaNumber(remoteProfile?.crea_numero || ''),
                 creaUf: formatUfInput(remoteProfile?.crea_uf || ''),
                 nivel: localUser?.nivel || 'USUARIO',
-                role: normalizeUpperText(remoteProfile?.role || localUser?.role || 'CLIENTE'),
+                role: normalizeUpperText(remoteProfile?.role || localUser?.role || 'AGRICULTOR'),
                 avatar: localUser?.avatar || null,
                 nova_senha: '',
             });

@@ -11,10 +11,10 @@ export default defineConfig({
   base: './',
   resolve: {
     alias: {
-      '@agrogb/types': path.resolve(packagesDir, 'types/index.js'),
+      '@agrogb/types': path.resolve(packagesDir, 'types/index.mjs'),
       '@agrogb/shared': path.resolve(packagesDir, 'shared/index.js'),
       '@agrogb/services': path.resolve(packagesDir, 'services/src'),
-      '@agrogb/ui': path.resolve(packagesDir, 'ui/index.js'),
+      '@agrogb/ui': path.resolve(packagesDir, 'ui/index.mjs'),
     },
   },
   plugins: [

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { executeQuery } from '../database/database';
+import { getSupabase } from '../services/supabase';
 import { useTheme } from '../theme/ThemeContext';
 import { v4 as uuidv4 } from 'uuid';
 import SearchableSelect from '../components/common/SearchableSelect';
@@ -29,55 +30,112 @@ export default function BibliotecaFormScreen({ navigation }) {
     };
 
     const handleSave = async () => {
-        if (!formData.nome.trim()) {
+        const cleanNome = formData.nome.trim().toUpperCase();
+        if (!cleanNome) {
             Alert.alert('Erro', 'O nome do produto é obrigatório.');
             return;
         }
 
         try {
             setLoading(true);
+
+            // 1. Checagem anti-duplicidade local e global (Supabase)
+            const localDup = await executeQuery(
+                `SELECT nome FROM v2_produtos WHERE UPPER(TRIM(nome)) = ? AND (is_deleted = 0 OR is_deleted IS NULL) LIMIT 1`,
+                [cleanNome]
+            );
+            if (localDup?.rows?.length > 0) {
+                Alert.alert('Produto já cadastrado', `"${localDup.rows.item(0).nome}" já consta na biblioteca. Evite itens repetidos.`);
+                return;
+            }
+
+            const supabase = getSupabase();
+            if (supabase) {
+                try {
+                    const { data: kbDup } = await supabase
+                        .from('kb_products')
+                        .select('name')
+                        .ilike('name', cleanNome)
+                        .limit(1);
+                    if (kbDup && kbDup.length > 0) {
+                        Alert.alert('Produto já existe na Biblioteca Global', `"${kbDup[0].name}" já está aprovado e disponível para todos.`);
+                        return;
+                    }
+                } catch {
+                    // Offline — segue com validação local
+                }
+            }
+
             const uuid = uuidv4();
             const now = new Date().toISOString();
+            const cleanCategoria = formData.tipo.trim().toUpperCase();
+            const cleanFabricante = formData.fabricante.trim().toUpperCase();
+            const cleanPrincipio = formData.principio_ativo.trim().toUpperCase();
 
-            const sql = `
-                INSERT INTO v2_produtos (
+            // 2. Tenta enviar imediatamente para a fila de aprovação do Admin no Supabase
+            let syncedOnline = false;
+            if (supabase) {
+                try {
+                    const { error: supaErr } = await supabase.from('v2_produtos').insert([{
+                        id: uuid,
+                        nome: cleanNome,
+                        categoria: cleanCategoria,
+                        fabricante: cleanFabricante,
+                        dose_padrao: formData.dose_padrao.trim(),
+                        principio_ativo: cleanPrincipio,
+                        status_aprovacao: 'PENDENTE_GLOBAL',
+                        is_global: false,
+                    }]);
+                    if (!supaErr) syncedOnline = true;
+                } catch {
+                    syncedOnline = false;
+                }
+            }
+
+            // 3. Persistência Offline-First no SQLite local
+            await executeQuery(
+                `INSERT INTO v2_produtos (
                     id, nome, categoria, fabricante, dose_padrao, principio_ativo,
                     status_curadoria, created_at, sync_status, is_deleted
-                ) VALUES (?, ?, ?, ?, ?, ?, 'PENDENTE_GLOBAL', ?, 'pending', 0)
-            `;
-
-            const params = [
-                uuid,
-                formData.nome.toUpperCase(),
-                formData.tipo.toUpperCase(),
-                formData.fabricante.toUpperCase(),
-                formData.dose_padrao,
-                formData.principio_ativo.toUpperCase(),
-                now
-            ];
-
-            await executeQuery(sql, params);
-            
-            // Queue for sync
-            const payload = JSON.stringify({
-                id: uuid,
-                nome: formData.nome.toUpperCase(),
-                categoria: formData.tipo.toUpperCase(),
-                fabricante: formData.fabricante.toUpperCase(),
-                dose_padrao: formData.dose_padrao,
-                principio_ativo: formData.principio_ativo.toUpperCase(),
-                status_aprovacao: 'PENDENTE_GLOBAL',
-                is_global: false
-            });
-
-            await executeQuery(
-                `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)`,
-                [uuidv4(), 'v2_produtos', uuid, 'INSERT', payload, now]
+                ) VALUES (?, ?, ?, ?, ?, ?, 'PENDENTE_GLOBAL', ?, ?, 0)`,
+                [
+                    uuid,
+                    cleanNome,
+                    cleanCategoria,
+                    cleanFabricante,
+                    formData.dose_padrao.trim(),
+                    cleanPrincipio,
+                    now,
+                    syncedOnline ? 'synced' : 'pending',
+                ]
             );
-            
-            Alert.alert('Sucesso', 'Produto salvo e adicionado à fila de validação.', [
-                { text: 'OK', onPress: () => navigation.goBack() }
-            ]);
+
+            // 4. Se estava offline, enfileira no sync_outbox para enviar assim que voltar a internet
+            if (!syncedOnline) {
+                const payload = JSON.stringify({
+                    id: uuid,
+                    nome: cleanNome,
+                    categoria: cleanCategoria,
+                    fabricante: cleanFabricante,
+                    dose_padrao: formData.dose_padrao.trim(),
+                    principio_ativo: cleanPrincipio,
+                    status_aprovacao: 'PENDENTE_GLOBAL',
+                    is_global: false,
+                });
+
+                await executeQuery(
+                    `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)`,
+                    [uuidv4(), 'v2_produtos', uuid, 'INSERT', payload, now]
+                );
+            }
+
+            Alert.alert(
+                'Enviado para Aprovação',
+                syncedOnline
+                    ? 'Produto enviado ao Administrador para aprovação na Biblioteca Global.'
+                    : 'Produto salvo localmente e entrará na fila de aprovação assim que houver internet.',
+                [{ text: 'OK', onPress: () => navigation.goBack() }]
+            );
         } catch (error) {
             console.error('Erro ao salvar produto local:', error);
             Alert.alert('Erro', 'Não foi possível salvar o produto.');
@@ -126,36 +184,36 @@ export default function BibliotecaFormScreen({ navigation }) {
 
                     <Text style={[styles.label, { color: THEME.text }]}>Nome do Produto *</Text>
                     <TextInput
-                        style={[styles.input, { backgroundColor: THEME.card, color: THEME.text, borderColor: THEME.border }]}
+                        style={styles.input}
                         placeholder="Ex: Roundup Original"
-                        placeholderTextColor={THEME.textSub}
+                        placeholderTextColor="#64748B"
                         value={formData.nome}
                         onChangeText={(text) => setFormData({ ...formData, nome: text })}
                     />
 
                     <Text style={[styles.label, { color: THEME.text }]}>Fabricante</Text>
                     <TextInput
-                        style={[styles.input, { backgroundColor: THEME.card, color: THEME.text, borderColor: THEME.border }]}
+                        style={styles.input}
                         placeholder="Ex: Monsanto / Bayer"
-                        placeholderTextColor={THEME.textSub}
+                        placeholderTextColor="#64748B"
                         value={formData.fabricante}
                         onChangeText={(text) => setFormData({ ...formData, fabricante: text })}
                     />
 
                     <Text style={[styles.label, { color: THEME.text }]}>Princípio Ativo</Text>
                     <TextInput
-                        style={[styles.input, { backgroundColor: THEME.card, color: THEME.text, borderColor: THEME.border }]}
+                        style={styles.input}
                         placeholder="Ex: Glifosato"
-                        placeholderTextColor={THEME.textSub}
+                        placeholderTextColor="#64748B"
                         value={formData.principio_ativo}
                         onChangeText={(text) => setFormData({ ...formData, principio_ativo: text })}
                     />
 
                     <Text style={[styles.label, { color: THEME.text }]}>Dose Padrão Sugerida</Text>
                     <TextInput
-                        style={[styles.input, { backgroundColor: THEME.card, color: THEME.text, borderColor: THEME.border }]}
+                        style={styles.input}
                         placeholder="Ex: 2 L/ha"
-                        placeholderTextColor={THEME.textSub}
+                        placeholderTextColor="#64748B"
                         value={formData.dose_padrao}
                         onChangeText={(text) => setFormData({ ...formData, dose_padrao: text })}
                     />
@@ -185,7 +243,7 @@ const styles = StyleSheet.create({
     alertBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(245, 158, 11, 0.1)', padding: 15, borderRadius: 10, marginBottom: 25, borderWidth: 1, borderColor: 'rgba(245, 158, 11, 0.2)' },
     alertText: { flex: 1, fontSize: 12, marginLeft: 10, lineHeight: 18 },
     label: { fontSize: 13, fontWeight: 'bold', marginBottom: 8, marginTop: 15 },
-    input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 15, height: 50, fontSize: 15 },
+    input: { borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#FFFFFF', color: '#0F172A', borderRadius: 12, paddingHorizontal: 15, minHeight: 50, fontSize: 16 },
     pickerContainer: { borderWidth: 1, borderRadius: 10, height: 50, justifyContent: 'center' },
     footer: { padding: 20, borderTopWidth: 1 },
     saveBtn: { height: 55, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },

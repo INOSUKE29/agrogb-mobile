@@ -146,25 +146,37 @@ export default function AdminCatalogScreen() {
                 toast.success('Cultura global adicionada!');
             } 
             else if (activeTab === 'PRODUTOS' || activeTab === 'APROVACOES') {
-                if (!newItemName) return toast.error('Nome obrigatório');
-                
-                const { data: v2Data } = await supabase.from('v2_produtos').insert([{ 
-                    nome: newItemName, 
-                    categoria: newItemCategory || 'INSUMO', 
-                    fabricante: newItemFabricante,
-                    principio_ativo: newItemPrincipio,
-                    is_global: true, 
-                    status_aprovacao: 'APROVADO' 
+                const cleanName = newItemName.trim();
+                if (!cleanName) return toast.error('Nome obrigatório');
+
+                // Evita duplicidade na Biblioteca Global
+                const { data: existingKb } = await supabase
+                    .from('kb_products')
+                    .select('id, name')
+                    .ilike('name', cleanName)
+                    .limit(1);
+
+                if (existingKb && existingKb.length > 0) {
+                    return toast.error(`"${existingKb[0].name}" já existe na Biblioteca Global.`);
+                }
+
+                await supabase.from('v2_produtos').insert([{
+                    nome: cleanName.toUpperCase(),
+                    categoria: (newItemCategory || 'INSUMO').toUpperCase(),
+                    fabricante: newItemFabricante.trim().toUpperCase(),
+                    principio_ativo: newItemPrincipio.trim().toUpperCase(),
+                    is_global: true,
+                    status_aprovacao: 'APROVADO'
                 }]).select();
 
-                const { error: error2 } = await supabase.from('kb_products').insert([{ 
-                    name: newItemName, 
-                    category: newItemCategory || 'INSUMO', 
-                    scope: 'GLOBAL' 
+                const { error: error2 } = await supabase.from('kb_products').insert([{
+                    name: cleanName.toUpperCase(),
+                    category: (newItemCategory || 'INSUMO').toUpperCase(),
+                    scope: 'GLOBAL'
                 }]);
                 if (error2) throw error2;
 
-                toast.success('Produto global inserido e liberado!');
+                toast.success('Produto global inserido e liberado para todos!');
             } 
             else if (activeTab === 'FITOSSANITARIO') {
                 if (!newItemName) return toast.error('Nome obrigatório');
@@ -234,16 +246,28 @@ export default function AdminCatalogScreen() {
 
     const handleApprove = async (item: Record<string, any>) => {
         try {
-            await supabase.from('v2_produtos').update({ status_aprovacao: 'APROVADO', is_global: true }).eq('id', item.id);
-            
-            // Inserir na Biblioteca Global kb_products
-            await supabase.from('kb_products').insert([{ 
-                name: item.nome, 
-                category: item.categoria || 'INSUMO', 
-                scope: 'GLOBAL' 
-            }]);
+            const cleanName = String(item.nome || '').trim().toUpperCase();
+            await supabase
+                .from('v2_produtos')
+                .update({ nome: cleanName, status_aprovacao: 'APROVADO', is_global: true })
+                .eq('id', item.id);
 
-            toast.success('Produto aprovado e inserido na Biblioteca Global!');
+            // Verifica se já existe na Biblioteca Global kb_products para evitar duplicatas
+            const { data: existingKb } = await supabase
+                .from('kb_products')
+                .select('id')
+                .ilike('name', cleanName)
+                .limit(1);
+
+            if (!existingKb || existingKb.length === 0) {
+                await supabase.from('kb_products').insert([{
+                    name: cleanName,
+                    category: item.categoria || 'INSUMO',
+                    scope: 'GLOBAL'
+                }]);
+            }
+
+            toast.success('Produto aprovado e liberado na Biblioteca Global para todos!');
             fetchDados();
         } catch (_e) {
             toast.error('Erro ao aprovar produto.');

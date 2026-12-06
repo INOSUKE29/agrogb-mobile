@@ -160,10 +160,12 @@ BEGIN
         )
     );
 
-    IF v_role = 'AGRICULTOR' THEN
-        v_role := 'CLIENTE';
-    ELSIF v_role NOT IN ('ADMIN', 'AGRONOMO', 'CLIENTE', 'STAFF', 'PENDENTE', 'PENDENTE_AGRONOMO') THEN
-        v_role := 'PENDENTE';
+    IF v_role IN ('ADM', 'ADMINISTRADOR') THEN
+        v_role := 'ADMIN';
+    ELSIF v_role = 'CLIENTE' THEN
+        v_role := 'AGRICULTOR';
+    ELSIF v_role NOT IN ('ADMIN', 'AGRONOMO', 'AGRICULTOR', 'PENDENTE') THEN
+        v_role := 'AGRICULTOR';
     END IF;
 
     INSERT INTO public.profiles (

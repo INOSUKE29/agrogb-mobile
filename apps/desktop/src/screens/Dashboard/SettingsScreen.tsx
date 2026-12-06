@@ -467,7 +467,7 @@ export default function SettingsScreen() {
                                         {fullName || user?.email || 'Usuário AgroGB'}
                                     </p>
                                     <p className="text-xs text-gray-500 dark:text-[var(--color-muted)]">
-                                        {user?.email} • Perfil: <strong className="text-emerald-400">{role || 'CLIENTE'}</strong>
+                                        {user?.email} • Perfil: <strong className="text-emerald-400">{role || 'AGRICULTOR'}</strong>
                                     </p>
                                 </div>
                             </div>
@@ -520,7 +520,7 @@ export default function SettingsScreen() {
                                 )}
                                 <Input
                                     label="Nível de Acesso"
-                                    value={role || 'CLIENTE'}
+                                    value={role || 'AGRICULTOR'}
                                     disabled
                                 />
                             </div>

@@ -11,7 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 class ErrorBoundary extends React.Component {
     constructor(props) {
         super(props);
-        this.state = { hasError: false, error: null };
+        this.state = { hasError: false, error: null, componentStack: '', exportingPdf: false };
     }
 
     static getDerivedStateFromError(error) {
@@ -19,15 +19,26 @@ class ErrorBoundary extends React.Component {
     }
 
     componentDidCatch(error, errorInfo) {
+        this.setState({ componentStack: errorInfo?.componentStack || '' });
         // Envia para o serviço de monitoramento
-        ErrorService.logError('GlobalErrorBoundary', error, errorInfo.componentStack);
+        ErrorService.logError('GlobalErrorBoundary', error, errorInfo?.componentStack || '');
     }
 
     handleRestart = async () => {
         try {
             await Updates.reloadAsync();
         } catch {
-            this.setState({ hasError: false });
+            this.setState({ hasError: false, error: null, componentStack: '' });
+        }
+    };
+
+    handleExportPdf = async () => {
+        if (this.state.exportingPdf) return;
+        this.setState({ exportingPdf: true });
+        try {
+            await ErrorService.generateErrorPdfReport(this.state.error, this.state.componentStack);
+        } finally {
+            this.setState({ exportingPdf: false });
         }
     };
 
@@ -41,47 +52,63 @@ class ErrorBoundary extends React.Component {
 
     render() {
         if (this.state.hasError) {
+            const fullDetails = [
+                this.state.error?.stack || this.state.error?.toString() || 'Erro desconhecido.',
+                this.state.componentStack ? `\nComponent Stack:${this.state.componentStack}` : ''
+            ].join('\n');
+
             return (
                 <View style={styles.container}>
                     <View style={styles.card}>
-                        <Ionicons name="alert-circle" size={80} color="#EF4444" />
+                        <Ionicons name="alert-circle" size={64} color="#DC2626" />
                         <Text style={styles.title}>Ops! Algo deu errado.</Text>
                         <Text style={styles.subtitle}>
-                            Ocorreu um erro inesperado na visualização.
+                            Ocorreu um erro inesperado no aplicativo.
                             {this.state.error && `\n\nErro: ${this.state.error.message}`}
                         </Text>
                         {this.state.error && (
-                            <ScrollView style={{ maxHeight: 200, width: '100%', backgroundColor: '#F9FAFB', borderWidth: 1, borderColor: '#E5E7EB', padding: 10, borderRadius: 10, marginBottom: 20 }}>
-                                <Text selectable={true} style={{ fontSize: 11, color: '#EF4444', fontFamily: 'monospace' }}>
-                                    {this.state.error.stack || this.state.error.toString()}
+                            <ScrollView style={{ maxHeight: 180, width: '100%', backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', padding: 10, borderRadius: 10, marginBottom: 18 }}>
+                                <Text selectable={true} style={{ fontSize: 11, color: '#B91C1C', fontFamily: 'monospace' }}>
+                                    {fullDetails}
                                 </Text>
                             </ScrollView>
                         )}
 
-                        <TouchableOpacity 
-                            style={styles.buttonPrimary} 
+                        <TouchableOpacity
+                            style={styles.buttonPrimary}
                             onPress={this.handleRestart}
                         >
                             <Text style={styles.buttonText}>Recarregar Aplicativo</Text>
                         </TouchableOpacity>
 
-                        <TouchableOpacity 
-                            style={styles.buttonSecondary} 
+                        <TouchableOpacity
+                            style={styles.buttonPdf}
+                            onPress={this.handleExportPdf}
+                            disabled={this.state.exportingPdf}
+                        >
+                            <Ionicons name="document-text-outline" size={20} color="#FFFFFF" />
+                            <Text style={styles.buttonPdfText}>
+                                {this.state.exportingPdf ? 'Gerando PDF...' : 'Enviar Relatório em PDF'}
+                            </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={styles.buttonSecondary}
                             onPress={this.handleReport}
                         >
-                            <Ionicons name="share-social-outline" size={20} color="#6B7280" />
-                            <Text style={styles.secondaryText}>Compartilhar Log (Outros)</Text>
+                            <Ionicons name="share-social-outline" size={20} color="#475569" />
+                            <Text style={styles.secondaryText}>Compartilhar Log (Texto)</Text>
                         </TouchableOpacity>
 
-                        <TouchableOpacity 
-                            style={[styles.buttonSecondary, { marginTop: 10, borderColor: '#10B981', backgroundColor: '#ECFDF5' }]} 
+                        <TouchableOpacity
+                            style={[styles.buttonSecondary, { marginTop: 10, borderColor: '#15803D', backgroundColor: '#ECFDF5' }]}
                             onPress={this.handleSupport}
                         >
-                            <Ionicons name="logo-whatsapp" size={20} color="#10B981" />
-                            <Text style={[styles.secondaryText, { color: '#10B981' }]}>Falar com o Suporte</Text>
+                            <Ionicons name="logo-whatsapp" size={20} color="#15803D" />
+                            <Text style={[styles.secondaryText, { color: '#15803D' }]}>Falar com o Suporte</Text>
                         </TouchableOpacity>
 
-                        <Text style={styles.footer}>AgroGB v1.0 • Sistema de Monitoramento Ativo</Text>
+                        <Text style={styles.footer}>AgroGB • Sistema de Monitoramento Ativo</Text>
                     </View>
                 </View>
             );
@@ -127,26 +154,47 @@ const styles = StyleSheet.create({
     buttonPrimary: {
         backgroundColor: '#15803D',
         paddingVertical: 14,
-        paddingHorizontal: 32,
-        borderRadius: 16,
+        paddingHorizontal: 24,
+        borderRadius: 14,
         width: '100%',
+        minHeight: 48,
         alignItems: 'center',
-        marginBottom: 12
+        justifyContent: 'center',
+        marginBottom: 10
     },
     buttonText: {
         color: '#FFF',
         fontWeight: 'bold',
         fontSize: 16
     },
+    buttonPdf: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#DC2626',
+        paddingVertical: 14,
+        paddingHorizontal: 24,
+        borderRadius: 14,
+        width: '100%',
+        minHeight: 48,
+        marginBottom: 10
+    },
+    buttonPdfText: {
+        marginLeft: 8,
+        color: '#FFFFFF',
+        fontWeight: 'bold',
+        fontSize: 15
+    },
     buttonSecondary: {
         flexDirection: 'row',
         alignItems: 'center',
         paddingVertical: 12,
         width: '100%',
+        minHeight: 48,
         justifyContent: 'center',
         borderWidth: 1,
         borderColor: '#D1D5DB',
-        borderRadius: 16
+        borderRadius: 14
     },
     secondaryText: {
         marginLeft: 8,

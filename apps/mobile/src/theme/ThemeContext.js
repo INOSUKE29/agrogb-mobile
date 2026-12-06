@@ -1,11 +1,27 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useColorScheme } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAppSettings, updateAppSetting } from '../database/database';
 import { SolarLightTheme } from './SolarLightTheme';
 import { themeDark } from './themeDark';
 import { theme as legacyTheme } from './styles/theme';
 
 const ThemeContext = createContext(null);
+const FONT_SCALE_STORAGE_KEY = '@agrogb_font_scale';
+
+export const FONT_SCALE_MULTIPLIERS = {
+    compact: 0.9,
+    normal: 1,
+    large: 1.12,
+    xlarge: 1.25,
+};
+
+export const FONT_SCALE_LABELS = {
+    compact: 'Pequena',
+    normal: 'Normal',
+    large: 'Grande',
+    xlarge: 'Extra Grande',
+};
 
 const resolveEffectiveMode = (themeConfig, systemColorScheme) => {
     if (themeConfig === 'dark') {
@@ -76,6 +92,7 @@ export const ThemeProvider = ({ children }) => {
     const systemColorScheme = useColorScheme();
     // Padrão aprovado para leitura sob sol forte no campo (SolarLightTheme)
     const [themeConfig, setThemeConfig] = useState('light');
+    const [fontScale, setFontScaleState] = useState('normal');
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -84,9 +101,15 @@ export const ThemeProvider = ({ children }) => {
 
     const loadSettings = async () => {
         try {
-            const settings = await getAppSettings();
+            const [settings, savedFontScale] = await Promise.all([
+                getAppSettings(),
+                AsyncStorage.getItem(FONT_SCALE_STORAGE_KEY).catch(() => null),
+            ]);
             if (settings && settings.theme_mode) {
                 setThemeConfig(settings.theme_mode);
+            }
+            if (savedFontScale && FONT_SCALE_MULTIPLIERS[savedFontScale]) {
+                setFontScaleState(savedFontScale);
             }
         } catch (error) {
             console.error('Erro ao carregar configurações de tema:', error);
@@ -105,9 +128,20 @@ export const ThemeProvider = ({ children }) => {
         }
     };
 
+    const setFontScale = async (scale) => {
+        const normalized = FONT_SCALE_MULTIPLIERS[scale] ? scale : 'normal';
+        try {
+            await AsyncStorage.setItem(FONT_SCALE_STORAGE_KEY, normalized);
+            setFontScaleState(normalized);
+        } catch (error) {
+            console.error('Erro ao salvar tamanho da fonte:', error);
+        }
+    };
+
     const effectiveMode = resolveEffectiveMode(themeConfig, systemColorScheme);
     const mergedTheme = buildMergedTheme(themeConfig, effectiveMode);
     const isDark = effectiveMode === 'dark';
+    const fontScaleMultiplier = FONT_SCALE_MULTIPLIERS[fontScale] || 1;
 
     return (
         <ThemeContext.Provider
@@ -120,6 +154,9 @@ export const ThemeProvider = ({ children }) => {
                 inputs: mergedTheme.inputs,
                 touchTarget: mergedTheme.touchTarget,
                 typography: mergedTheme.typography,
+                fontScale,
+                fontScaleMultiplier,
+                setFontScale,
                 setTheme,
                 saveTheme: setTheme,
                 isDark,

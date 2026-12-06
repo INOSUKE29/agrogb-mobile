@@ -1,8 +1,17 @@
 import { Platform, Alert } from 'react-native';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system';
 // Importação dinâmica/mockada para Web evitar avisos no console
 const captureScreen = Platform.OS === 'web' ? async () => null : require('react-native-view-shot').captureScreen;
 import { executeQuery } from '../database/database';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const escapeHtml = (value) =>
+    String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
 
 /**
  * ErrorService - AgroGB Resilience Module 🛡️
@@ -48,6 +57,94 @@ export const ErrorService = {
         } catch (dbError) {
             console.error("Falha crítica ao registrar erro:", dbError);
             return null;
+        }
+    },
+
+    /**
+     * Gera um relatório de erro em PDF e abre o seletor nativo para envio (WhatsApp, E-mail, Drive, etc.)
+     */
+    generateErrorPdfReport: async (currentError = null, componentStack = '') => {
+        try {
+            let errorText = '';
+            let stackText = '';
+
+            if (currentError) {
+                errorText = currentError.message || String(currentError);
+                stackText = currentError.stack || 'N/A';
+            } else {
+                const res = await executeQuery(`SELECT * FROM error_logs ORDER BY created_at DESC LIMIT 1`);
+                if (res.rows.length > 0) {
+                    const lastError = res.rows.item(0);
+                    errorText = lastError.erro || 'Erro desconhecido';
+                    stackText = lastError.stack || 'N/A';
+                } else {
+                    errorText = 'Erro desconhecido';
+                    stackText = 'Sem stack disponível';
+                }
+            }
+
+            if (Platform.OS === 'web') {
+                return await ErrorService.reportLatestError(currentError);
+            }
+
+            const now = new Date();
+            const html = `<!doctype html>
+                <html lang="pt-BR">
+                <head>
+                    <meta charset="utf-8" />
+                    <style>
+                        body { font-family: Helvetica, Arial, sans-serif; color: #0F172A; padding: 28px; }
+                        h1 { color: #B91C1C; font-size: 20px; margin: 0 0 6px; }
+                        .meta { color: #475569; font-size: 12px; margin-bottom: 20px; }
+                        .box { background: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; padding: 14px; margin-bottom: 18px; }
+                        .label { font-weight: bold; font-size: 13px; margin-bottom: 6px; color: #0F172A; }
+                        pre { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 12px; font-size: 10px; white-space: pre-wrap; word-break: break-word; color: #1E293B; }
+                    </style>
+                </head>
+                <body>
+                    <h1>Relatório de Erro — AgroGB Mobile</h1>
+                    <div class="meta">
+                        Data/Hora: ${escapeHtml(now.toLocaleString('pt-BR'))}<br/>
+                        Plataforma: ${escapeHtml(`${Platform.OS} (${Platform.Version})`)}
+                    </div>
+                    <div class="box">
+                        <div class="label">Mensagem do Erro:</div>
+                        <div>${escapeHtml(errorText)}</div>
+                    </div>
+                    <div class="label">Arquivo / Stack Trace:</div>
+                    <pre>${escapeHtml(stackText)}</pre>
+                    ${componentStack ? `<div class="label" style="margin-top:16px;">Component Stack:</div><pre>${escapeHtml(componentStack)}</pre>` : ''}
+                </body>
+                </html>`;
+
+            const { uri } = await Print.printToFileAsync({ html });
+            let shareUri = uri;
+
+            try {
+                const pad = (n) => String(n).padStart(2, '0');
+                const filename = `Relatorio_Erro_AgroGB_${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}.pdf`;
+                if (FileSystem.cacheDirectory) {
+                    const targetUri = `${FileSystem.cacheDirectory}${filename}`;
+                    await FileSystem.copyAsync({ from: uri, to: targetUri });
+                    shareUri = targetUri;
+                }
+            } catch {
+                // Mantém o uri original gerado pelo expo-print se a cópia falhar
+            }
+
+            const canShare = await Sharing.isAvailableAsync();
+            if (canShare) {
+                await Sharing.shareAsync(shareUri, {
+                    mimeType: 'application/pdf',
+                    dialogTitle: 'Enviar Relatório de Erro (PDF)',
+                    UTI: 'com.adobe.pdf',
+                });
+            } else {
+                Alert.alert('PDF gerado', `Relatório salvo em: ${shareUri}`);
+            }
+        } catch (e) {
+            Alert.alert('Erro ao gerar PDF', `Não foi possível gerar o PDF (${e.message}). Abrindo compartilhamento em texto.`);
+            await ErrorService.reportLatestError(currentError);
         }
     },
 
