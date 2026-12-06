@@ -21,7 +21,7 @@ import BottomDock from '../BottomDock';
 const SERVICE_ITEMS = [
     { id: 'agenda', label: 'Agenda', icon: MODULE_ICONS.agenda, screen: 'Tasks' },
     { id: 'clientes', label: 'Clientes', icon: MODULE_ICONS.clientes, screen: 'Clientes' },
-    { id: 'clima', label: 'Clima', icon: MODULE_ICONS.clima, screen: 'Intelligence' },
+    { id: 'clima', label: 'Clima', icon: MODULE_ICONS.clima, screen: 'Clima' },
     { id: 'colheita', label: 'Colheita', icon: MODULE_ICONS.colheita, screen: 'Colheita' },
     { id: 'culturas', label: 'Culturas', icon: MODULE_ICONS.culturas, screen: 'Culturas' },
     { id: 'descarte', label: 'Descarte', icon: MODULE_ICONS.descarte, screen: 'Descarte' },

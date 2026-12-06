@@ -390,9 +390,9 @@ export default function HomeAgricultorScreen({ navigation }) {
                     <TouchableOpacity
                         testID="home-weather-bar"
                         accessibilityRole="button"
-                        accessibilityLabel="Abrir inteligência climática"
+                        accessibilityLabel="Abrir previsão do clima"
                         activeOpacity={0.85}
-                        onPress={() => navigation.navigate('Intelligence')}
+                        onPress={() => navigation.navigate('Clima')}
                         style={[
                             styles.weatherBar,
                             {

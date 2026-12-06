@@ -97,6 +97,9 @@ import PendenciasScreen from './src/screens/PendenciasScreen';
 import ClimaScreen from './src/screens/ClimaScreen';
 import AuditScreen from './src/screens/AuditScreen';
 import FinanceiroDashboardScreen from './src/screens/FinanceiroDashboardScreen';
+import FinanceiroLancamentosScreen from './src/screens/FinanceiroLancamentosScreen';
+import DescarteScreen from './src/screens/DescarteScreen';
+import AplicacoesScreen from './src/screens/AplicacoesScreen';
 import BIRelatoriosAvancadosScreen from './src/screens/BIRelatoriosAvancadosScreen';
 import TasksScreen from './src/screens/TasksScreen';
 import TaskFormScreen from './src/screens/TaskFormScreen';
@@ -310,11 +313,10 @@ function AppInner() {
                         <Stack.Screen name="Clientes" component={ClientesScreen} />
                         <Stack.Screen name="Culturas" component={CulturasScreen} />
                         <Stack.Screen name="Relatorios" component={RelatoriosScreen} />
-
-                        {/* Telas Legadas (ocultas quando OCULTAR_TELAS_LEGADAS = true) */}
-                        {!FEATURE_FLAGS.OCULTAR_TELAS_LEGADAS && (
-                            <Stack.Screen name="Cadastro" component={CadastroScreen} />
-                        )}
+                        <Stack.Screen name="Cadastro" component={CadastroScreen} />
+                        <Stack.Screen name="Descarte" component={DescarteScreen} />
+                        <Stack.Screen name="Aplicacoes" component={AplicacoesScreen} />
+                        <Stack.Screen name="FinanceiroLancamentos" component={FinanceiroLancamentosScreen} />
 
                         {/* Fallback / Utilitários */}
                         <Stack.Screen name="Usuarios" component={UsuariosScreen} />

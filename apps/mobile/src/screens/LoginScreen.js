@@ -421,7 +421,10 @@ export default function LoginScreen({ navigation }) {
     };
 
     return (
-        <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.loginBg }]}>
+        <SafeAreaView
+            edges={['top', 'bottom', 'left', 'right']}
+            style={[styles.safeArea, { backgroundColor: colors.loginBg }]}
+        >
             <StatusBar barStyle="light-content" backgroundColor={colors.loginBg} />
 
             <View pointerEvents="none" style={styles.bgArtContainer}>
@@ -673,35 +676,35 @@ const styles = StyleSheet.create({
         flexGrow: 1,
         justifyContent: 'space-between',
         paddingHorizontal: 20,
-        paddingTop: 12,
-        paddingBottom: 20,
+        paddingTop: 8,
+        paddingBottom: 28,
     },
     headerSection: {
         alignItems: 'center',
         justifyContent: 'center',
-        paddingTop: 8,
-        paddingBottom: 6,
+        paddingTop: 4,
+        paddingBottom: 4,
         position: 'relative',
     },
     logoGlow: {
         position: 'absolute',
-        width: 240,
-        height: 240,
-        borderRadius: 120,
+        width: 210,
+        height: 210,
+        borderRadius: 105,
     },
     logoGlowInner: {
         position: 'absolute',
-        width: 170,
-        height: 170,
-        borderRadius: 85,
+        width: 150,
+        height: 150,
+        borderRadius: 75,
     },
     logoImage: {
-        width: 200,
-        height: 200,
+        width: 172,
+        height: 172,
     },
     loginCard: {
         paddingHorizontal: 22,
-        paddingVertical: 26,
+        paddingVertical: 22,
         borderWidth: 1,
         shadowOffset: { width: 0, height: 18 },
         shadowOpacity: 0.35,
@@ -812,7 +815,8 @@ const styles = StyleSheet.create({
     },
     footerSection: {
         alignItems: 'center',
-        marginTop: 18,
+        marginTop: 14,
+        paddingBottom: 8,
     },
     footerTagline: {
         fontSize: 14,

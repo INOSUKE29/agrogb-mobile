@@ -60,6 +60,18 @@ jobs:
           fi
           echo "✅ Nenhum arquivo de keystore ou .env rastreado no Git."
 
+      - name: 🔐 Validando Variáveis Obrigatórias do Supabase (Secrets)
+        run: |
+          set -euo pipefail
+          if [ -z "${EXPO_PUBLIC_SUPABASE_URL:-}" ] || [ -z "${EXPO_PUBLIC_SUPABASE_ANON_KEY:-}" ]; then
+            echo "❌ Secrets obrigatórios do Supabase ausentes no GitHub Actions:"
+            [ -z "${EXPO_PUBLIC_SUPABASE_URL:-}" ] && echo "  - EXPO_PUBLIC_SUPABASE_URL"
+            [ -z "${EXPO_PUBLIC_SUPABASE_ANON_KEY:-}" ] && echo "  - EXPO_PUBLIC_SUPABASE_ANON_KEY"
+            echo "Configure em: Settings > Secrets and variables > Actions > Repository secrets."
+            exit 1
+          fi
+          echo "✅ Variáveis do Supabase (EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_ANON_KEY) configuradas."
+
       - name: ☕ Configurando Java 17
         uses: actions/setup-java@v4
         with:

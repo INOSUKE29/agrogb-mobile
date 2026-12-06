@@ -4,6 +4,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { runMigrationV1Bloco2 } from './migration_v1_bloco2';
 
 let db;
+let initDbPromise = null;
+let isDbInitialized = false;
 let currentUserUuid = 'SISTEMA';
 
 export const setCurrentUserUuid = (uuid) => {
@@ -168,20 +170,31 @@ export const setSyncWatermark = async (tableName, watermark) => {
 };
 
 export const initDB = async () => {
-    try {
-        db = SQLite.openDatabase('agrogb_mobile.db');
-        console.log('✅ Banco de dados aberto (SDK 50)');
-        await createTables();
-        try {
-            await runMigrationV1Bloco2();
-        } catch (migErr) {
-            console.error('⚠️ [Migration V1 Bloco 2] Erro na migração controlada:', migErr);
-        }
+    if (isDbInitialized && db) {
         return db;
-    } catch (error) {
-        console.error('❌ Erro ao abrir banco:', error);
-        throw error;
     }
+    if (initDbPromise) {
+        return initDbPromise;
+    }
+    initDbPromise = (async () => {
+        try {
+            db = SQLite.openDatabase('agrogb_mobile.db');
+            console.log('✅ Banco de dados aberto (SDK 50)');
+            await createTables();
+            try {
+                await runMigrationV1Bloco2();
+            } catch (migErr) {
+                console.error('⚠️ [Migration V1 Bloco 2] Erro na migração controlada:', migErr);
+            }
+            isDbInitialized = true;
+            return db;
+        } catch (error) {
+            initDbPromise = null;
+            console.error('❌ Erro ao abrir banco:', error);
+            throw error;
+        }
+    })();
+    return initDbPromise;
 };
 
 const createTables = async () => {
@@ -1955,6 +1968,9 @@ export const getDashboardAgronomoStats = async () => {
 // ==========================================
 export const getAppSettings = async () => {
     try {
+        if (!db || !isDbInitialized) {
+            await initDB();
+        }
         const res = await executeQuery('SELECT * FROM app_settings WHERE id = 1');
         if (res.rows.length > 0) {
             return res.rows.item(0);
@@ -1968,6 +1984,9 @@ export const getAppSettings = async () => {
 
 export const updateAppSetting = async (column, value) => {
     try {
+        if (!db || !isDbInitialized) {
+            await initDB();
+        }
         const validColumns = [
             'primary_color', 'theme_mode', 'fazenda_nome', 'fazenda_produtor', 'fazenda_documento',
             'fazenda_telefone', 'fazenda_email', 'fazenda_logo', 'fin_moeda', 'fin_mes_fiscal',

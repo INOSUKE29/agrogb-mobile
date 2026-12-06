@@ -56,8 +56,8 @@ export default function RegisterScreen({ navigation }) {
 
             showAlert('🎉', 'Sucesso!', 'Sua conta foi criada com sucesso! Agora, insira seu e-mail e senha na tela de login para completar o cadastro da sua fazenda ou CREA. 😉', 'Fazer Login ➔');
         } catch (error) {
-            const friendlyMsg = translateAuthError(error.message || error.toString());
-            showAlert('🧐', 'Erro no Cadastro', friendlyMsg + ' Que tal revisar as credenciais com bastante carinho?');
+            const friendlyMsg = translateAuthError(error);
+            showAlert('🧐', 'Erro no Cadastro', friendlyMsg);
         } finally {
             setLoading(false);
         }
@@ -79,7 +79,7 @@ export default function RegisterScreen({ navigation }) {
                 <LinearGradient colors={['#1F2937', '#111827']} style={styles.card}>
                     <View style={styles.sectionHeader}>
                         <Ionicons name="mail-outline" size={20} color="#10B981" />
-                        <Text style={styles.sectionTitle}>CREDENCIAS DE ENTRADA</Text>
+                        <Text style={styles.sectionTitle}>CREDENCIAIS DE ENTRADA</Text>
                     </View>
                     
                     <AgroInput 
@@ -113,7 +113,7 @@ export default function RegisterScreen({ navigation }) {
                         value={form.confirmPassword} 
                         secureTextEntry={true} 
                         onChangeText={t => setForm({...form, confirmPassword: t})} 
-                        icon="checkmark-shield-outline" 
+                        icon="shield-checkmark-outline" 
                     />
 
                     <TouchableOpacity 

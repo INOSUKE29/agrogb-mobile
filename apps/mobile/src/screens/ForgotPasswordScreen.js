@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, Text, KeyboardAvoidingView, Platform, Alert, TouchableOpacity, TextInput, ActivityIndicator, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthService } from '../services/authService';
@@ -7,6 +8,8 @@ import { executeQuery } from '../database/database';
 import { getSupabase } from '../services/supabase';
 
 export default function ForgotPasswordScreen({ navigation }) {
+    const insets = useSafeAreaInsets();
+    const backBtnTop = Math.max(insets.top, 16) + 8;
     const [activeTab, setActiveTab] = useState('RECOVER'); // 'RECOVER' ou 'DISCOVER'
     
     // Aba: Recuperar
@@ -109,10 +112,21 @@ export default function ForgotPasswordScreen({ navigation }) {
                 colors={['#0F3D2E', '#1F7A55']}
                 style={styles.background}
             >
-                <ScrollView contentContainerStyle={styles.scroll}>
+                <ScrollView
+                    contentContainerStyle={[
+                        styles.scroll,
+                        {
+                            paddingTop: backBtnTop + 56,
+                            paddingBottom: Math.max(insets.bottom, 24) + 24,
+                        },
+                    ]}
+                >
                     <TouchableOpacity 
-                        style={styles.backBtn}
+                        style={[styles.backBtn, { top: backBtnTop }]}
                         onPress={() => navigation.goBack()}
+                        accessibilityRole="button"
+                        accessibilityLabel="Voltar"
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     >
                         <Ionicons name="arrow-back" size={24} color="#FFF" />
                     </TouchableOpacity>
@@ -218,9 +232,21 @@ export default function ForgotPasswordScreen({ navigation }) {
 const styles = StyleSheet.create({
     container: { flex: 1 },
     background: { flex: 1 },
-    scroll: { padding: 24, paddingVertical: 50, minHeight: '100%', justifyContent: 'center' },
-    backBtn: { position: 'absolute', top: 50, left: 24, zIndex: 10 },
-    header: { alignItems: 'center', marginBottom: 30, marginTop: 40 },
+    scroll: { paddingHorizontal: 24, minHeight: '100%', justifyContent: 'center' },
+    backBtn: {
+        position: 'absolute',
+        left: 16,
+        zIndex: 10,
+        width: 48,
+        height: 48,
+        minWidth: 48,
+        minHeight: 48,
+        borderRadius: 24,
+        backgroundColor: 'rgba(255,255,255,0.14)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    header: { alignItems: 'center', marginBottom: 30, marginTop: 12 },
     title: { fontSize: 26, fontWeight: '900', color: '#FFF', marginTop: 16, letterSpacing: 1 },
     subtitle: { fontSize: 13, color: 'rgba(255,255,255,0.85)', textAlign: 'center', marginTop: 8, paddingHorizontal: 20 },
     tabContainer: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 15, padding: 4, marginBottom: 20 },
