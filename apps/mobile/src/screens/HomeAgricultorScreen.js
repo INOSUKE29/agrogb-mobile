@@ -40,6 +40,34 @@ function getInitials(name) {
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+export function resolveGeneralWeatherAlert(weather, fallbackAlertCount = 0) {
+    if (Array.isArray(weather?.alerts) && weather.alerts.length > 0) {
+        const rawEvent = String(weather.alerts[0]?.event || '').trim();
+        const lower = rawEvent.toLowerCase();
+        if (lower.includes('geada') || lower.includes('frost')) return 'Alerta de Geada';
+        if (lower.includes('calor') || lower.includes('heat') || lower.includes('sol')) return 'Sol Muito Quente';
+        if (lower.includes('chuva') || lower.includes('tempestade') || lower.includes('rain')) return 'Chuva Forte';
+        if (lower.includes('vento') || lower.includes('wind')) return 'Vento Forte';
+        if (rawEvent) return rawEvent;
+    }
+
+    const temp = Number(weather?.temp);
+    if (Number.isFinite(temp)) {
+        if (temp <= 4) return 'Alerta de Geada';
+        if (temp >= 34) return 'Sol Muito Quente';
+    }
+
+    const rain = Number(weather?.rainChance);
+    if (Number.isFinite(rain) && rain >= 70) return 'Chuva Forte';
+
+    const wind = Number(weather?.windSpeed);
+    if (Number.isFinite(wind) && wind >= 35) return 'Vento Forte';
+
+    if (fallbackAlertCount > 0) return `${fallbackAlertCount} Alerta(s)`;
+    if (Number.isFinite(temp)) return 'Clima Estável';
+    return 'Sem previsão';
+}
+
 export default function HomeAgricultorScreen({ navigation }) {
     const { colors, metrics, touchTarget } = useTheme();
     const { user, role } = useAuth();
@@ -48,6 +76,8 @@ export default function HomeAgricultorScreen({ navigation }) {
     const minTouchHeight = touchTarget?.minHeight || 48;
     const minTouchWidth = touchTarget?.minWidth || 48;
     const canViewFinancial = PermissionService.isFinancialVisible(role);
+    const normalizedRole = PermissionService.normalizeRole(role);
+    const showSyncQueueToUser = normalizedRole === 'ADMIN';
     const isMountedRef = useRef(true);
 
     const [status, setStatus] = useState('loading'); // 'loading' | 'success' | 'empty' | 'error'
@@ -244,19 +274,12 @@ export default function HomeAgricultorScreen({ navigation }) {
         hasWeatherData && weather?.windSpeed !== undefined && weather?.windSpeed !== null
             ? `${Math.round(Number(weather.windSpeed))} km/h`
             : '-- km/h';
-    const primaryWeatherAlert =
-        Array.isArray(weather?.alerts) && weather.alerts.length > 0
-            ? weather.alerts[0]?.event || 'Alerta Climático'
-            : stats.alertasPendentes > 0
-            ? `${stats.alertasPendentes} Alerta(s)`
-            : hasWeatherData
-            ? 'Clima Estável'
-            : 'Sem previsão';
+    const primaryWeatherAlert = resolveGeneralWeatherAlert(weather, stats.alertasPendentes);
 
     const pendingBannerText =
-        pendingSyncCount > 0
+        showSyncQueueToUser && pendingSyncCount > 0
             ? `${pendingSyncCount} ${pendingSyncCount === 1 ? 'registro aguardando conexão' : 'registros aguardando conexão'}`
-            : 'Dados salvos no aparelho';
+            : 'Seus dados ficam salvos com segurança no aparelho';
 
     const mostAccessedShortcuts = [
         { id: 'plantio', label: 'Plantio', icon: MODULE_ICONS.plantio, screen: 'Plantio' },
@@ -432,47 +455,49 @@ export default function HomeAgricultorScreen({ navigation }) {
                     </TouchableOpacity>
 
                     <View style={styles.topRightActions}>
-                        <TouchableOpacity
-                            testID="home-sync-pill"
-                            accessibilityRole="button"
-                            accessibilityLabel="Status de sincronização"
-                            onPress={handleSyncPillPress}
-                            style={[
-                                styles.syncPill,
-                                {
-                                    minHeight: minTouchHeight,
-                                    backgroundColor: isOnline ? colors.syncPillBg : colors.amberBg,
-                                    borderColor: isOnline ? colors.syncPillBorder : colors.warning,
-                                },
-                            ]}
-                        >
-                            <View
+                        {showSyncQueueToUser ? (
+                            <TouchableOpacity
+                                testID="home-sync-pill"
+                                accessibilityRole="button"
+                                accessibilityLabel="Status de sincronização"
+                                onPress={handleSyncPillPress}
                                 style={[
-                                    styles.syncDot,
+                                    styles.syncPill,
                                     {
-                                        backgroundColor: !isOnline
-                                            ? colors.warning
-                                            : pendingSyncCount > 0
-                                            ? colors.warning
-                                            : colors.accent,
+                                        minHeight: minTouchHeight,
+                                        backgroundColor: isOnline ? colors.syncPillBg : colors.amberBg,
+                                        borderColor: isOnline ? colors.syncPillBorder : colors.warning,
                                     },
                                 ]}
-                            />
-                            <Text
-                                style={[
-                                    styles.syncPillText,
-                                    { color: isOnline ? colors.greenMint : colors.warningDeep },
-                                ]}
                             >
-                                {!isOnline
-                                    ? pendingSyncCount > 0
-                                        ? `Offline (${pendingSyncCount})`
-                                        : 'Offline'
-                                    : pendingSyncCount > 0
-                                    ? `${pendingSyncCount} aguardando`
-                                    : 'Online'}
-                            </Text>
-                        </TouchableOpacity>
+                                <View
+                                    style={[
+                                        styles.syncDot,
+                                        {
+                                            backgroundColor: !isOnline
+                                                ? colors.warning
+                                                : pendingSyncCount > 0
+                                                ? colors.warning
+                                                : colors.accent,
+                                        },
+                                    ]}
+                                />
+                                <Text
+                                    style={[
+                                        styles.syncPillText,
+                                        { color: isOnline ? colors.greenMint : colors.warningDeep },
+                                    ]}
+                                >
+                                    {!isOnline
+                                        ? pendingSyncCount > 0
+                                            ? `Offline (${pendingSyncCount})`
+                                            : 'Offline'
+                                        : pendingSyncCount > 0
+                                        ? `${pendingSyncCount} aguardando`
+                                        : 'Online'}
+                                </Text>
+                            </TouchableOpacity>
+                        ) : null}
 
                         <TouchableOpacity
                             testID="home-notifications-button"
@@ -645,8 +670,8 @@ export default function HomeAgricultorScreen({ navigation }) {
                 >
                     <View style={[styles.dragHandle, { backgroundColor: colors.inputBorder }]} />
 
-                    {/* BANNER OFFLINE / PENDÊNCIAS AMIGÁVEL */}
-                    {!isOnline || pendingSyncCount > 0 ? (
+                    {/* BANNER OFFLINE AMIGÁVEL (FILA DE SYNC OCULTA PARA CLIENTE) */}
+                    {!isOnline || (showSyncQueueToUser && pendingSyncCount > 0) ? (
                         <View
                             testID="home-offline-banner"
                             style={[
@@ -811,7 +836,7 @@ export default function HomeAgricultorScreen({ navigation }) {
                                         Sua propriedade está pronta para começar
                                     </Text>
                                     <Text style={[styles.stateDesc, { color: colors.textSecondary }]}>
-                                        Cadastre seu primeiro talhão ou registre um plantio para acompanhar os indicadores do campo aqui.
+                                        Cadastre seu primeiro cultivo de morango ou flores para acompanhar alertas de geada, sol muito quente, chuva forte, vento e os indicadores do campo aqui.
                                     </Text>
                                     <TouchableOpacity
                                         testID="home-empty-cta"

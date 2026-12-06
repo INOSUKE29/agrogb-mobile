@@ -3,14 +3,13 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Dimensions, Statu
 import { useFocusEffect } from '@react-navigation/native';
 import WeatherWidget from '../components/WeatherWidget';
 import { getDashboardAgronomoStats } from '../database/database';
-import { syncTable } from '../services/supabase';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import SidebarAgronomo from '../components/SidebarAgronomo';
 import { useTheme } from '../theme/ThemeContext';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { useAuth } from '../context/AuthContext';
-import SyncWorker from '../services/SyncWorker';
+import { SyncWorker } from '../services/SyncWorker';
 
 const { width } = Dimensions.get('window');
 
@@ -54,22 +53,15 @@ export default function HomeAgronomoScreen({ navigation }) {
         setStats(data);
     };
 
-    const autoSync = async () => {
-        // Fallback antigo de sincronização mantido para não quebrar tabelas legadas
-        const tables = ['colheitas', 'vendas', 'compras', 'plantio', 'custos', 'descarte', 'clientes', 'culturas', 'cadastro', 'maquinas', 'manutencao_frota', 'v2_monitoramentos', 'analise_ia', 'v2_monitoramentos_midia'];
-        for (const tab of tables) {
-            syncTable(tab).catch(err => console.log('Background sync error', tab, err));
-        }
-    };
-
     useFocusEffect(useCallback(() => {
         const task = InteractionManager.runAfterInteractions(() => {
             setIsReady(true);
             setTimeout(() => {
                 loadStats();
-                autoSync();
-                // Novo motor offline-first
-                SyncWorker.processSyncQueue();
+                // Motor offline-first respeitando sigilo financeiro (sem acesso direto ao Supabase)
+                SyncWorker?.run?.().catch((err) => {
+                    console.warn('[HomeAgronomoScreen] Falha ao acionar SyncWorker:', err?.message || err);
+                });
             }, 50);
         });
         return () => task.cancel();
