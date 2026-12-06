@@ -11,6 +11,7 @@ import RecoverScreen from '../screens/RecoverScreen';
 import ResetPasswordScreen from '../screens/ResetPasswordScreen';
 import VerifyCodeScreen from '../screens/VerifyCodeScreen';
 import OnboardingProfileScreen from '../screens/OnboardingProfileScreen';
+import BiometricLockScreen from '../screens/BiometricLockScreen';
 
 // Core
 import HomeScreen from '../screens/HomeScreen';
@@ -62,7 +63,7 @@ import RecommendationsListScreen from '../screens/RecommendationsListScreen';
 const Stack = createStackNavigator();
 
 export default function RootNavigator() {
-    const { user, loading, role } = useAuth();
+    const { user, loading, role, isBiometricLocked } = useAuth();
     const [splashDone, setSplashDone] = useState(false);
 
     // Se estiver carregando sessão ou exibindo Splash, mantemos o Splash na tela.
@@ -84,8 +85,13 @@ export default function RootNavigator() {
         );
     }
 
-    // Caso perfil esteja pendente de completude -> FLUXO ONBOARDING
-    if (role === 'PENDENTE') {
+    // Bloqueio biométrico ativo -> exige desbloqueio antes de liberar telas privadas
+    if (isBiometricLocked) {
+        return <BiometricLockScreen />;
+    }
+
+    // Caso perfil esteja pendente de completude ou validação -> FLUXO ONBOARDING
+    if (role === 'PENDENTE' || role === 'PENDENTE_AGRONOMO') {
         return (
             <Stack.Navigator screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="OnboardingProfile" component={OnboardingProfileScreen} />
