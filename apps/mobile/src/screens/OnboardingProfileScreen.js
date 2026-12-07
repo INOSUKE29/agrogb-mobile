@@ -16,6 +16,7 @@ import { getSupabase } from '../services/supabase';
 import { executeQuery } from '../database/database';
 import { SyncWorker } from '../services/SyncWorker';
 import { useAuth } from '../context/AuthContext';
+import FEATURE_FLAGS from '../config/featureFlags';
 import AgroInput from '../components/common/AgroInput';
 import AgroButton from '../components/common/AgroButton';
 import Card from '../components/common/Card';
@@ -449,7 +450,9 @@ export default function OnboardingProfileScreen({ navigation }) {
                     <View style={styles.header}>
                         <Text style={styles.title}>BEM-VINDO AO AGROGB</Text>
                         <Text style={styles.subtitle}>
-                            Configure seu perfil de Produtor ou Agrônomo para começar.
+                            {FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO
+                                ? 'Configure seu perfil de Produtor ou Agrônomo para começar.'
+                                : 'Configure seu perfil de Produtor para começar.'}
                         </Text>
                     </View>
 
@@ -477,25 +480,27 @@ export default function OnboardingProfileScreen({ navigation }) {
                                 </LinearGradient>
                             </TouchableOpacity>
 
-                            <TouchableOpacity
-                                activeOpacity={0.85}
-                                style={styles.roleCard}
-                                onPress={() => handleSelectRole('AGRONOMO')}
-                            >
-                                <LinearGradient
-                                    colors={['rgba(255,255,255,0.97)', 'rgba(239,246,255,0.97)']}
-                                    style={styles.cardGradient}
+                            {FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO ? (
+                                <TouchableOpacity
+                                    activeOpacity={0.85}
+                                    style={styles.roleCard}
+                                    onPress={() => handleSelectRole('AGRONOMO')}
                                 >
-                                    <View style={styles.cardHeaderRow}>
-                                        <Text style={styles.cardEmoji}>🎓</Text>
-                                        <Ionicons name="chevron-forward-circle-outline" size={26} color="#2563EB" />
-                                    </View>
-                                    <Text style={styles.cardTitle}>AGRÔNOMO / CONSULTOR</Text>
-                                    <Text style={styles.cardDesc}>
-                                        Atenda produtores, registre visitas técnicas, recomende manejos e acompanhe lavouras com registro CREA validado.
-                                    </Text>
-                                </LinearGradient>
-                            </TouchableOpacity>
+                                    <LinearGradient
+                                        colors={['rgba(255,255,255,0.97)', 'rgba(239,246,255,0.97)']}
+                                        style={styles.cardGradient}
+                                    >
+                                        <View style={styles.cardHeaderRow}>
+                                            <Text style={styles.cardEmoji}>🎓</Text>
+                                            <Ionicons name="chevron-forward-circle-outline" size={26} color="#2563EB" />
+                                        </View>
+                                        <Text style={styles.cardTitle}>AGRÔNOMO / CONSULTOR</Text>
+                                        <Text style={styles.cardDesc}>
+                                            Atenda produtores, registre visitas técnicas, recomende manejos e acompanhe lavouras com registro CREA validado.
+                                        </Text>
+                                    </LinearGradient>
+                                </TouchableOpacity>
+                            ) : null}
                         </View>
                     ) : (
                         <Card style={styles.formCard}>

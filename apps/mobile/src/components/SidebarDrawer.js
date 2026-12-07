@@ -115,17 +115,13 @@ export default function SidebarDrawer({ visible, onClose, navigation: navigation
 
         try {
             const farmRes = await executeQuery(
-                'SELECT nome FROM v2_fazendas WHERE is_deleted IS NULL OR is_deleted = 0 ORDER BY id ASC LIMIT 1'
+                'SELECT nome FROM farms WHERE is_deleted IS NULL OR is_deleted = 0 ORDER BY id ASC LIMIT 1'
             );
-            if (farmRes?.rows?.length > 0) {
-                setFarmName(farmRes.rows.item(0).nome || '');
+            if (farmRes?.rows?.length > 0 && farmRes.rows.item(0)?.nome) {
+                setFarmName(farmRes.rows.item(0).nome);
             } else {
-                const legacyFarmRes = await executeQuery('SELECT nome FROM fazendas ORDER BY id ASC LIMIT 1');
-                if (legacyFarmRes?.rows?.length > 0) {
-                    setFarmName(legacyFarmRes.rows.item(0).nome || '');
-                } else {
-                    setFarmName('');
-                }
+                const appSet = await getAppSettings();
+                setFarmName(appSet?.fazenda_nome || '');
             }
         } catch (farmErr) {
             console.warn('[SidebarDrawer] Falha ao ler propriedade ativa:', farmErr?.message || farmErr);

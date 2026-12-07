@@ -30,13 +30,13 @@ const BIO_STORE_ID = 'agrogb_biometric_credentials';
 
 export default function SettingsScreen({ navigation }) {
     const { theme, saveTheme, fontScale, setFontScale } = useTheme();
-    const { logout } = useAuth();
+    const { user: authUser, logout } = useAuth();
     const [loading, setLoading] = useState(false);
     const [user, setUser] = useState({
-        nome: 'Carregando...',
-        email: '',
+        nome: authUser?.nome || authUser?.usuario || 'Produtor AgroGB',
+        email: authUser?.email || '',
         avatar: null,
-        empresa: 'Carregando fazenda...',
+        empresa: 'Minha Propriedade',
     });
 
     const [settings, setSettings] = useState({});
@@ -112,23 +112,50 @@ export default function SettingsScreen({ navigation }) {
         setLoading(true);
         try {
             const session = await AuthService.checkSession();
-            if (session) {
-                const res = await executeQuery('SELECT * FROM usuarios WHERE id = ? OR uuid = ?', [session.userId, session.userId]);
-                const userData = { nome: 'Produtor AgroGB', email: session.email, empresa: 'Fazenda não encontrada' };
+            const userId = session?.userId || authUser?.id || authUser?.uuid || null;
+            const userData = {
+                nome: authUser?.nome || authUser?.nome_completo || session?.usuario || 'Produtor AgroGB',
+                email: authUser?.email || session?.email || '',
+                avatar: null,
+                empresa: 'Minha Propriedade',
+            };
 
-                if (res.rows.length > 0) {
-                    const dbUser = res.rows.item(0);
-                    userData.nome = dbUser.nome_completo || dbUser.usuario;
-                    userData.email = dbUser.email || session.email;
-                    userData.avatar = dbUser.avatar;
+            if (userId) {
+                try {
+                    const res = await executeQuery('SELECT * FROM usuarios WHERE uuid = ? OR id = ? LIMIT 1', [userId, userId]);
+                    if (res?.rows?.length > 0) {
+                        const dbUser = res.rows.item(0);
+                        userData.nome = dbUser.nome_completo || dbUser.usuario || userData.nome;
+                        userData.email = dbUser.email || userData.email;
+                        userData.avatar = dbUser.avatar || null;
+                    }
+                } catch (_) {
+                    // Mantém fallback da sessão autenticada
                 }
 
-                const resFazenda = await executeQuery('SELECT nome FROM v2_fazendas WHERE produtor_id = ? LIMIT 1', [session.userId]);
-                if (resFazenda.rows.length > 0) {
-                    userData.empresa = resFazenda.rows.item(0).nome;
+                try {
+                    const resFazenda = await executeQuery(
+                        'SELECT nome FROM farms WHERE (is_deleted = 0 OR is_deleted IS NULL) ORDER BY id ASC LIMIT 1'
+                    );
+                    if (resFazenda?.rows?.length > 0 && resFazenda.rows.item(0)?.nome) {
+                        userData.empresa = resFazenda.rows.item(0).nome;
+                    }
+                } catch (_) {
+                    // Fallback será preenchido por app_settings abaixo
                 }
-                setUser(userData);
             }
+
+            const appSet = await getAppSettings();
+            if (appSet) {
+                setUnidade(appSet.unidade_padrao || 'kg');
+                setSafra(appSet.safra_ativa || '2024/25');
+                setSettings(appSet);
+                if (appSet.fazenda_nome && userData.empresa === 'Minha Propriedade') {
+                    userData.empresa = appSet.fazenda_nome;
+                }
+            }
+
+            setUser(userData);
 
             const hasHardware = await LocalAuthentication.hasHardwareAsync();
             const isEnrolled = await LocalAuthentication.isEnrolledAsync();
@@ -143,13 +170,6 @@ export default function SettingsScreen({ navigation }) {
 
             const auto = (await AsyncStorage.getItem('@agrogb_autosync')) !== 'false';
             setAutoSync(auto);
-
-            const appSet = await getAppSettings();
-            if (appSet) {
-                setUnidade(appSet.unidade_padrao || 'kg');
-                setSafra(appSet.safra_ativa || '2024/25');
-                setSettings(appSet);
-            }
 
             await loadLixeiraCount();
             await loadStorageStats();

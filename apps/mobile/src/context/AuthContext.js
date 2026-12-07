@@ -121,12 +121,56 @@ export function AuthProvider({ children }) {
                 }
 
                 if (session && session.user) {
-                    // 3. Verifica TTL Offline (Fail-Closed: exige expires_at numérico válido, sem bypass)
-                    const rawJwtRole =
+                    // 3. Resolve a role autoritativa: JWT -> tabela profiles (online) -> cache local do mesmo usuário -> PENDENTE (Fail-Closed)
+                    const jwtRole =
                         session.user.app_metadata?.role ||
                         session.user.user_metadata?.role ||
+                        null;
+
+                    let profileData = null;
+                    let cachedUser = null;
+
+                    try {
+                        const rawCached = await AsyncStorage.getItem(USER_SESSION_STORAGE_KEY);
+                        if (rawCached) {
+                            const parsedCached = JSON.parse(rawCached);
+                            if (parsedCached && parsedCached.id === session.user.id) {
+                                cachedUser = parsedCached;
+                            }
+                        }
+                    } catch (_) {
+                        cachedUser = null;
+                    }
+
+                    const normalizedJwtRole = normalizeAuthRole(jwtRole);
+                    if ((!jwtRole || normalizedJwtRole === 'PENDENTE') && !isOffline) {
+                        try {
+                            const profileQuery = supabase
+                                .from('profiles')
+                                .select('username, role, nome_completo')
+                                .eq('id', session.user.id)
+                                .single();
+                            const timeoutPromise = new Promise((resolve) =>
+                                setTimeout(() => resolve({ data: null, error: { message: 'PROFILE_TIMEOUT' } }), 4000)
+                            );
+                            const { data: fetchedProfile, error: profileError } = await Promise.race([
+                                profileQuery,
+                                timeoutPromise,
+                            ]);
+                            if (!profileError && fetchedProfile) {
+                                profileData = fetchedProfile;
+                            }
+                        } catch (profileErr) {
+                            console.warn('[AGROGB BOOT] Falha ao consultar profile no boot:', profileErr?.message || profileErr);
+                        }
+                    }
+
+                    const resolvedRawRole =
+                        (normalizedJwtRole !== 'PENDENTE' ? jwtRole : null) ||
+                        profileData?.role ||
+                        (cachedUser?.role && normalizeAuthRole(cachedUser.role) !== 'PENDENTE' ? cachedUser.role : null) ||
                         'PENDENTE';
-                    const normalizedRole = normalizeAuthRole(rawJwtRole);
+                    const normalizedRole = normalizeAuthRole(resolvedRawRole);
 
                     if (isOffline) {
                         const expiresAt = Number(session.expires_at);
@@ -156,12 +200,27 @@ export function AuthProvider({ children }) {
                     }
 
                     // 4. Monta metadados não sensíveis para UI (tokens permanecem apenas no SecureStore)
-                    const email = session.user.email || '';
+                    const email = session.user.email || cachedUser?.email || '';
                     const validatedSession = {
                         id: session.user.id,
                         email,
-                        usuario: session.user.user_metadata?.username || (email ? email.split('@')[0] : 'usuario'),
-                        nome: session.user.user_metadata?.nome_completo || 'Usuário AgroGB',
+                        usuario:
+                            profileData?.username ||
+                            session.user.user_metadata?.username ||
+                            cachedUser?.usuario ||
+                            (email ? email.split('@')[0] : 'usuario'),
+                        nome:
+                            profileData?.nome_completo ||
+                            session.user.user_metadata?.nome_completo ||
+                            cachedUser?.nome ||
+                            cachedUser?.nome_completo ||
+                            'Usuário AgroGB',
+                        nome_completo:
+                            profileData?.nome_completo ||
+                            session.user.user_metadata?.nome_completo ||
+                            cachedUser?.nome_completo ||
+                            cachedUser?.nome ||
+                            'Usuário AgroGB',
                         role: normalizedRole,
                     };
 

@@ -22,20 +22,23 @@ export default function RelatoriosScreen({ navigation }) {
 
     const loadData = useCallback(async () => {
         setLoading(true);
+        const safeTotal = async (sql) => {
+            try {
+                const res = await executeQuery(sql);
+                return res?.rows?.length > 0 ? Number(res.rows.item(0)?.total || 0) : 0;
+            } catch (_) {
+                return 0;
+            }
+        };
         try {
-            const [rProd, rVendas, rCustos, rPerdas] = await Promise.all([
-                executeQuery('SELECT SUM(quantidade) as total FROM colheitas'),
-                executeQuery('SELECT SUM(valor * quantidade) as total FROM vendas'),
-                executeQuery('SELECT SUM(valor_total) as total FROM custos'),
-                executeQuery('SELECT SUM(quantidade_kg) as total FROM descarte'),
+            const [prod, vendas, custos, perdas] = await Promise.all([
+                safeTotal('SELECT SUM(quantidade) as total FROM colheitas WHERE is_deleted = 0 OR is_deleted IS NULL'),
+                safeTotal('SELECT SUM(valor * quantidade) as total FROM vendas WHERE is_deleted = 0 OR is_deleted IS NULL'),
+                safeTotal('SELECT SUM(valor_total) as total FROM custos WHERE is_deleted = 0 OR is_deleted IS NULL'),
+                safeTotal('SELECT SUM(quantidade_kg) as total FROM descarte WHERE is_deleted = 0 OR is_deleted IS NULL'),
             ]);
 
-            setData({
-                prod: rProd.rows.item(0).total || 0,
-                vendas: rVendas.rows.item(0).total || 0,
-                custos: rCustos.rows.item(0).total || 0,
-                perdas: rPerdas.rows.item(0).total || 0,
-            });
+            setData({ prod, vendas, custos, perdas });
         } catch (e) {
             console.error(e);
         } finally {

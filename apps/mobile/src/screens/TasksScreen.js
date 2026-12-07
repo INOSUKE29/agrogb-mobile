@@ -14,6 +14,14 @@ import {
 
 const ALLOWED_CREATE_ROLES = new Set(['ADMIN', 'AGRONOMO', 'PRODUTOR', 'AGRICULTOR', 'CLIENTE']);
 
+const formatRoleLabel = (rawRole) => {
+    const normalized = String(rawRole || '').trim().toUpperCase();
+    if (normalized === 'ADMIN' || normalized === 'ADM' || normalized === 'ADMINISTRADOR') return 'Administrador';
+    if (normalized === 'AGRONOMO' || normalized === 'AGRÔNOMO') return 'Agrônomo';
+    if (normalized === 'STAFF') return 'Equipe de Campo';
+    return 'Produtor';
+};
+
 const getPriorityMeta = (prioridade) => {
     switch (prioridade) {
         case 'URGENTE':
@@ -162,7 +170,7 @@ export default function TasksScreen({ navigation }) {
             <BaseInternalScreen
                 title="Visitas e Tarefas"
                 subtitle="Agenda operacional de campo"
-                roleLabel={String(role || 'Produtor')}
+                roleLabel={formatRoleLabel(role)}
                 onBack={() => navigation.goBack()}
                 scrollable={false}
                 state={loading ? 'loading' : 'success'}

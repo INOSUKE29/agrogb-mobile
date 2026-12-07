@@ -1,44 +1,21 @@
-import { executeQuery } from './database';
+import { executeQuery, executeTransaction as runDbTransaction } from './database';
 import { v4 as uuidv4 } from 'uuid';
-import * as SQLite from 'expo-sqlite';
 
 /**
- * Helper para executar múltiplas queries em uma transação atômica.
+ * Helper para executar múltiplas queries em uma transação atômica usando a conexão única de database.js.
  * Em Expo SQLite, retornar true no callback de erro força o ROLLBACK.
  */
 const executeTransaction = async (queries) => {
-    const db = SQLite.openDatabase('agrogb_mobile.db');
-    return new Promise((resolve, reject) => {
-        let hasRejected = false;
-        db.transaction(
-            (tx) => {
-                queries.forEach((q) => {
-                    tx.executeSql(
-                        q.sql,
-                        q.params || [],
-                        null,
-                        (_, error) => {
-                            if (!hasRejected) {
-                                hasRejected = true;
-                                reject(error);
-                            }
-                            return true; // Aborta e faz ROLLBACK
-                        }
-                    );
-                });
-            },
-            (error) => {
-                if (!hasRejected) {
-                    hasRejected = true;
-                    reject(error);
-                }
-            },
-            () => {
-                if (!hasRejected) {
-                    resolve(true);
-                }
-            }
-        );
+    return runDbTransaction((tx) => {
+        queries.forEach((q) => {
+            tx.executeSql(
+                q.sql,
+                q.params || [],
+                null,
+                () => true
+            );
+        });
+        return true;
     });
 };
 

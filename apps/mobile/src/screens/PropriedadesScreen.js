@@ -43,19 +43,29 @@ export default function PropriedadesScreen({ navigation }) {
 
     const loadData = async () => {
         try {
-            const resFarms = await executeQuery(`
-                SELECT f.*, COALESCE(vc.nome, c.nome) as proprietario_nome 
-                FROM farms f 
-                LEFT JOIN v2_clientes vc ON f.owner_id = vc.uuid AND vc.is_deleted = 0
-                LEFT JOIN clientes c ON f.owner_id = c.uuid AND c.is_deleted = 0
-                WHERE f.is_deleted = 0 
-                ORDER BY f.nome ASC
-            `);
+            let resFarms;
+            try {
+                resFarms = await executeQuery(`
+                    SELECT f.*, COALESCE(vc.nome, c.nome) as proprietario_nome 
+                    FROM farms f 
+                    LEFT JOIN v2_clientes vc ON f.owner_id = vc.uuid AND vc.is_deleted = 0
+                    LEFT JOIN clientes c ON f.owner_id = c.uuid AND c.is_deleted = 0
+                    WHERE f.is_deleted = 0 OR f.is_deleted IS NULL
+                    ORDER BY f.nome ASC
+                `);
+            } catch {
+                resFarms = await executeQuery(`
+                    SELECT f.*, '' as proprietario_nome
+                    FROM farms f
+                    WHERE f.is_deleted = 0 OR f.is_deleted IS NULL
+                    ORDER BY f.nome ASC
+                `);
+            }
             const rowsFarms = [];
-            for (let i = 0; i < resFarms.rows.length; i++) rowsFarms.push(resFarms.rows.item(i));
+            for (let i = 0; i < (resFarms?.rows?.length || 0); i++) rowsFarms.push(resFarms.rows.item(i));
             setPropriedades(rowsFarms);
 
-            let resClientes;
+            let resClientes = { rows: { length: 0, item: () => null } };
             try {
                 resClientes = await executeQuery(`
                     SELECT uuid as id, nome as name FROM v2_clientes WHERE is_deleted = 0
@@ -64,10 +74,14 @@ export default function PropriedadesScreen({ navigation }) {
                     ORDER BY name ASC
                 `);
             } catch {
-                resClientes = await executeQuery('SELECT uuid as id, nome as name FROM clientes WHERE is_deleted = 0 ORDER BY nome ASC');
+                try {
+                    resClientes = await executeQuery('SELECT uuid as id, nome as name FROM clientes WHERE is_deleted = 0 ORDER BY nome ASC');
+                } catch {
+                    // Sem tabela de clientes ainda
+                }
             }
             const rowsClientes = [];
-            for (let i = 0; i < resClientes.rows.length; i++) rowsClientes.push(resClientes.rows.item(i));
+            for (let i = 0; i < (resClientes?.rows?.length || 0); i++) rowsClientes.push(resClientes.rows.item(i));
             setClientes(rowsClientes);
         } catch (e) {
             console.error('Erro ao carregar propriedades:', e);

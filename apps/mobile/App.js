@@ -19,6 +19,7 @@ import FEATURE_FLAGS from './src/config/featureFlags';
 // Contextos e Providers
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { ThemeProvider } from './src/theme/ThemeContext';
+import { WeatherProvider } from './src/context/WeatherContext';
 import ErrorBoundary from './src/components/ui/ErrorBoundary';
 
 // Telas Autenticação
@@ -361,8 +362,10 @@ export default function App() {
                         <ErrorBoundary>
                             <AuthProvider>
                                 <ThemeProvider>
+                                    <WeatherProvider>
                                         <StatusBar style="light" />
                                         <AppInner />
+                                    </WeatherProvider>
                                 </ThemeProvider>
                             </AuthProvider>
                         </ErrorBoundary>

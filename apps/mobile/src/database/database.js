@@ -14,77 +14,179 @@ export const setCurrentUserUuid = (uuid) => {
 
 const AUDIT_EXCLUDED_TABLES = new Set(['AUDIT_LOGS', 'SYNC_OUTBOX', 'SYNC_METADATA', 'SCHEMA_MIGRATIONS']);
 const tableColumnsCache = new Map();
+const QUERY_TIMEOUT_MS = 15000;
 
-// Função auxiliar para promissificar o executeSql aguardando o commit real da transação
-export const executeQuery = (sql, params = [], options = {}) => {
-    return new Promise((resolve, reject) => {
-        if (!db) {
-            console.error('❌ Banco de dados não inicializado');
-            reject(new Error('Banco não inicializado'));
-            return;
-        }
-        let queryResult = null;
-        let statementError = null;
-        const skipAudit = Boolean(options && options.skipAudit);
+const sanitizeSqlParams = (params) => {
+    if (!Array.isArray(params)) return [];
+    return params.map((p) => (p === undefined ? null : p));
+};
 
-        db.transaction(
-            tx => {
-                tx.executeSql(
-                    sql,
-                    params,
-                    (_, result) => {
-                        queryResult = result;
-                        // Log de Auditoria Automático (ignora tabelas técnicas internas e operações de sync pull)
-                        if (!skipAudit) {
-                            const upperSql = sql.toUpperCase().trim();
-                            if (upperSql.startsWith('INSERT') || upperSql.startsWith('UPDATE') || upperSql.startsWith('DELETE')) {
-                                const tableMatch = upperSql.match(/(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|FROM)\s+([a-zA-Z0-9_]+)/);
-                                const table = tableMatch ? tableMatch[1] : 'UNKNOWN';
-                                if (!AUDIT_EXCLUDED_TABLES.has(table)) {
-                                    const action = upperSql.startsWith('INSERT') ? 'INSERT' : upperSql.startsWith('UPDATE') ? 'UPDATE' : 'DELETE';
-                                    tx.executeSql(
-                                        'INSERT INTO audit_logs (usuario_uuid, acao, tabela, detalhes, data) VALUES (?, ?, ?, ?, ?)',
-                                        [currentUserUuid, action, table, `SQL: ${sql.substring(0, 100)}...`, new Date().toISOString()]
-                                    );
-                                }
-                            }
-                        }
-                    },
-                    (_, error) => {
-                        statementError = error;
-                        if (__DEV__) {
-                            console.log('⚠️ Aviso SQL Interno:', sql, error.message);
-                        }
-                        return true; // Aborta a transação em caso de erro
-                    }
-                );
-            },
-            txError => {
-                reject(statementError || txError);
-            },
-            () => {
-                resolve(queryResult);
-            }
+const toWebSqlResult = (resultSet) => {
+    const rowsArray = Array.isArray(resultSet?.rows) ? resultSet.rows : [];
+    return {
+        insertId: resultSet?.insertId,
+        rowsAffected: resultSet?.rowsAffected || 0,
+        rows: {
+            length: rowsArray.length,
+            item: (index) => rowsArray[index],
+            _array: rowsArray,
+        },
+    };
+};
+
+const withSqlTimeout = (promise, sql, timeoutMs = QUERY_TIMEOUT_MS) => {
+    let timer;
+    return Promise.race([
+        promise.finally(() => clearTimeout(timer)),
+        new Promise((_, reject) => {
+            timer = setTimeout(() => {
+                reject(new Error(`Timeout SQL (${timeoutMs}ms): ${String(sql || '').slice(0, 80)}`));
+            }, timeoutMs);
+        }),
+    ]);
+};
+
+// Função auxiliar para executar SQL com suporte nativo a execAsync (evita deadlocks do WebSQL no Android)
+// e fallback seguro para db.transaction (compatibilidade com mocks Jest).
+export const executeQuery = async (sql, params = [], options = {}) => {
+    if (!db) {
+        console.error('❌ Banco de dados não inicializado');
+        throw new Error('Banco não inicializado');
+    }
+
+    const safeParams = sanitizeSqlParams(params);
+    const skipAudit = Boolean(options && options.skipAudit);
+    const upperSql = String(sql || '').toUpperCase().trim();
+    const isReadOnly = upperSql.startsWith('SELECT') || upperSql.startsWith('PRAGMA');
+    const shouldAudit =
+        !skipAudit &&
+        (upperSql.startsWith('INSERT') || upperSql.startsWith('UPDATE') || upperSql.startsWith('DELETE'));
+
+    if (typeof db.execAsync === 'function') {
+        const results = await withSqlTimeout(
+            db.execAsync([{ sql, args: safeParams }], isReadOnly),
+            sql
         );
-    });
+        const first = Array.isArray(results) ? results[0] : null;
+        if (first && first.error) {
+            if (__DEV__) {
+                console.log('⚠️ Aviso SQL Interno:', sql, first.error.message || first.error);
+            }
+            throw first.error instanceof Error ? first.error : new Error(String(first.error));
+        }
+
+        if (shouldAudit) {
+            const tableMatch = upperSql.match(/(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|FROM)\s+([a-zA-Z0-9_]+)/);
+            const table = tableMatch ? tableMatch[1] : 'UNKNOWN';
+            if (!AUDIT_EXCLUDED_TABLES.has(table)) {
+                const action = upperSql.startsWith('INSERT') ? 'INSERT' : upperSql.startsWith('UPDATE') ? 'UPDATE' : 'DELETE';
+                try {
+                    await db.execAsync(
+                        [
+                            {
+                                sql: 'INSERT INTO audit_logs (usuario_uuid, acao, tabela, detalhes, data) VALUES (?, ?, ?, ?, ?)',
+                                args: [currentUserUuid, action, table, `SQL: ${sql.substring(0, 100)}...`, new Date().toISOString()],
+                            },
+                        ],
+                        false
+                    );
+                } catch (_) {
+                    // Falha de auditoria nunca deve bloquear ou travar a operação principal
+                }
+            }
+        }
+
+        return toWebSqlResult(first);
+    }
+
+    return withSqlTimeout(
+        new Promise((resolve, reject) => {
+            let queryResult = null;
+            let statementError = null;
+            const txMethod = isReadOnly && typeof db.readTransaction === 'function'
+                ? db.readTransaction.bind(db)
+                : db.transaction.bind(db);
+
+            txMethod(
+                tx => {
+                    try {
+                        tx.executeSql(
+                            sql,
+                            safeParams,
+                            (_, result) => {
+                                queryResult = result;
+                                if (shouldAudit) {
+                                    const tableMatch = upperSql.match(/(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|FROM)\s+([a-zA-Z0-9_]+)/);
+                                    const table = tableMatch ? tableMatch[1] : 'UNKNOWN';
+                                    if (!AUDIT_EXCLUDED_TABLES.has(table)) {
+                                        const action = upperSql.startsWith('INSERT') ? 'INSERT' : upperSql.startsWith('UPDATE') ? 'UPDATE' : 'DELETE';
+                                        tx.executeSql(
+                                            'INSERT INTO audit_logs (usuario_uuid, acao, tabela, detalhes, data) VALUES (?, ?, ?, ?, ?)',
+                                            [currentUserUuid, action, table, `SQL: ${sql.substring(0, 100)}...`, new Date().toISOString()],
+                                            null,
+                                            () => false
+                                        );
+                                    }
+                                }
+                            },
+                            (_, error) => {
+                                statementError = error;
+                                if (__DEV__) {
+                                    console.log('⚠️ Aviso SQL Interno:', sql, error.message);
+                                }
+                                return true; // Aborta a transação em caso de erro
+                            }
+                        );
+                    } catch (syncErr) {
+                        statementError = syncErr;
+                    }
+                },
+                txError => {
+                    reject(statementError || txError);
+                },
+                () => {
+                    if (statementError) {
+                        reject(statementError);
+                    } else {
+                        resolve(queryResult);
+                    }
+                }
+            );
+        }),
+        sql
+    );
 };
 
 // Executa múltiplas operações SQL na mesma transação atômica, resolvendo apenas após o commit real
 export const executeTransaction = (callback) => {
-    return new Promise((resolve, reject) => {
-        if (!db) {
-            reject(new Error('Banco não inicializado'));
-            return;
-        }
-        let callbackResult;
-        db.transaction(
-            tx => {
-                callbackResult = callback(tx);
-            },
-            txError => reject(txError),
-            () => resolve(callbackResult)
-        );
-    });
+    return withSqlTimeout(
+        new Promise((resolve, reject) => {
+            if (!db) {
+                reject(new Error('Banco não inicializado'));
+                return;
+            }
+            let callbackResult;
+            let callbackError = null;
+            db.transaction(
+                tx => {
+                    try {
+                        callbackResult = callback(tx);
+                    } catch (err) {
+                        callbackError = err;
+                    }
+                },
+                txError => reject(callbackError || txError),
+                () => {
+                    if (callbackError) {
+                        reject(callbackError);
+                    } else {
+                        resolve(callbackResult);
+                    }
+                }
+            );
+        }),
+        'TRANSACTION'
+    );
 };
 
 // Enfileira item na sync_outbox dentro da mesma transação atômica:

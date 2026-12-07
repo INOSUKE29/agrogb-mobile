@@ -15,8 +15,16 @@ import {
     AGRO_RADIUS,
 } from '../design-system';
 
+const formatRoleLabel = (rawRole, rawNivel) => {
+    const normalized = String(rawRole || rawNivel || '').trim().toUpperCase();
+    if (normalized === 'ADMIN' || normalized === 'ADM' || normalized === 'ADMINISTRADOR') return 'Administrador';
+    if (normalized === 'AGRONOMO' || normalized === 'AGRÔNOMO') return 'Agrônomo';
+    if (normalized === 'STAFF') return 'Equipe de Campo';
+    return 'Produtor';
+};
+
 export default function ProfileScreen({ navigation }) {
-    const { logout } = useAuth();
+    const { user: authUser, role: authRole, logout } = useAuth();
     const [loading, setLoading] = useState(true);
     const [isEditing, setIsEditing] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -24,13 +32,13 @@ export default function ProfileScreen({ navigation }) {
     const [user, setUser] = useState({
         id: null,
         uuid: null,
-        nome: '',
-        usuario: '',
-        email: '',
+        nome: authUser?.nome || authUser?.usuario || '',
+        usuario: authUser?.usuario || '',
+        email: authUser?.email || '',
         telefone: '',
         endereco: '',
-        nivel: '',
-        provider: 'local',
+        nivel: authRole || 'AGRICULTOR',
+        provider: 'supabase',
         senha_atual: '',
         nova_senha: '',
         avatar: null,
@@ -40,26 +48,54 @@ export default function ProfileScreen({ navigation }) {
         setLoading(true);
         try {
             const jsonUser = await AsyncStorage.getItem('user_session');
-            if (jsonUser) {
-                const session = JSON.parse(jsonUser);
-                const res = await executeQuery('SELECT * FROM usuarios WHERE id = ?', [session.id]);
-                if (res.rows.length > 0) {
-                    const u = res.rows.item(0);
-                    setUser({
-                        id: u.id,
-                        uuid: u.uuid,
-                        nome: u.nome_completo || u.usuario,
-                        usuario: u.usuario,
-                        email: u.email || '',
-                        telefone: u.telefone || '',
-                        endereco: u.endereco || '',
-                        nivel: u.nivel || 'USUARIO',
-                        provider: u.provider || 'local',
-                        senha_atual: '',
-                        nova_senha: '',
-                        avatar: u.avatar || null,
-                    });
+            const session = jsonUser ? JSON.parse(jsonUser) : authUser;
+            const lookupId = session?.id || authUser?.id || null;
+
+            let loadedFromDb = false;
+            if (lookupId) {
+                try {
+                    const res = await executeQuery(
+                        'SELECT * FROM usuarios WHERE uuid = ? OR id = ? LIMIT 1',
+                        [lookupId, lookupId]
+                    );
+                    if (res?.rows?.length > 0) {
+                        const u = res.rows.item(0);
+                        setUser({
+                            id: u.id,
+                            uuid: u.uuid || lookupId,
+                            nome: u.nome_completo || u.usuario || session?.nome || 'Produtor AgroGB',
+                            usuario: u.usuario || session?.usuario || '',
+                            email: u.email || session?.email || '',
+                            telefone: u.telefone || '',
+                            endereco: u.endereco || '',
+                            nivel: authRole || u.role || u.nivel || 'AGRICULTOR',
+                            provider: u.provider || 'supabase',
+                            senha_atual: '',
+                            nova_senha: '',
+                            avatar: u.avatar || null,
+                        });
+                        loadedFromDb = true;
+                    }
+                } catch (_) {
+                    // Usa fallback da sessão abaixo
                 }
+            }
+
+            if (!loadedFromDb && session) {
+                setUser({
+                    id: session.id || null,
+                    uuid: session.id || null,
+                    nome: session.nome || session.nome_completo || session.usuario || 'Produtor AgroGB',
+                    usuario: session.usuario || (session.email ? session.email.split('@')[0] : ''),
+                    email: session.email || '',
+                    telefone: '',
+                    endereco: '',
+                    nivel: authRole || session.role || 'AGRICULTOR',
+                    provider: 'supabase',
+                    senha_atual: '',
+                    nova_senha: '',
+                    avatar: null,
+                });
             }
         } catch {
             // silent fallback
@@ -173,13 +209,14 @@ export default function ProfileScreen({ navigation }) {
         ]);
     };
 
-    const isAdmin = user.nivel === 'ADM';
+    const roleDisplayLabel = formatRoleLabel(authRole, user.nivel);
+    const isAdmin = roleDisplayLabel === 'Administrador';
 
     return (
         <BaseInternalScreen
             title="Meu Perfil"
             subtitle={user.email || 'Dados da conta AgroGB'}
-            roleLabel={isAdmin ? 'Administrador' : 'Colaborador'}
+            roleLabel={roleDisplayLabel}
             onBack={() => navigation.goBack()}
             state={loading ? 'loading' : 'success'}
             rightSlot={
@@ -223,7 +260,7 @@ export default function ProfileScreen({ navigation }) {
                         size={15}
                         color={AGRO_COLORS.primary}
                     />
-                    <Text style={styles.levelText}>{isAdmin ? 'ADMINISTRADOR' : 'COLABORADOR'}</Text>
+                    <Text style={styles.levelText}>{roleDisplayLabel.toUpperCase()}</Text>
                 </View>
             </AgroCard>
 

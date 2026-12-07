@@ -1,7 +1,9 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
-import { WeatherService } from '../services/weatherService';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { WeatherService } from '../services/weatherService.js';
 
 const WeatherContext = createContext();
+const DEFAULT_COORDS = { lat: -23.5505, lon: -46.6333 };
 
 export const WeatherProvider = ({ children }) => {
     const [weather, setWeather] = useState(null);
@@ -13,24 +15,24 @@ export const WeatherProvider = ({ children }) => {
         setLoading(true);
         setError(false);
         try {
-            const coords = await WeatherService.getLocation(forceRequest);
-            if (coords) {
-                setPermissionDenied(false);
-                const data = await WeatherService.getWeather(coords.lat, coords.lon);
-                if (data) {
-                    setWeather(data);
-                    const AsyncStorage = require('@react-native-async-storage/async-storage').default;
-                    await AsyncStorage.setItem('@weather_cache', JSON.stringify(data));
-                } else setError(true);
+            const gpsCoords = await WeatherService.getLocation(forceRequest);
+            setPermissionDenied(!gpsCoords);
+            const coords = gpsCoords || DEFAULT_COORDS;
+
+            const data = await WeatherService.getWeather(coords.lat, coords.lon);
+            if (data) {
+                setWeather(data);
+                await AsyncStorage.setItem('@weather_cache', JSON.stringify(data)).catch(() => {});
             } else {
-                setPermissionDenied(true);
+                setError(true);
             }
         } catch (e) {
             setError(true);
             // Tentar carregar do cache se houver erro (provavelmente offline)
-            const AsyncStorage = require('@react-native-async-storage/async-storage').default;
-            const cached = await AsyncStorage.getItem('@weather_cache');
-            if (cached) setWeather(JSON.parse(cached));
+            const cached = await AsyncStorage.getItem('@weather_cache').catch(() => null);
+            if (cached) {
+                setWeather(JSON.parse(cached));
+            }
         } finally {
             setLoading(false);
         }
