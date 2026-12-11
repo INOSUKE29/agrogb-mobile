@@ -14,6 +14,7 @@ export default function ScreenHeader({
     roleBadge,
     showBack = true,
     variant = 'default', // 'default' | 'hero'
+    forceDarkTheme = false,
     style,
 }) {
     const { colors, touchTarget } = useTheme();
@@ -30,9 +31,10 @@ export default function ScreenHeader({
     };
 
     const isHero = variant === 'hero';
-    const titleColor = isHero ? colors.textOnPrimary : colors.textPrimary;
-    const subtitleColor = isHero ? colors.greenMint : colors.textSecondary;
-    const iconColor = isHero ? colors.textOnPrimary : colors.textPrimary;
+    const useLightForeground = isHero || forceDarkTheme;
+    const titleColor = useLightForeground ? colors.textOnPrimary : colors.textPrimary;
+    const subtitleColor = useLightForeground ? colors.greenMint : colors.textSecondary;
+    const iconColor = useLightForeground ? colors.textOnPrimary : colors.textPrimary;
 
     const headerRow = (
         <View style={[styles.headerRow, isHero ? styles.heroRow : styles.defaultRow, style]}>

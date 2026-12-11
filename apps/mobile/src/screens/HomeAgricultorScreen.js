@@ -377,7 +377,7 @@ export default function HomeAgricultorScreen({ navigation }) {
                     </View>
                 </View>
 
-                <OfflineBanner isOnline={isOnline} />
+                {isOnline ? <OfflineBanner isOnline={isOnline} /> : null}
 
                 {/* 2. HERO VERDE-FLORESTA EM DEGRADÊ (#166534 -> #0D1B14) */}
                 <LinearGradient

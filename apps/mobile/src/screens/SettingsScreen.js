@@ -135,7 +135,7 @@ export default function SettingsScreen({ navigation }) {
 
                 try {
                     const resFazenda = await executeQuery(
-                        'SELECT nome FROM farms WHERE (is_deleted = 0 OR is_deleted IS NULL) ORDER BY id ASC LIMIT 1'
+                        'SELECT nome FROM farms WHERE (is_deleted = 0 OR is_deleted IS NULL) ORDER BY rowid ASC LIMIT 1'
                     );
                     if (resFazenda?.rows?.length > 0 && resFazenda.rows.item(0)?.nome) {
                         userData.empresa = resFazenda.rows.item(0).nome;

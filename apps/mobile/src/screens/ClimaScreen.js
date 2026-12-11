@@ -81,14 +81,23 @@ export default function ClimaScreen() {
         <ScreenLayout title="CENTRAL CLIMÁTICA">
             {/* TABS */}
             <View style={[styles.tabsContainer, { borderBottomColor: borderColor }]}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.tabsContent}
+                >
                     {TABS.map(tab => (
                         <TouchableOpacity 
                             key={tab.id}
                             style={[styles.tab, activeTab === tab.id && [styles.activeTab, { borderBottomColor: '#10B981' }]]}
                             onPress={() => setActiveTab(tab.id)}
                         >
-                            <Text style={[styles.tabText, { color: activeTab === tab.id ? '#10B981' : textMuted }]}>{tab.label}</Text>
+                            <Text
+                                numberOfLines={1}
+                                style={[styles.tabText, { color: activeTab === tab.id ? '#10B981' : textMuted }]}
+                            >
+                                {tab.label}
+                            </Text>
                         </TouchableOpacity>
                     ))}
                 </ScrollView>
@@ -244,7 +253,8 @@ export default function ClimaScreen() {
 
 const styles = StyleSheet.create({
     tabsContainer: { flexDirection: 'row', borderBottomWidth: 1 },
-    tab: { paddingVertical: 15, paddingHorizontal: 20, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+    tabsContent: { flexGrow: 1, justifyContent: 'space-between', paddingHorizontal: 8 },
+    tab: { paddingVertical: 14, paddingHorizontal: 12, borderBottomWidth: 2, borderBottomColor: 'transparent', alignItems: 'center' },
     activeTab: {},
     tabText: { fontSize: 13, fontWeight: 'bold' },
     content: { flex: 1, padding: 20 },

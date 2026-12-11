@@ -14,7 +14,17 @@ export const setCurrentUserUuid = (uuid) => {
 
 const AUDIT_EXCLUDED_TABLES = new Set(['AUDIT_LOGS', 'SYNC_OUTBOX', 'SYNC_METADATA', 'SCHEMA_MIGRATIONS']);
 const tableColumnsCache = new Map();
-const QUERY_TIMEOUT_MS = 15000;
+const QUERY_TIMEOUT_MS = 6000;
+const AUDIT_TIMEOUT_MS = 2500;
+
+// Fila serializada em JS para evitar acessos concorrentes simultâneos ao handle sqlite3* no Android
+// (previne SQLITE_BUSY / SQLITE_LOCKED / SQLITE_MISUSE e deadlocks entre telas e AutoSync).
+let sqlOpQueue = Promise.resolve();
+const enqueueSqlOp = (fn) => {
+    const run = sqlOpQueue.then(fn, fn);
+    sqlOpQueue = run.then(() => undefined, () => undefined);
+    return run;
+};
 
 const sanitizeSqlParams = (params) => {
     if (!Array.isArray(params)) return [];
@@ -62,130 +72,138 @@ export const executeQuery = async (sql, params = [], options = {}) => {
         !skipAudit &&
         (upperSql.startsWith('INSERT') || upperSql.startsWith('UPDATE') || upperSql.startsWith('DELETE'));
 
-    if (typeof db.execAsync === 'function') {
-        const results = await withSqlTimeout(
-            db.execAsync([{ sql, args: safeParams }], isReadOnly),
+    return enqueueSqlOp(async () => {
+        if (typeof db.execAsync === 'function') {
+            const results = await withSqlTimeout(
+                db.execAsync([{ sql, args: safeParams }], isReadOnly),
+                sql
+            );
+            const first = Array.isArray(results) ? results[0] : null;
+            if (first && first.error) {
+                if (__DEV__) {
+                    console.log('⚠️ Aviso SQL Interno:', sql, first.error.message || first.error);
+                }
+                throw first.error instanceof Error ? first.error : new Error(String(first.error));
+            }
+
+            if (shouldAudit) {
+                const tableMatch = upperSql.match(/(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|FROM)\s+([a-zA-Z0-9_]+)/);
+                const table = tableMatch ? tableMatch[1] : 'UNKNOWN';
+                if (!AUDIT_EXCLUDED_TABLES.has(table)) {
+                    const action = upperSql.startsWith('INSERT') ? 'INSERT' : upperSql.startsWith('UPDATE') ? 'UPDATE' : 'DELETE';
+                    try {
+                        await withSqlTimeout(
+                            db.execAsync(
+                                [
+                                    {
+                                        sql: 'INSERT INTO audit_logs (usuario_uuid, acao, tabela, detalhes, data) VALUES (?, ?, ?, ?, ?)',
+                                        args: [currentUserUuid, action, table, `SQL: ${sql.substring(0, 100)}...`, new Date().toISOString()],
+                                    },
+                                ],
+                                false
+                            ),
+                            'AUDIT_LOGS',
+                            AUDIT_TIMEOUT_MS
+                        );
+                    } catch (_) {
+                        // Falha de auditoria nunca deve bloquear ou travar a operação principal
+                    }
+                }
+            }
+
+            return toWebSqlResult(first);
+        }
+
+        return withSqlTimeout(
+            new Promise((resolve, reject) => {
+                let queryResult = null;
+                let statementError = null;
+                const txMethod = isReadOnly && typeof db.readTransaction === 'function'
+                    ? db.readTransaction.bind(db)
+                    : db.transaction.bind(db);
+
+                txMethod(
+                    tx => {
+                        try {
+                            tx.executeSql(
+                                sql,
+                                safeParams,
+                                (_, result) => {
+                                    queryResult = result;
+                                    if (shouldAudit) {
+                                        const tableMatch = upperSql.match(/(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|FROM)\s+([a-zA-Z0-9_]+)/);
+                                        const table = tableMatch ? tableMatch[1] : 'UNKNOWN';
+                                        if (!AUDIT_EXCLUDED_TABLES.has(table)) {
+                                            const action = upperSql.startsWith('INSERT') ? 'INSERT' : upperSql.startsWith('UPDATE') ? 'UPDATE' : 'DELETE';
+                                            tx.executeSql(
+                                                'INSERT INTO audit_logs (usuario_uuid, acao, tabela, detalhes, data) VALUES (?, ?, ?, ?, ?)',
+                                                [currentUserUuid, action, table, `SQL: ${sql.substring(0, 100)}...`, new Date().toISOString()],
+                                                null,
+                                                () => false
+                                            );
+                                        }
+                                    }
+                                },
+                                (_, error) => {
+                                    statementError = error;
+                                    if (__DEV__) {
+                                        console.log('⚠️ Aviso SQL Interno:', sql, error.message);
+                                    }
+                                    return true; // Aborta a transação em caso de erro
+                                }
+                            );
+                        } catch (syncErr) {
+                            statementError = syncErr;
+                        }
+                    },
+                    txError => {
+                        reject(statementError || txError);
+                    },
+                    () => {
+                        if (statementError) {
+                            reject(statementError);
+                        } else {
+                            resolve(queryResult);
+                        }
+                    }
+                );
+            }),
             sql
         );
-        const first = Array.isArray(results) ? results[0] : null;
-        if (first && first.error) {
-            if (__DEV__) {
-                console.log('⚠️ Aviso SQL Interno:', sql, first.error.message || first.error);
-            }
-            throw first.error instanceof Error ? first.error : new Error(String(first.error));
-        }
-
-        if (shouldAudit) {
-            const tableMatch = upperSql.match(/(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|FROM)\s+([a-zA-Z0-9_]+)/);
-            const table = tableMatch ? tableMatch[1] : 'UNKNOWN';
-            if (!AUDIT_EXCLUDED_TABLES.has(table)) {
-                const action = upperSql.startsWith('INSERT') ? 'INSERT' : upperSql.startsWith('UPDATE') ? 'UPDATE' : 'DELETE';
-                try {
-                    await db.execAsync(
-                        [
-                            {
-                                sql: 'INSERT INTO audit_logs (usuario_uuid, acao, tabela, detalhes, data) VALUES (?, ?, ?, ?, ?)',
-                                args: [currentUserUuid, action, table, `SQL: ${sql.substring(0, 100)}...`, new Date().toISOString()],
-                            },
-                        ],
-                        false
-                    );
-                } catch (_) {
-                    // Falha de auditoria nunca deve bloquear ou travar a operação principal
-                }
-            }
-        }
-
-        return toWebSqlResult(first);
-    }
-
-    return withSqlTimeout(
-        new Promise((resolve, reject) => {
-            let queryResult = null;
-            let statementError = null;
-            const txMethod = isReadOnly && typeof db.readTransaction === 'function'
-                ? db.readTransaction.bind(db)
-                : db.transaction.bind(db);
-
-            txMethod(
-                tx => {
-                    try {
-                        tx.executeSql(
-                            sql,
-                            safeParams,
-                            (_, result) => {
-                                queryResult = result;
-                                if (shouldAudit) {
-                                    const tableMatch = upperSql.match(/(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|FROM)\s+([a-zA-Z0-9_]+)/);
-                                    const table = tableMatch ? tableMatch[1] : 'UNKNOWN';
-                                    if (!AUDIT_EXCLUDED_TABLES.has(table)) {
-                                        const action = upperSql.startsWith('INSERT') ? 'INSERT' : upperSql.startsWith('UPDATE') ? 'UPDATE' : 'DELETE';
-                                        tx.executeSql(
-                                            'INSERT INTO audit_logs (usuario_uuid, acao, tabela, detalhes, data) VALUES (?, ?, ?, ?, ?)',
-                                            [currentUserUuid, action, table, `SQL: ${sql.substring(0, 100)}...`, new Date().toISOString()],
-                                            null,
-                                            () => false
-                                        );
-                                    }
-                                }
-                            },
-                            (_, error) => {
-                                statementError = error;
-                                if (__DEV__) {
-                                    console.log('⚠️ Aviso SQL Interno:', sql, error.message);
-                                }
-                                return true; // Aborta a transação em caso de erro
-                            }
-                        );
-                    } catch (syncErr) {
-                        statementError = syncErr;
-                    }
-                },
-                txError => {
-                    reject(statementError || txError);
-                },
-                () => {
-                    if (statementError) {
-                        reject(statementError);
-                    } else {
-                        resolve(queryResult);
-                    }
-                }
-            );
-        }),
-        sql
-    );
+    });
 };
 
 // Executa múltiplas operações SQL na mesma transação atômica, resolvendo apenas após o commit real
 export const executeTransaction = (callback) => {
-    return withSqlTimeout(
-        new Promise((resolve, reject) => {
-            if (!db) {
-                reject(new Error('Banco não inicializado'));
-                return;
-            }
-            let callbackResult;
-            let callbackError = null;
-            db.transaction(
-                tx => {
-                    try {
-                        callbackResult = callback(tx);
-                    } catch (err) {
-                        callbackError = err;
-                    }
-                },
-                txError => reject(callbackError || txError),
-                () => {
-                    if (callbackError) {
-                        reject(callbackError);
-                    } else {
-                        resolve(callbackResult);
-                    }
+    return enqueueSqlOp(() =>
+        withSqlTimeout(
+            new Promise((resolve, reject) => {
+                if (!db) {
+                    reject(new Error('Banco não inicializado'));
+                    return;
                 }
-            );
-        }),
-        'TRANSACTION'
+                let callbackResult;
+                let callbackError = null;
+                db.transaction(
+                    tx => {
+                        try {
+                            callbackResult = callback(tx);
+                        } catch (err) {
+                            callbackError = err;
+                        }
+                    },
+                    txError => reject(callbackError || txError),
+                    () => {
+                        if (callbackError) {
+                            reject(callbackError);
+                        } else {
+                            resolve(callbackResult);
+                        }
+                    }
+                );
+            }),
+            'TRANSACTION'
+        )
     );
 };
 
@@ -282,6 +300,11 @@ export const initDB = async () => {
         try {
             db = SQLite.openDatabase('agrogb_mobile.db');
             console.log('✅ Banco de dados aberto (SDK 50)');
+            try {
+                await executeQuery('PRAGMA busy_timeout = 3000', [], { skipAudit: true });
+            } catch (_) {
+                // Opcional conforme suporte da plataforma/mock
+            }
             await createTables();
             try {
                 await runMigrationV1Bloco2();

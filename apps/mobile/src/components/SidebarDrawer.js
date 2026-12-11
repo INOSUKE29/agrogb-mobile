@@ -115,7 +115,7 @@ export default function SidebarDrawer({ visible, onClose, navigation: navigation
 
         try {
             const farmRes = await executeQuery(
-                'SELECT nome FROM farms WHERE is_deleted IS NULL OR is_deleted = 0 ORDER BY id ASC LIMIT 1'
+                'SELECT nome FROM farms WHERE is_deleted IS NULL OR is_deleted = 0 ORDER BY rowid ASC LIMIT 1'
             );
             if (farmRes?.rows?.length > 0 && farmRes.rows.item(0)?.nome) {
                 setFarmName(farmRes.rows.item(0).nome);

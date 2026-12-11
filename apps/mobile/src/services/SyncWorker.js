@@ -123,6 +123,22 @@ class SyncWorkerService {
                 );
         const nowIso = new Date().toISOString();
 
+        // Remove eventuais stubs mínimos gerados por trigger para evitar duplicidade na fila
+        if (recordKey) {
+            const cleanId = String(recordKey).replace(/"/g, '');
+            const stubUuidJson = `{"uuid":"${cleanId}"}`;
+            const stubIdJson = `{"id":"${cleanId}"}`;
+            try {
+                await executeQuery(
+                    "DELETE FROM sync_outbox WHERE tabela = ? AND registro_uuid = ? AND status = 'PENDENTE' AND (payload_json IS NULL OR payload_json = ? OR payload_json = ?)",
+                    [safeTable, recordKey, stubUuidJson, stubIdJson],
+                    { skipAudit: true }
+                );
+            } catch (_) {
+                // Melhor esforço: prossegue com enfileiramento completo
+            }
+        }
+
         await executeQuery(
             "INSERT INTO sync_outbox (uuid, tabela, acao, registro_uuid, payload_json, status, tentativas, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', 0, ?)",
             [outboxUuid, safeTable, action, recordKey, payloadObj, nowIso],
