@@ -1,40 +1,45 @@
 import { executeQuery, genericUpsert } from '../database/database';
-import { syncTable } from './supabase';
+import { SyncWorker } from './SyncWorker';
 import { ManejoService } from './ManejoService';
 import 'react-native-get-random-values';
 import { v4 as uuidv4 } from 'uuid';
 
 export const RecommendationService = {
     /**
-     * Cria uma nova recomendação técnica offline-first e sincroniza com a nuvem
+     * Cria uma nova recomendação técnica offline-first (alinhada ao schema SQLite v2) e enfileira na outbox
      */
     createRecommendation: async (rec) => {
         try {
             const uuid = rec.uuid || uuidv4();
+            const now = new Date().toISOString();
+            const scheduledDate = rec.scheduled_date || now.split('T')[0];
+            const applicationType = rec.application_type || rec.recipe_type || 'GOTEJO';
+            const recipeDataString =
+                typeof rec.recipe_data === 'string'
+                    ? rec.recipe_data
+                    : JSON.stringify(rec.recipe_data || []);
+
             const newRec = {
                 uuid,
-                agronomist_id: rec.agronomist_id,
-                client_id: rec.client_id,
-                farm_id: rec.farm_id || null,
-                field_id: rec.field_id || null,
-                planting_id: rec.planting_id || null,
-                recipe_type: rec.recipe_type || 'GOTEJO', // GOTEJO ou FOLIAR
-                recipe_data: typeof rec.recipe_data === 'string' ? rec.recipe_data : JSON.stringify(rec.recipe_data),
-                notes: rec.notes || '',
-                status: rec.status || 'PENDING', // PENDING, APPLIED, CANCELLED
+                agronomist_id: rec.agronomist_id || null,
+                client_id: rec.client_id || 'unknown-client',
+                farm_uuid: rec.farm_uuid || rec.farm_id || 'default-farm',
+                field_uuid: rec.field_uuid || rec.field_id || 'default-field',
+                planting_uuid: rec.planting_uuid || rec.planting_id || null,
+                title: rec.title || `Recomendação ${applicationType}`,
+                description: rec.description ?? rec.notes ?? '',
+                application_type: applicationType,
+                recipe_data: recipeDataString,
+                scheduled_date: scheduledDate,
+                status: rec.status || 'PENDING', // DRAFT, PENDING, APPLIED, CANCELLED
                 source_platform: 'mobile',
                 sync_status: 0,
-                last_updated: new Date().toISOString()
+                is_deleted: 0,
+                last_updated: now,
             };
 
             await genericUpsert('recommendations', newRec);
-
-            // Tenta sincronizar com Supabase em background
-            try {
-                await syncTable('recommendations');
-            } catch (syncErr) {
-                console.log('⚠️ Sincronização em background agendada:', syncErr.message);
-            }
+            await SyncWorker.enqueue('recommendations', 'INSERT', uuid, newRec);
 
             return { success: true, uuid };
         } catch (e) {
@@ -49,24 +54,24 @@ export const RecommendationService = {
     getRecommendations: async (userUuid, role) => {
         try {
             let sql = `
-                SELECT r.*, 
-                       u.nome_completo as agronomist_name, 
+                SELECT r.*,
+                       u.nome_completo as agronomist_name,
                        c.nome_completo as client_name,
                        fi.nome as field_name,
                        p.cultura as planting_culture
                 FROM recommendations r
                 LEFT JOIN usuarios u ON r.agronomist_id = u.uuid
                 LEFT JOIN usuarios c ON r.client_id = c.uuid
-                LEFT JOIN fields fi ON r.field_id = fi.uuid
-                LEFT JOIN plantio p ON r.planting_id = p.uuid
-                WHERE r.is_deleted = 0
+                LEFT JOIN fields fi ON r.field_uuid = fi.uuid
+                LEFT JOIN plantings p ON r.planting_uuid = p.uuid
+                WHERE (r.is_deleted = 0 OR r.is_deleted IS NULL)
             `;
             const params = [];
 
             if (role === 'AGRONOMO') {
                 sql += ' AND r.agronomist_id = ?';
                 params.push(userUuid);
-            } else if (role === 'CLIENTE') {
+            } else if (role === 'CLIENTE' || role === 'AGRICULTOR' || role === 'PRODUTOR') {
                 sql += ' AND r.client_id = ?';
                 params.push(userUuid);
             }
@@ -77,10 +82,9 @@ export const RecommendationService = {
             const rows = [];
             for (let i = 0; i < res.rows.length; i++) {
                 const item = res.rows.item(i);
-                // Converte recipe_data de JSON string para objeto JS
                 try {
                     item.recipe_data = JSON.parse(item.recipe_data);
-                } catch (parseErr) {
+                } catch {
                     item.recipe_data = [];
                 }
                 rows.push(item);
@@ -97,55 +101,69 @@ export const RecommendationService = {
      */
     updateRecommendationStatus: async (uuid, status) => {
         try {
-            const validStatus = ['PENDING', 'APPLIED', 'CANCELLED'];
+            const validStatus = ['DRAFT', 'PENDING', 'APPLIED', 'CANCELLED'];
             if (!validStatus.includes(status)) {
                 throw new Error('Status de recomendação inválido.');
             }
 
+            const now = new Date().toISOString();
             await executeQuery(
                 `UPDATE recommendations SET status = ?, sync_status = 0, last_updated = ? WHERE uuid = ?`,
-                [status, new Date().toISOString(), uuid]
+                [status, now, uuid]
             );
+            await SyncWorker.enqueue('recommendations', 'UPDATE', uuid, {
+                uuid,
+                status,
+                last_updated: now,
+            });
 
-            // AUTO-EXECUÇÃO DO MANEJO
             if (status === 'APPLIED') {
                 try {
                     const resRec = await executeQuery('SELECT * FROM recommendations WHERE uuid = ?', [uuid]);
                     if (resRec.rows.length > 0) {
                         const rec = resRec.rows.item(0);
                         let recipeData = [];
-                        try { recipeData = typeof rec.recipe_data === 'string' ? JSON.parse(rec.recipe_data) : rec.recipe_data; } catch(e){}
-                        
-                        // Pegar a area_hectares do talhao
+                        try {
+                            recipeData = typeof rec.recipe_data === 'string' ? JSON.parse(rec.recipe_data) : rec.recipe_data;
+                        } catch {
+                            recipeData = [];
+                        }
+                        if (!Array.isArray(recipeData)) recipeData = [];
+
                         let areaHectares = 1;
-                        if (rec.field_id) {
-                            const resT = await executeQuery('SELECT area_hectares FROM talhoes WHERE uuid = ?', [rec.field_id]);
-                            if (resT.rows.length > 0) {
-                                areaHectares = parseFloat(resT.rows.item(0).area_hectares) || 1;
+                        const fieldKey = rec.field_uuid || rec.field_id;
+                        if (fieldKey) {
+                            try {
+                                const resField = await executeQuery('SELECT area FROM fields WHERE uuid = ? LIMIT 1', [fieldKey]);
+                                if (resField?.rows?.length > 0) {
+                                    areaHectares = parseFloat(resField.rows.item(0).area) || 1;
+                                }
+                            } catch {
+                                try {
+                                    const resT = await executeQuery('SELECT area_ha FROM talhoes WHERE uuid = ? LIMIT 1', [fieldKey]);
+                                    if (resT?.rows?.length > 0) {
+                                        areaHectares = parseFloat(resT.rows.item(0).area_ha) || 1;
+                                    }
+                                } catch {
+                                    areaHectares = 1;
+                                }
                             }
                         }
 
-                        // Para cada item da receita, lançar o Manejo
                         for (const item of recipeData) {
-                            const produtoNome = item.product || '';
+                            const produtoNome = item.product || item.name || '';
                             const dose = parseFloat(item.dosage) || 0;
-                            
-                            let precoUnitario = 0;
-                            const resCat = await executeQuery('SELECT preco_unitario FROM cadastro WHERE nome_comercial = ? AND is_deleted = 0 LIMIT 1', [produtoNome.toUpperCase()]);
-                            if (resCat.rows.length > 0) {
-                                precoUnitario = parseFloat(resCat.rows.item(0).preco_unitario) || 0;
-                            }
 
                             const manejoObj = {
-                                talhao_uuid: rec.field_id,
+                                talhao_uuid: fieldKey,
                                 produto_nome: produtoNome,
-                                praga_alvo: `PRESCRIÇÃO ${rec.recipe_type}`,
+                                praga_alvo: `PRESCRIÇÃO ${rec.application_type || 'TECNICA'}`,
                                 dose_ha: dose,
                                 volume_calda_l: 0,
-                                carencia_dias: 7, 
+                                carencia_dias: 7,
                                 area_hectares: areaHectares,
-                                preco_unitario: precoUnitario,
-                                data: new Date().toISOString().split('T')[0]
+                                preco_unitario: 0,
+                                data: now.split('T')[0],
                             };
 
                             await ManejoService.registrarManejo(manejoObj);
@@ -156,17 +174,10 @@ export const RecommendationService = {
                 }
             }
 
-            // Tenta sincronizar com o Supabase imediatamente
-            try {
-                await syncTable('recommendations');
-            } catch (syncErr) {
-                console.log('⚠️ Sincronismo em background agendado:', syncErr.message);
-            }
-
             return { success: true };
         } catch (e) {
-            console.log('Erro ao atualizar recomendação:', e.message || e);
+            console.log('Erro ao atualizar status da recomendação:', e.message || e);
             return { success: false, error: e.message };
         }
-    }
+    },
 };

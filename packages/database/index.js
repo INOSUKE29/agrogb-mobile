@@ -3,14 +3,26 @@ import 'react-native-url-polyfill/auto';
 import { createClient } from '@supabase/supabase-js';
 import { executeQuery } from '../database/database';
 
-// ⚠️ CHAVES REAIS DO SUPABASE (RECUPERADAS HISTORICAMENTE) ⚠️
-const SUPABASE_URL = 'https://uklygrvibmiknwarzqap.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_6e3KZkbHgcfd_-xaOeIBLA_2AJeN9Ew';
+const SUPABASE_URL = String(
+    process.env.EXPO_PUBLIC_SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL ||
+    process.env.SUPABASE_URL ||
+    ''
+).trim();
+const SUPABASE_ANON_KEY = String(
+    process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    ''
+).trim();
 
 let supabaseInstance = null;
 
 export const getSupabase = () => {
     if (!supabaseInstance) {
+        if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+            throw new Error('[AgroGB @agrogb/database] Variáveis SUPABASE_URL e SUPABASE_ANON_KEY não configuradas.');
+        }
         const AsyncStorage = require('@react-native-async-storage/async-storage').default;
         supabaseInstance = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
             auth: {

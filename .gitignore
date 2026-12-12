@@ -38,3 +38,4 @@ apps/mobile/index.android.bundle
 apps/mobile/deprecated_v1_backup.zip
 apps/mobile/src/lint_report.json
 apps/mobile/keystore_base64.txt
+supabase/.temp/

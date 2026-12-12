@@ -878,7 +878,7 @@ export default function OnboardingProfileScreen({ navigation }) {
                     const goHome = alertConfig.shouldNavigateHome;
                     setAlertConfig((prev) => ({ ...prev, visible: false }));
                     if (goHome) {
-                        navigation.replace('Home');
+                        navigation.replace('Dashboard');
                     }
                 }}
             />

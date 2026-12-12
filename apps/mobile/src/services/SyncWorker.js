@@ -10,6 +10,8 @@ import {
 
 const STORAGE_BUCKET_MIDIAS = 'midias_monitoramento';
 const MAX_SYNC_ATTEMPTS = 5;
+// Fatia 2: backoff exponencial em segundos (30s, 2m, 5m, 15m)
+const RETRY_BACKOFF_SECONDS = [30, 120, 300, 900];
 
 // Tabelas no Supabase cuja coluna is_deleted é BOOLEAN em vez de INTEGER (0/1)
 const BOOLEAN_IS_DELETED_TABLES = new Set(SHARED_BOOLEAN_IS_DELETED_TABLES);
@@ -42,6 +44,7 @@ export const ALLOWED_SYNC_TABLES = new Set([
     'v2_analise_solo',
     'v2_notifications',
     'v2_maquinas',
+    'technical_visits',
 ]);
 
 export { isFinancialTable };
@@ -172,19 +175,31 @@ class SyncWorkerService {
         const nextAttempts = (Number(item.tentativas) || 0) + 1;
         const nextStatus = nextAttempts >= MAX_SYNC_ATTEMPTS ? 'FAILED' : 'PENDENTE';
         const safeError = String(errorMessage || 'Erro desconhecido').slice(0, 500);
+        const backoffSec = RETRY_BACKOFF_SECONDS[Math.min(nextAttempts - 1, RETRY_BACKOFF_SECONDS.length - 1)] || 30;
+        const nextRetryIso = nextStatus === 'PENDENTE'
+            ? new Date(Date.now() + backoffSec * 1000).toISOString()
+            : null;
 
         try {
             await executeQuery(
-                'UPDATE sync_outbox SET tentativas = ?, status = ?, last_error = ? WHERE uuid = ?',
-                [nextAttempts, nextStatus, safeError, item.uuid],
+                'UPDATE sync_outbox SET tentativas = ?, status = ?, last_error = ?, next_retry_at = ? WHERE uuid = ?',
+                [nextAttempts, nextStatus, safeError, nextRetryIso, item.uuid],
                 { skipAudit: true }
             );
         } catch (_) {
-            await executeQuery(
-                'UPDATE sync_outbox SET tentativas = ?, status = ? WHERE uuid = ?',
-                [nextAttempts, nextStatus, item.uuid],
-                { skipAudit: true }
-            );
+            try {
+                await executeQuery(
+                    'UPDATE sync_outbox SET tentativas = ?, status = ?, last_error = ? WHERE uuid = ?',
+                    [nextAttempts, nextStatus, safeError, item.uuid],
+                    { skipAudit: true }
+                );
+            } catch (__) {
+                await executeQuery(
+                    'UPDATE sync_outbox SET tentativas = ?, status = ? WHERE uuid = ?',
+                    [nextAttempts, nextStatus, item.uuid],
+                    { skipAudit: true }
+                );
+            }
         }
 
         if (nextStatus === 'FAILED') {
@@ -291,6 +306,131 @@ class SyncWorkerService {
                 ? (payload.id || item.registro_uuid || payload.uuid)
                 : (item.registro_uuid || payload.uuid || payload.id);
 
+        if (normalizedTable === 'usuarios') {
+            // Tabela local `usuarios` é espelho de `profiles` no Supabase; stubs gerados por cache de login não devem falhar
+            const profileId = payload.id || recordKey || authContext?.userId;
+            const hasEditableFields = Boolean(payload?.nome_completo || payload?.telefone || payload?.endereco);
+            if (hasEditableFields && profileId && (!authContext?.userId || profileId === authContext.userId)) {
+                const profileRecord = {
+                    id: profileId,
+                    ...(payload.nome_completo ? { nome_completo: payload.nome_completo } : {}),
+                    ...(payload.telefone ? { telefone: payload.telefone } : {}),
+                    ...(payload.endereco ? { endereco: payload.endereco } : {}),
+                    updated_at: payload.last_updated || new Date().toISOString(),
+                };
+                const { error } = await supabase
+                    .from('profiles')
+                    .upsert(profileRecord, { onConflict: 'id' });
+                if (error) {
+                    throw new Error(`Erro no ${action} (usuarios->profiles): ${error.message}`);
+                }
+            }
+            if (profileId) {
+                try {
+                    await executeQuery(
+                        'UPDATE usuarios SET sync_status = 1 WHERE uuid = ?',
+                        [profileId],
+                        { skipAudit: true }
+                    );
+                } catch (_) {
+                    // Ignora caso registro local não exista mais
+                }
+            }
+            await executeQuery(
+                "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL, last_error = NULL WHERE uuid = ?",
+                [item.uuid],
+                { skipAudit: true }
+            );
+            return;
+        }
+
+        if (normalizedTable === 'colheitas') {
+            if (!recordKey) {
+                throw new Error('Colheita sem UUID válido para sincronização.');
+            }
+            const nowIso = new Date().toISOString();
+
+            if (action === 'SOFT_DELETE' || action === 'DELETE') {
+                const { error } = await supabase
+                    .from('v2_monitoramentos')
+                    .update({ is_deleted: 1, last_updated: nowIso })
+                    .eq('uuid', recordKey);
+
+                if (error) {
+                    throw new Error(`Erro no SOFT_DELETE (colheitas->v2_monitoramentos): ${error.message}`);
+                }
+            } else {
+                let source = { ...payload };
+                // Se o item veio de stub mínimo do trigger SQLite, hidrata do banco local
+                if ((!source.cultura || !source.produto) && recordKey) {
+                    try {
+                        const localRes = await executeQuery(
+                            'SELECT * FROM colheitas WHERE uuid = ? LIMIT 1',
+                            [recordKey],
+                            { skipAudit: true }
+                        );
+                        if (localRes?.rows?.length > 0) {
+                            source = { ...localRes.rows.item(0), ...source };
+                        }
+                    } catch (_) {
+                        // Prossegue com payload disponível
+                    }
+                }
+
+                const dateStr = String(source.data || nowIso).slice(0, 10);
+                const harvestMeta = {
+                    cultura: String(source.cultura || 'COLHEITA').toUpperCase(),
+                    produto: String(source.produto || 'PRODUTO').toUpperCase(),
+                    quantidade: Number(source.quantidade) || 0,
+                    congelado: Number(source.congelado) || 0,
+                    descarte: Number(source.descarte) || 0,
+                    observacao: String(source.observacao || '').toUpperCase(),
+                    data: dateStr,
+                };
+
+                const monitoramentoRecord = {
+                    uuid: recordKey,
+                    user_id: authContext?.userId || undefined,
+                    usuario_id: authContext?.userId || '',
+                    status: 'COLHEITA',
+                    nivel_confianca: 'VALIDADO',
+                    observacao_usuario: JSON.stringify(harvestMeta),
+                    data: source.data || nowIso,
+                    criado_em: source.last_updated || nowIso,
+                    last_updated: source.last_updated || nowIso,
+                    is_deleted: toBooleanFlag(source.is_deleted) ? 1 : 0,
+                };
+
+                const { error } = await supabase
+                    .from('v2_monitoramentos')
+                    .upsert(monitoramentoRecord, { onConflict: 'uuid' });
+
+                if (error) {
+                    throw new Error(`Erro no ${action} (colheitas->v2_monitoramentos): ${error.message}`);
+                }
+            }
+
+            try {
+                await executeQuery(
+                    'UPDATE colheitas SET sync_status = 1 WHERE uuid = ?',
+                    [recordKey],
+                    { skipAudit: true }
+                );
+            } catch (tableErr) {
+                console.warn(
+                    '[SyncWorker] Aviso ao atualizar sync_status em colheitas:',
+                    tableErr?.message || tableErr
+                );
+            }
+
+            await executeQuery(
+                "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL, last_error = NULL WHERE uuid = ?",
+                [item.uuid],
+                { skipAudit: true }
+            );
+            return;
+        }
+
         if (normalizedTable === 'profiles') {
             const profileId = payload.id || recordKey || authContext?.userId;
             if (!profileId || (authContext?.userId && profileId !== authContext.userId)) {
@@ -332,7 +472,36 @@ class SyncWorkerService {
             return;
         }
 
-        const recordPayload = recordKey ? { ...payload, [pkCol]: recordKey } : { ...payload };
+        let hydratedPayload = payload || {};
+        const payloadKeys = Object.keys(hydratedPayload);
+        const isStubPayload =
+            payloadKeys.length === 0 ||
+            payloadKeys.every((key) => key === 'uuid' || key === 'id');
+
+        if (isStubPayload && recordKey && action !== 'SOFT_DELETE' && action !== 'DELETE') {
+            try {
+                const localRes = await executeQuery(
+                    `SELECT * FROM ${normalizedTable} WHERE ${pkCol} = ? LIMIT 1`,
+                    [recordKey],
+                    { skipAudit: true }
+                );
+                if (localRes?.rows?.length > 0) {
+                    const localRow = localRes.rows.item(0);
+                    const { sync_status: _localSyncStatus, ...restRow } = localRow || {};
+                    if (pkCol === 'uuid' && typeof restRow.id === 'number') {
+                        delete restRow.id;
+                    }
+                    hydratedPayload = { ...restRow, ...hydratedPayload };
+                }
+            } catch (hydrateErr) {
+                console.warn(
+                    `[SyncWorker] Falha ao hidratar payload stub (${normalizedTable}/${recordKey}):`,
+                    hydrateErr?.message || hydrateErr
+                );
+            }
+        }
+
+        const recordPayload = recordKey ? { ...hydratedPayload, [pkCol]: recordKey } : { ...hydratedPayload };
 
         // Converte is_deleted para booleano em tabelas tipadas como BOOLEAN (INSERT, UPDATE e SOFT_DELETE)
         if (BOOLEAN_IS_DELETED_TABLES.has(normalizedTable) && 'is_deleted' in recordPayload) {
@@ -429,7 +598,7 @@ class SyncWorkerService {
     async retryFailedItems() {
         try {
             await executeQuery(
-                "UPDATE sync_outbox SET status = 'PENDENTE', tentativas = 0, last_error = NULL WHERE status = 'FAILED'",
+                "UPDATE sync_outbox SET status = 'PENDENTE', tentativas = 0, last_error = NULL, next_retry_at = NULL WHERE status = 'FAILED'",
                 [],
                 { skipAudit: true }
             );
@@ -437,14 +606,23 @@ class SyncWorkerService {
         } catch (_) {
             try {
                 await executeQuery(
-                    "UPDATE sync_outbox SET status = 'PENDENTE', tentativas = 0 WHERE status = 'FAILED'",
+                    "UPDATE sync_outbox SET status = 'PENDENTE', tentativas = 0, last_error = NULL WHERE status = 'FAILED'",
                     [],
                     { skipAudit: true }
                 );
                 return true;
-            } catch (error) {
-                console.error('[SyncWorker] Erro ao reabilitar itens FAILED:', error?.message || error);
-                return false;
+            } catch (__) {
+                try {
+                    await executeQuery(
+                        "UPDATE sync_outbox SET status = 'PENDENTE', tentativas = 0 WHERE status = 'FAILED'",
+                        [],
+                        { skipAudit: true }
+                    );
+                    return true;
+                } catch (error) {
+                    console.error('[SyncWorker] Erro ao reabilitar itens FAILED:', error?.message || error);
+                    return false;
+                }
             }
         }
     }
@@ -473,9 +651,16 @@ class SyncWorkerService {
                 return summary;
             }
 
+            const nowIso = new Date().toISOString();
             for (let i = 0; i < res.rows.length; i++) {
                 const item = res.rows.item(i);
                 const normalizedTable = String(item.tabela || '').trim().toLowerCase();
+
+                // Fatia 2: respeita janela de backoff (next_retry_at) antes de reprocessar item
+                if (item.next_retry_at && String(item.next_retry_at) > nowIso) {
+                    summary.skipped++;
+                    continue;
+                }
 
                 // Validação contra allowlist antes de qualquer operação remota ou SQL local
                 if (!isAllowedSyncTable(normalizedTable)) {

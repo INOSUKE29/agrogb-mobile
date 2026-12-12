@@ -47,7 +47,7 @@ import logo from '../../assets/logo.png';
 export default function DashboardLayout() {
     const navigate = useNavigate();
     const location = useLocation();
-    const { user, role: contextRole, hasPermission, loading } = useAuth();
+    const { user, role: contextRole, activeMode, canSwitchMode, switchMode, linkOwnFarmAsSelf, hasPermission, loading } = useAuth();
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
     
     // NOVO: Estado do Simulador de Perfil (Role Sandbox)
@@ -56,6 +56,13 @@ export default function DashboardLayout() {
     const [showProfileMenu, setShowProfileMenu] = useState(false);
     const [showNotifications, setShowNotifications] = useState(false);
     const [selectedNotification, setSelectedNotification] = useState<AppNotification | null>(null);
+    const [globalSearch, setGlobalSearch] = useState('');
+
+    // Fecha menus flutuantes ao trocar de rota
+    useEffect(() => {
+        setShowNotifications(false);
+        setShowProfileMenu(false);
+    }, [location.pathname]);
     
     const { markAsRead, markAllAsRead, unreadCount, notifications } = useNotifications();
     const { title: customTitle } = useBreadcrumbs();
@@ -104,13 +111,17 @@ export default function DashboardLayout() {
                 }
             } else if (contextRole) {
                 // Fallback para role do profile caso as permissões granulares não estejam configuradas
-                setRealRole(contextRole.toUpperCase());
-                if (contextRole.toUpperCase() === 'CLIENTE') {
+                const upperRole = contextRole.toUpperCase();
+                if (upperRole === 'CLIENTE' || upperRole === 'AGRICULTOR') {
+                    setRealRole('CLIENTE');
                     setSimulatedRole('CLIENTE');
                     if (location.pathname === '/dashboard') navigate('/dashboard/cliente');
-                } else if (contextRole.toUpperCase() === 'AGRONOMO') {
+                } else if (upperRole === 'AGRONOMO') {
+                    setRealRole('AGRONOMO');
                     setSimulatedRole('AGRONOMO');
                     if (location.pathname === '/dashboard') navigate('/dashboard/agronomo');
+                } else {
+                    setRealRole(upperRole);
                 }
             }
         } else if (!user && location.pathname.startsWith('/dashboard')) {
@@ -153,6 +164,7 @@ export default function DashboardLayout() {
                 
                 { path: '/dashboard/cliente/vendas', label: 'Vendas', icon: Store, group: 'Comercial e Financeiro' },
                 { path: '/dashboard/cliente/compras', label: 'Compras', icon: ShoppingCart, group: 'Comercial e Financeiro' },
+                { path: '/dashboard/cliente/fornecedores', label: 'Fornecedores', icon: Users, group: 'Comercial e Financeiro' },
                 { path: '/dashboard/cliente/financeiro', label: 'Financeiro', icon: DollarSign, group: 'Comercial e Financeiro' },
 
                 { path: '/dashboard/cliente/estoque', label: 'Estoque', icon: Package, group: 'Logística e Suprimentos' },
@@ -401,14 +413,53 @@ export default function DashboardLayout() {
                         </div>
 
                     {/* BUSCA GLOBAL */}
-                    <div className="hidden lg:flex flex-1 max-w-md mx-6 relative">
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            const term = globalSearch.trim().toLowerCase();
+                            if (!term) return;
+                            const match = navItems.find(item => item.label.toLowerCase().includes(term));
+                            if (match) {
+                                navigate(match.path);
+                                setGlobalSearch('');
+                            }
+                        }}
+                        className="hidden lg:flex flex-1 max-w-md mx-6 relative"
+                    >
                         <Search className="w-4 h-4 text-[var(--color-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
                         <input 
-                            type="text" 
-                            placeholder="Buscar clientes, relatórios..." 
+                            type="text"
+                            value={globalSearch}
+                            onChange={(e) => setGlobalSearch(e.target.value)}
+                            placeholder={simulatedRole === 'CLIENTE' ? 'Buscar telas, estoque, relatórios...' : 'Buscar clientes, relatórios...'}
                             className="w-full bg-gray-100 dark:bg-[#1A1A1A] border border-[var(--color-border)] text-gray-900 dark:text-white text-sm rounded-full pl-10 pr-4 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all outline-none"
                         />
-                    </div>
+                        {globalSearch.trim() && (
+                            <div className="absolute left-0 right-0 top-full mt-2 rounded-2xl border border-[var(--color-border)] bg-white dark:bg-[#121212] shadow-2xl overflow-hidden z-50">
+                                {navItems.filter(item => item.label.toLowerCase().includes(globalSearch.trim().toLowerCase())).length === 0 ? (
+                                    <div className="p-3 text-xs text-[var(--color-muted)] text-center">Nenhum módulo encontrado para "{globalSearch}".</div>
+                                ) : (
+                                    navItems
+                                        .filter(item => item.label.toLowerCase().includes(globalSearch.trim().toLowerCase()))
+                                        .slice(0, 6)
+                                        .map(item => (
+                                            <button
+                                                key={item.path}
+                                                type="button"
+                                                onClick={() => {
+                                                    navigate(item.path);
+                                                    setGlobalSearch('');
+                                                }}
+                                                className="w-full px-4 py-2.5 text-left text-sm text-gray-900 dark:text-white hover:bg-white/10 flex items-center gap-2.5 cursor-pointer"
+                                            >
+                                                <item.icon className="w-4 h-4 text-[var(--color-primary)]" />
+                                                <span>{item.label}</span>
+                                            </button>
+                                        ))
+                                )}
+                            </div>
+                        )}
+                    </form>
 
                     <div className="flex items-center gap-4 sm:gap-6">
                         
@@ -467,9 +518,20 @@ export default function DashboardLayout() {
                                             })
                                         )}
                                     </div>
-                                    <div className="p-3 bg-black/20 text-center border-t border-[var(--color-border)] hover:bg-gray-100 dark:hover:bg-white/5 transition-colors cursor-pointer">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setShowNotifications(false);
+                                            if (simulatedRole === 'AGRONOMO') {
+                                                navigate('/dashboard/agronomo/notificacoes');
+                                            } else {
+                                                navigate('/dashboard/configuracoes');
+                                            }
+                                        }}
+                                        className="w-full p-3 bg-black/20 text-center border-t border-[var(--color-border)] hover:bg-gray-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                                    >
                                         <span className="text-sm text-[var(--color-muted)] font-medium">Ver todas as notificações</span>
-                                    </div>
+                                    </button>
                                 </div>
                             )}
                         </div>
@@ -512,6 +574,41 @@ export default function DashboardLayout() {
                                         <p className="text-xs text-[var(--color-muted)] mt-1">Nível: {simulatedRole || 'Admin'}</p>
                                     </div>
                                     <div className="p-2">
+                                        {canSwitchMode && (
+                                            <>
+                                                <button
+                                                    onClick={async () => {
+                                                        const target = activeMode === 'AGRONOMO' ? 'PRODUTOR' : 'AGRONOMO';
+                                                        try {
+                                                            await switchMode(target);
+                                                            setSimulatedRole(target === 'AGRONOMO' ? 'AGRONOMO' : 'CLIENTE');
+                                                            setShowProfileMenu(false);
+                                                            navigate(target === 'AGRONOMO' ? '/dashboard/agronomo' : '/dashboard/cliente');
+                                                        } catch (err) {
+                                                            console.error('Erro ao alternar modo:', err);
+                                                        }
+                                                    }}
+                                                    className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-semibold text-emerald-500 hover:bg-emerald-500/10 rounded-lg transition-colors mb-1"
+                                                >
+                                                    <Sprout className="w-4 h-4" />
+                                                    {activeMode === 'AGRONOMO' ? 'Ir para Modo Produtor' : 'Ir para Modo Agrônomo'}
+                                                </button>
+                                                <button
+                                                    onClick={async () => {
+                                                        try {
+                                                            await linkOwnFarmAsSelf();
+                                                            setShowProfileMenu(false);
+                                                        } catch (err) {
+                                                            console.error('Erro ao vincular própria fazenda:', err);
+                                                        }
+                                                    }}
+                                                    className="w-full flex items-center gap-3 px-3 py-2.5 text-xs font-medium text-blue-400 hover:bg-blue-400/10 rounded-lg transition-colors mb-1"
+                                                >
+                                                    <Leaf className="w-4 h-4" />
+                                                    Atender Própria Fazenda (Mesma Pessoa)
+                                                </button>
+                                            </>
+                                        )}
                                         <Link 
                                             to="/dashboard/configuracoes" 
                                             onClick={() => setShowProfileMenu(false)}

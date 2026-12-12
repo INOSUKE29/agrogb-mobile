@@ -3,8 +3,11 @@ import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, TextInput, Scro
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { supabase } from '../../services/supabaseClient';
 import { sendPushNotification } from '../../services/notificationService';
+import { RecommendationService } from '../../services/RecommendationService';
+import { useAuth } from '../../context/AuthContext';
 
 export default function CreateRecommendationScreen({ route, navigation }) {
+    const { user } = useAuth();
     const { clientId, clientName, recommendationId } = route.params || {};
 
     const [farm, setFarm] = useState('');
@@ -54,32 +57,43 @@ export default function CreateRecommendationScreen({ route, navigation }) {
     };
 
     const handleSave = async (isDraft = false) => {
-        if (!talhao || !cultura || products.length === 0 || !farmId) {
-            Alert.alert('Atenção', 'Preencha Talhão, Cultura e adicione ao menos um produto. O cliente precisa ter uma fazenda cadastrada.');
+        if (!talhao || !cultura || products.length === 0) {
+            Alert.alert('Atenção', 'Preencha Talhão, Cultura e adicione ao menos um produto.');
             return;
         }
 
         try {
             setSaving(true);
-            const { data: sessionData } = await supabase.auth.getSession();
-            const agronomistId = sessionData?.session?.user?.id;
-            
-            if (!agronomistId) throw new Error("Usuário não autenticado.");
+            let agronomistId = user?.id || null;
+            if (!agronomistId) {
+                const { data: sessionData } = await supabase.auth.getSession();
+                agronomistId = sessionData?.session?.user?.id || null;
+            }
+            if (!agronomistId) throw new Error('Usuário não autenticado.');
 
-            const { error } = await supabase.from('recommendations').insert([{
+            const result = await RecommendationService.createRecommendation({
                 agronomist_id: agronomistId,
                 client_id: clientId,
-                farm_id: farmId,
+                farm_uuid: farmId || `farm_${clientId}`,
+                field_uuid: talhao,
                 title: `Recomendação ${cultura} - ${talhao}`,
-                description: JSON.stringify({ products, instructions }),
-                status: isDraft ? 'DRAFT' : 'PENDING'
-            }]);
+                description: instructions || '',
+                application_type: 'PRESCRICAO',
+                recipe_data: products,
+                status: isDraft ? 'DRAFT' : 'PENDING',
+            });
 
-            if (error) throw error;
+            if (!result?.success) {
+                throw new Error(result?.error || 'Falha ao salvar recomendação offline.');
+            }
 
-            Alert.alert('Sucesso', isDraft ? 'Rascunho salvo!' : 'Recomendação enviada para o produtor!', [
-                { text: 'OK', onPress: () => navigation.goBack() }
-            ]);
+            Alert.alert(
+                'Sucesso',
+                isDraft
+                    ? 'Rascunho salvo localmente!'
+                    : 'Recomendação salva e enfileirada para o produtor!',
+                [{ text: 'OK', onPress: () => navigation.goBack() }]
+            );
 
             if (!isDraft) {
                 try {
@@ -87,10 +101,12 @@ export default function CreateRecommendationScreen({ route, navigation }) {
                     if (clientProfile?.expo_push_token) {
                         await sendPushNotification(clientProfile.expo_push_token, 'Nova Receita Recebida! 📝', `Nova recomendação para ${cultura} no ${talhao}.`);
                     }
-                } catch (e) { }
+                } catch {
+                    // Push é best-effort quando estiver online
+                }
             }
         } catch (error) {
-            Alert.alert('Erro', 'Falha ao salvar a recomendação.');
+            Alert.alert('Erro', error?.message || 'Falha ao salvar a recomendação.');
         } finally {
             setSaving(false);
         }

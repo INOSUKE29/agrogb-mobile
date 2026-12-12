@@ -797,6 +797,34 @@ const createTables = async () => {
                 FOREIGN KEY(farm_uuid) REFERENCES farms(uuid) ON DELETE CASCADE,
                 FOREIGN KEY(field_uuid) REFERENCES fields(uuid) ON DELETE CASCADE,
                 FOREIGN KEY(planting_uuid) REFERENCES plantings(uuid) ON DELETE SET NULL
+            );`,
+            // Fatia 3: Visitas técnicas offline-first do Agrônomo
+            `CREATE TABLE IF NOT EXISTS technical_visits (
+                uuid TEXT PRIMARY KEY,
+                agronomist_id TEXT,
+                client_id TEXT,
+                client_name TEXT,
+                farm_name TEXT,
+                visit_date TEXT NOT NULL,
+                visit_time TEXT,
+                notes TEXT,
+                status TEXT DEFAULT 'PENDENTE',
+                sync_status INTEGER DEFAULT 0,
+                is_deleted INTEGER DEFAULT 0,
+                last_updated TEXT NOT NULL
+            );`,
+            // Fatia 3: Cache local da carteira de clientes do Agrônomo para uso em campo offline
+            `CREATE TABLE IF NOT EXISTS agronomist_clients_cache (
+                client_id TEXT PRIMARY KEY,
+                link_id TEXT,
+                agronomist_id TEXT,
+                name TEXT,
+                phone TEXT,
+                farm_name TEXT,
+                hectares REAL DEFAULT 0,
+                status TEXT DEFAULT 'ACTIVE',
+                link_type TEXT DEFAULT 'CLIENT',
+                last_updated TEXT NOT NULL
             );`
         ];
 
@@ -804,28 +832,11 @@ const createTables = async () => {
             await executeQuery(query);
         }
 
-        // Inserir Admin padrão se não existir (Paridade com Desktop)
+        // Segurança (Fatia 1): remover qualquer backdoor local legado ADMIN com senha em texto puro
         try {
-            const adminCount = await executeQuery("SELECT COUNT(*) as c FROM usuarios WHERE usuario = 'ADMIN'");
-            if (adminCount.rows.item(0).c === 0) {
-                await executeQuery(
-                    `INSERT INTO usuarios (uuid, usuario, senha, nivel, is_deleted) VALUES (?, ?, ?, ?, ?)`,
-                    ['admin-default-uuid', 'ADMIN', '1234', 'ADM', 0]
-                );
-                console.log('✅ ADMIN padrão inserido com sucesso.');
-            } else {
-                // Garantir integridade do Admin existente
-                await executeQuery(
-                    `UPDATE usuarios SET senha = '1234', nivel = 'ADM', is_deleted = 0 WHERE usuario = 'ADMIN'`
-                );
-                // Garantir UUID do Admin se estiver nulo
-                await executeQuery(
-                    `UPDATE usuarios SET uuid = 'admin-default-uuid' WHERE usuario = 'ADMIN' AND (uuid IS NULL OR uuid = '')`
-                );
-                console.log('✅ ADMIN padrão atualizado e verificado.');
-            }
-        } catch (adminError) {
-            console.error('⚠️ Erro ao verificar/inserir ADMIN:', adminError);
+            await executeQuery("DELETE FROM usuarios WHERE usuario = 'ADMIN' AND senha = '1234'", [], { skipAudit: true });
+        } catch (adminCleanupErr) {
+            console.warn('⚠️ Aviso ao limpar seed legado ADMIN:', adminCleanupErr?.message || adminCleanupErr);
         }
 
         // MIGRATION: Migrações Individuais Seguras para 'usuarios' via PRAGMA
@@ -847,6 +858,14 @@ const createTables = async () => {
             if (!columns.includes('provider')) await executeQuery('ALTER TABLE usuarios ADD COLUMN provider TEXT DEFAULT "local"');
             if (!columns.includes('avatar_url')) await executeQuery('ALTER TABLE usuarios ADD COLUMN avatar_url TEXT');
             if (!columns.includes('role')) await executeQuery('ALTER TABLE usuarios ADD COLUMN role TEXT DEFAULT "CLIENTE"');
+            // Fatia 1: preparação local para conta única com perfis duplos
+            if (!columns.includes('is_producer')) await executeQuery('ALTER TABLE usuarios ADD COLUMN is_producer INTEGER DEFAULT 0');
+            if (!columns.includes('is_agronomist')) await executeQuery('ALTER TABLE usuarios ADD COLUMN is_agronomist INTEGER DEFAULT 0');
+            if (!columns.includes('active_mode')) await executeQuery('ALTER TABLE usuarios ADD COLUMN active_mode TEXT DEFAULT "PRODUTOR"');
+            if (!columns.includes('crea_numero')) await executeQuery('ALTER TABLE usuarios ADD COLUMN crea_numero TEXT');
+            if (!columns.includes('crea_uf')) await executeQuery('ALTER TABLE usuarios ADD COLUMN crea_uf TEXT');
+            if (!columns.includes('especialidade')) await executeQuery('ALTER TABLE usuarios ADD COLUMN especialidade TEXT');
+            if (!columns.includes('crea_status')) await executeQuery('ALTER TABLE usuarios ADD COLUMN crea_status TEXT DEFAULT "PENDING"');
         } catch (e) {
             console.error('⚠️ Erro crítico na migração da tabela usuarios:', e);
         }
@@ -937,11 +956,17 @@ const createTables = async () => {
                 observacao_usuario TEXT,
                 status TEXT DEFAULT 'RASCUNHO', -- RASCUNHO / CONFIRMADO
                 nivel_confianca TEXT DEFAULT 'TÉCNICO', -- INFORMATIVO / TÉCNICO / VALIDADO
+                severidade TEXT,
+                categoria TEXT,
                 geoloc TEXT, -- Latitude,Longitude
                 criado_em TEXT NOT NULL,
                 sync_status INTEGER DEFAULT 0,
+                is_deleted INTEGER DEFAULT 0,
                 last_updated TEXT NOT NULL
             )`);
+            try { await executeQuery('ALTER TABLE v2_monitoramentos ADD COLUMN severidade TEXT'); } catch (_) {}
+            try { await executeQuery('ALTER TABLE v2_monitoramentos ADD COLUMN categoria TEXT'); } catch (_) {}
+            try { await executeQuery('ALTER TABLE v2_monitoramentos ADD COLUMN is_deleted INTEGER DEFAULT 0'); } catch (_) {}
         } catch (e) { console.error('Erro table v2_monitoramentos', e); }
 
         // 2. MONITORAMENTO MÍDIA
@@ -1666,26 +1691,74 @@ export const deleteCultura = async (id) => {
 
 export const insertCliente = async (d) => {
     const now = new Date().toISOString();
-    await executeQuery(`INSERT INTO v2_clientes (id, nome, telefone, endereco, cpf_cnpj, observacao_interna, tipo_cliente, ativo, created_at, sync_status) VALUES (?, ?, ?, ?, ?, ?, 'CLIENTE', 1, ?, 'pending')`,
-        [d.uuid, up(d.nome), d.telefone, up(d.endereco), d.cpf_cnpj, up(d.observacao), now]);
-        
+    const recordUuid = d.uuid || d.id || uuidv4();
+    const nome = up(d.nome);
+    const telefone = d.telefone || '';
+    const endereco = up(d.endereco);
+    const cpfCnpj = d.cpf_cnpj || '';
+    const email = d.email || '';
+    const observacao = up(d.observacao);
+
+    await executeQuery(
+        `INSERT INTO v2_clientes (uuid, nome, telefone, cpf_cnpj, email, endereco, observacao, last_updated, sync_status, is_deleted)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+        [recordUuid, nome, telefone, cpfCnpj, email, endereco, observacao, now]
+    );
+
     const payload = JSON.stringify({
-        id: d.uuid, nome: up(d.nome), telefone: d.telefone, endereco: up(d.endereco), cpf_cnpj: d.cpf_cnpj, observacao_interna: up(d.observacao), tipo_cliente: 'CLIENTE', ativo: true
+        uuid: recordUuid,
+        nome,
+        telefone,
+        cpf_cnpj: cpfCnpj,
+        email,
+        endereco,
+        observacao,
+        tipo_cliente: 'CLIENTE',
+        ativo: 1,
+        is_deleted: 0,
+        last_updated: now,
     });
-    await executeQuery(`INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)`,
-        [d.uuid, 'v2_clientes', d.uuid, 'INSERT', payload, now]);
+    await executeQuery(
+        `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, tentativas, criado_em)
+         VALUES (?, ?, ?, ?, ?, 'PENDENTE', 0, ?)`,
+        [uuidv4(), 'v2_clientes', recordUuid, 'INSERT', payload, now],
+        { skipAudit: true }
+    );
 };
 
 export const updateCliente = async (d) => {
     const now = new Date().toISOString();
-    await executeQuery(`UPDATE v2_clientes SET nome = ?, telefone = ?, endereco = ?, cpf_cnpj = ?, observacao_interna = ?, updated_at = ?, sync_status = 'pending' WHERE id = ?`,
-        [up(d.nome), d.telefone, up(d.endereco), d.cpf_cnpj, up(d.observacao), now, d.uuid]);
-        
+    const recordUuid = d.uuid || d.id;
+    const nome = up(d.nome);
+    const telefone = d.telefone || '';
+    const endereco = up(d.endereco);
+    const cpfCnpj = d.cpf_cnpj || '';
+    const email = d.email || '';
+    const observacao = up(d.observacao);
+
+    await executeQuery(
+        `UPDATE v2_clientes
+         SET nome = ?, telefone = ?, cpf_cnpj = ?, email = ?, endereco = ?, observacao = ?, last_updated = ?, sync_status = 0
+         WHERE uuid = ?`,
+        [nome, telefone, cpfCnpj, email, endereco, observacao, now, recordUuid]
+    );
+
     const payload = JSON.stringify({
-        id: d.uuid, nome: up(d.nome), telefone: d.telefone, endereco: up(d.endereco), cpf_cnpj: d.cpf_cnpj, observacao_interna: up(d.observacao)
+        uuid: recordUuid,
+        nome,
+        telefone,
+        cpf_cnpj: cpfCnpj,
+        email,
+        endereco,
+        observacao,
+        last_updated: now,
     });
-    await executeQuery(`INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)`,
-        [d.uuid, 'v2_clientes', d.uuid, 'UPDATE', payload, now]);
+    await executeQuery(
+        `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, tentativas, criado_em)
+         VALUES (?, ?, ?, ?, ?, 'PENDENTE', 0, ?)`,
+        [uuidv4(), 'v2_clientes', recordUuid, 'UPDATE', payload, now],
+        { skipAudit: true }
+    );
 };
 
 export const getClientes = async () => {
@@ -1695,12 +1768,19 @@ export const getClientes = async () => {
     return rows;
 };
 
-export const deleteCliente = async (id) => { 
+export const deleteCliente = async (id) => {
     const now = new Date().toISOString();
-    await executeQuery('UPDATE v2_clientes SET is_deleted = 1, sync_status = "pending", updated_at = ? WHERE id = ?', [now, id]); 
-    const payload = JSON.stringify({ id, is_deleted: true });
-    await executeQuery(`INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)`,
-        [id, 'v2_clientes', id, 'UPDATE', payload, now]);
+    await executeQuery(
+        'UPDATE v2_clientes SET is_deleted = 1, sync_status = 0, last_updated = ? WHERE uuid = ?',
+        [now, id]
+    );
+    const payload = JSON.stringify({ uuid: id, is_deleted: 1, last_updated: now });
+    await executeQuery(
+        `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, tentativas, criado_em)
+         VALUES (?, ?, ?, ?, ?, 'PENDENTE', 0, ?)`,
+        [uuidv4(), 'v2_clientes', id, 'SOFT_DELETE', payload, now],
+        { skipAudit: true }
+    );
 };
 
 export const insertCadastro = async (d) => {
@@ -2512,5 +2592,47 @@ export const resolverAlerta = async (uuid) => {
         });
     } catch (e) {
         console.error('Erro ao resolver alerta:', e);
+    }
+};
+
+export const getPendingOutboxCount = async () => {
+    try {
+        const res = await executeQuery(
+            "SELECT COUNT(*) as c FROM sync_outbox WHERE status IN ('PENDENTE', 'FAILED')",
+            [],
+            { skipAudit: true }
+        );
+        return res?.rows?.length > 0 ? Number(res.rows.item(0)?.c) || 0 : 0;
+    } catch {
+        return 0;
+    }
+};
+
+// Fatia 1 (DEC-06): limpa integralmente dados operacionais, fila e watermarks locais
+// no logout ou troca de conta para impedir vazamento entre contas no mesmo aparelho.
+export const clearLocalDatabaseForLogout = async () => {
+    try {
+        const res = await executeQuery(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'app_settings'",
+            [],
+            { skipAudit: true }
+        );
+        const tables = [];
+        for (let i = 0; i < (res?.rows?.length || 0); i++) {
+            const name = res.rows.item(i)?.name;
+            if (name && /^[a-zA-Z0-9_]+$/.test(name)) {
+                tables.push(name);
+            }
+        }
+
+        for (const tableName of tables) {
+            try {
+                await executeQuery(`DELETE FROM ${tableName}`, [], { skipAudit: true });
+            } catch {
+                // Ignora tabelas somente-leitura ou inexistentes durante a limpeza
+            }
+        }
+    } catch (e) {
+        console.warn('[Database] Aviso ao limpar banco local no logout:', e?.message || e);
     }
 };

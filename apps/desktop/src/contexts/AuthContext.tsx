@@ -3,13 +3,22 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../services/supabase';
 import type { User } from '@supabase/supabase-js';
 
+export type ActiveMode = 'PRODUTOR' | 'AGRONOMO';
+
 interface AuthContextType {
     user: User | null;
     role: string | null;
+    activeMode: ActiveMode;
+    isProducer: boolean;
+    isAgronomist: boolean;
+    creaStatus: string;
+    canSwitchMode: boolean;
     permissions: string[];
     loading: boolean;
     clientOverrideId: string | null;
     setClientOverrideId: (id: string | null) => void;
+    switchMode: (nextMode: ActiveMode) => Promise<void>;
+    linkOwnFarmAsSelf: () => Promise<void>;
     signOut: () => Promise<void>;
     hasPermission: (perm: string) => boolean;
 }
@@ -17,10 +26,17 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType>({
     user: null,
     role: null,
+    activeMode: 'PRODUTOR',
+    isProducer: false,
+    isAgronomist: false,
+    creaStatus: 'PENDING',
+    canSwitchMode: false,
     permissions: [],
     loading: true,
     clientOverrideId: null,
     setClientOverrideId: () => {},
+    switchMode: async () => {},
+    linkOwnFarmAsSelf: async () => {},
     signOut: async () => {},
     hasPermission: () => false,
 });
@@ -28,25 +44,46 @@ const AuthContext = createContext<AuthContextType>({
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [user, setUser] = useState<User | null>(null);
     const [role, setRole] = useState<string | null>(null);
+    const [activeMode, setActiveMode] = useState<ActiveMode>('PRODUTOR');
+    const [isProducer, setIsProducer] = useState<boolean>(false);
+    const [isAgronomist, setIsAgronomist] = useState<boolean>(false);
+    const [creaStatus, setCreaStatus] = useState<string>('PENDING');
     const [permissions, setPermissions] = useState<string[]>([]);
     const [loading, setLoading] = useState(true);
     const [clientOverrideId, setClientOverrideId] = useState<string | null>(null);
 
     const fetchRoleAndPermissions = async (userId: string) => {
+        setLoading(true);
         try {
             setRole(null);
             setPermissions([]);
             
-            // 1. Fallback: Busca o role base da tabela profiles (Legado/Interface Base)
+            // 1. Busca role e flags de perfis duplos em profiles (Fatia 2)
             const { data: profileData } = await supabase
                 .from('profiles')
-                .select('role')
+                .select('role, is_producer, is_agronomist, active_mode, crea_status')
                 .eq('id', userId)
                 .single();
             
-            if (profileData) {
-                setRole(profileData.role);
-            }
+            let resolvedRole: string | null = profileData?.role ? String(profileData.role).toUpperCase() : null;
+            const resolvedProducer = Boolean(
+                profileData?.is_producer ?? (resolvedRole && ['AGRICULTOR', 'PRODUTOR', 'CLIENTE'].includes(resolvedRole))
+            );
+            const resolvedAgronomist = Boolean(
+                profileData?.is_agronomist ?? (resolvedRole === 'AGRONOMO')
+            );
+            const resolvedCreaStatus = String(
+                profileData?.crea_status || (resolvedRole === 'AGRONOMO' ? 'VERIFIED' : 'PENDING')
+            ).toUpperCase();
+            const resolvedMode: ActiveMode =
+                profileData?.active_mode === 'AGRONOMO' || (resolvedAgronomist && !resolvedProducer)
+                    ? 'AGRONOMO'
+                    : 'PRODUTOR';
+
+            setIsProducer(resolvedProducer);
+            setIsAgronomist(resolvedAgronomist);
+            setCreaStatus(resolvedCreaStatus);
+            setActiveMode(resolvedMode);
 
             // 2. Novo Motor: Busca as permissões granulares
             const { data: rolesData, error } = await supabase
@@ -65,6 +102,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 const perms = new Set<string>();
                 rolesData.forEach((ur: any) => {
                     const roleNode = ur.roles;
+                    if (roleNode?.name && String(roleNode.name).toUpperCase() === 'ADMIN') {
+                        resolvedRole = 'ADMIN';
+                    }
                     if (roleNode && roleNode.role_permissions) {
                         roleNode.role_permissions.forEach((rp: any) => {
                             if (rp.permissions && rp.permissions.name) {
@@ -74,6 +114,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     }
                 });
                 setPermissions(Array.from(perms));
+            }
+
+            if (resolvedRole) {
+                setRole(resolvedRole);
             }
         } catch (error) {
             console.error('Error fetching role/permissions:', error);
@@ -109,13 +153,53 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return () => subscription.unsubscribe();
     }, []);
 
+    const canSwitchMode = Boolean(isProducer && isAgronomist && creaStatus === 'VERIFIED');
+
+    const switchMode = async (nextMode: ActiveMode) => {
+        if (!user?.id) throw new Error('Usuário não autenticado.');
+        if (nextMode === 'AGRONOMO' && !(isAgronomist && creaStatus === 'VERIFIED')) {
+            throw new Error('Modo Agrônomo requer perfil agrônomo verificado.');
+        }
+        if (nextMode === 'PRODUTOR' && !isProducer) {
+            throw new Error('Modo Produtor requer perfil produtor ativo.');
+        }
+        const { error } = await supabase
+            .from('profiles')
+            .update({ active_mode: nextMode })
+            .eq('id', user.id);
+        if (error) throw new Error(error.message);
+
+        setActiveMode(nextMode);
+        if (role?.toUpperCase() !== 'ADMIN') {
+            setRole(nextMode === 'AGRONOMO' ? 'AGRONOMO' : 'CLIENTE');
+        }
+    };
+
+    const linkOwnFarmAsSelf = async () => {
+        if (!user?.id || !canSwitchMode) {
+            throw new Error('Requer perfil duplo verificado para vincular a própria fazenda.');
+        }
+        const { error } = await supabase
+            .from('agronomist_client_links')
+            .upsert(
+                {
+                    agronomist_id: user.id,
+                    client_id: user.id,
+                    status: 'ACTIVE',
+                    link_type: 'SELF',
+                },
+                { onConflict: 'agronomist_id,client_id' }
+            );
+        if (error) throw new Error(error.message);
+    };
+
     const hasPermission = (perm: string) => {
-        if (role === 'ADMIN') return true;
+        if (role?.toUpperCase() === 'ADMIN') return true;
         return permissions.includes(perm);
     };
 
     return (
-        <AuthContext.Provider value={{ user, role, permissions, loading, clientOverrideId, setClientOverrideId, signOut: async () => { await supabase.auth.signOut(); }, hasPermission }}>
+        <AuthContext.Provider value={{ user, role, activeMode, isProducer, isAgronomist, creaStatus, canSwitchMode, permissions, loading, clientOverrideId, setClientOverrideId, switchMode, linkOwnFarmAsSelf, signOut: async () => { await supabase.auth.signOut(); }, hasPermission }}>
             {children}
         </AuthContext.Provider>
     );

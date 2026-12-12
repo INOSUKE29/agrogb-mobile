@@ -17,6 +17,7 @@
   "devDependencies": {
     "husky": "^9.1.7",
     "lint-staged": "^17.0.7",
+    "supabase": "^3.6.0",
     "turbo": "^1.10.0"
   },
   "dependencies": {

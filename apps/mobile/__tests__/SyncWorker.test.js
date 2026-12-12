@@ -326,4 +326,111 @@ describe('SyncWorker Real Connector', () => {
       { skipAudit: true }
     );
   });
+
+  it('deve hidratar payload stub {"uuid":"..."} de colheitas e sincronizar via v2_monitoramentos', async () => {
+    executeQuery
+      .mockResolvedValueOnce(
+        createOutboxRows([
+          {
+            uuid: 'outbox-stub-1',
+            tabela: 'colheitas',
+            acao: 'INSERT',
+            registro_uuid: 'colheita-uuid-1',
+            payload_json: JSON.stringify({ uuid: 'colheita-uuid-1' }),
+          },
+        ])
+      )
+      .mockResolvedValueOnce({
+        rows: {
+          length: 1,
+          item: () => ({
+            id: 42,
+            uuid: 'colheita-uuid-1',
+            cultura: 'MORANGO',
+            produto: 'CAIXA MORANGO',
+            quantidade: 120,
+            data: '2026-12-11',
+            sync_status: 0,
+          }),
+        },
+      })
+      .mockResolvedValue({ rows: { length: 0 } });
+
+    await SyncWorker.processSyncQueue();
+
+    expect(executeQuery).toHaveBeenCalledWith(
+      'SELECT * FROM colheitas WHERE uuid = ? LIMIT 1',
+      ['colheita-uuid-1'],
+      { skipAudit: true }
+    );
+    expect(supabase.from).toHaveBeenCalledWith('v2_monitoramentos');
+    expect(mockUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uuid: 'colheita-uuid-1',
+        user_id: 'user-123',
+        usuario_id: 'user-123',
+        status: 'COLHEITA',
+        nivel_confianca: 'VALIDADO',
+        is_deleted: 0,
+        observacao_usuario: JSON.stringify({
+          cultura: 'MORANGO',
+          produto: 'CAIXA MORANGO',
+          quantidade: 120,
+          congelado: 0,
+          descarte: 0,
+          observacao: '',
+          data: '2026-12-11',
+        }),
+      }),
+      { onConflict: 'uuid' }
+    );
+  });
+
+  it('deve concluir stub local da tabela usuarios sem tentar upsert em tabela inexistente', async () => {
+    executeQuery
+      .mockResolvedValueOnce(
+        createOutboxRows([
+          {
+            uuid: 'outbox-user-1',
+            tabela: 'usuarios',
+            acao: 'INSERT',
+            registro_uuid: 'user-123',
+            payload_json: JSON.stringify({ uuid: 'user-123' }),
+          },
+        ])
+      )
+      .mockResolvedValue({ rows: { length: 0 } });
+
+    await SyncWorker.processSyncQueue();
+
+    expect(supabase.from).not.toHaveBeenCalledWith('usuarios');
+    expect(executeQuery).toHaveBeenCalledWith(
+      "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL, last_error = NULL WHERE uuid = ?",
+      ['outbox-user-1'],
+      { skipAudit: true }
+    );
+  });
+
+  it('deve respeitar next_retry_at futuro sem reprocessar item em janela de backoff (Fatia 2)', async () => {
+    const futureIso = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    executeQuery.mockResolvedValueOnce(
+      createOutboxRows([
+        {
+          uuid: 'outbox-backoff-1',
+          tabela: 'farms',
+          acao: 'INSERT',
+          registro_uuid: 'farm-backoff-1',
+          tentativas: 2,
+          next_retry_at: futureIso,
+          payload_json: JSON.stringify({ nome: 'Fazenda Backoff' }),
+        },
+      ])
+    );
+
+    const summary = await SyncWorker.processSyncQueue();
+
+    expect(summary.skipped).toBe(1);
+    expect(summary.processed).toBe(0);
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
 });

@@ -10,7 +10,7 @@ export default function SyncStatusWidget() {
     useEffect(() => {
         const checkQueue = async () => {
             try {
-                const res = await executeQuery("SELECT count(*) as total FROM sync_outbox WHERE status = 'PENDENTE' OR status = 'FALHA'");
+                const res = await executeQuery("SELECT count(*) as total FROM sync_outbox WHERE status IN ('PENDENTE', 'FAILED', 'FALHA')");
                 if (res && res.rows && res.rows.length > 0) {
                     setPendingCount(res.rows.item(0).total);
                 }

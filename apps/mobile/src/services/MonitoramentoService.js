@@ -1,4 +1,5 @@
 import { executeQuery } from '../database/database';
+import { SyncWorker } from './SyncWorker';
 import { v4 as uuidv4 } from 'uuid';
 
 /**
@@ -14,7 +15,7 @@ const MonitoramentoService = {
             const res = await executeQuery(
                 `SELECT * FROM v2_monitoramentos 
                  WHERE status != 'EXCLUIDO' 
-                 AND is_deleted = 0 
+                 AND (is_deleted = 0 OR is_deleted IS NULL)
                  ORDER BY data DESC LIMIT ?`,
                 [limit]
             );
@@ -30,12 +31,28 @@ const MonitoramentoService = {
     },
 
     /**
-     * Registra um novo apontamento no diário de campo
+     * Registra um novo apontamento no diário de campo (offline-first + outbox)
      */
     registrarObservacao: async (dados) => {
-        const { local, observacao, severidade, categoria } = dados;
+        const { local, observacao, severidade = 'MEDIA', categoria = 'GERAL' } = dados || {};
         const uuid = uuidv4();
         const agora = new Date().toISOString();
+        const culturaId = String(local || 'CAMPO GERAL').toUpperCase();
+        const obsTexto = String(observacao || '').toUpperCase();
+
+        const payload = {
+            uuid,
+            cultura_id: culturaId,
+            data: agora,
+            observacao_usuario: obsTexto,
+            status: 'CONFIRMADO',
+            nivel_confianca: 'TÉCNICO',
+            severidade,
+            categoria,
+            criado_em: agora,
+            last_updated: agora,
+            is_deleted: 0,
+        };
 
         try {
             await executeQuery(
@@ -45,20 +62,21 @@ const MonitoramentoService = {
                     last_updated, sync_status, is_deleted
                 ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
                 [
-                    uuid,
-                    local.toUpperCase() || 'CAMPO GERAL',
-                    agora,
-                    observacao.toUpperCase(),
-                    'CONFIRMADO',
-                    'TÉCNICO',
-                    severidade,
-                    categoria,
-                    agora,
-                    agora,
+                    payload.uuid,
+                    payload.cultura_id,
+                    payload.data,
+                    payload.observacao_usuario,
+                    payload.status,
+                    payload.nivel_confianca,
+                    payload.severidade,
+                    payload.categoria,
+                    payload.criado_em,
+                    payload.last_updated,
                     0, // Pendente de sincronismo
                     0  // Não deletado
                 ]
             );
+            await SyncWorker.enqueue('v2_monitoramentos', 'INSERT', uuid, payload);
             return { success: true, uuid };
         } catch (error) {
             console.error('[MonitoramentoService] Erro ao registrar observação:', error);
@@ -67,14 +85,21 @@ const MonitoramentoService = {
     },
 
     /**
-     * Remove um registro (Soft Delete)
+     * Remove um registro (Soft Delete + outbox)
      */
     excluirRegistro: async (uuid) => {
         try {
+            const agora = new Date().toISOString();
             await executeQuery(
-                `UPDATE v2_monitoramentos SET status='EXCLUIDO', is_deleted = 1, last_updated = ? WHERE uuid = ?`,
-                [new Date().toISOString(), uuid]
+                `UPDATE v2_monitoramentos SET status='EXCLUIDO', is_deleted = 1, sync_status = 0, last_updated = ? WHERE uuid = ?`,
+                [agora, uuid]
             );
+            await SyncWorker.enqueue('v2_monitoramentos', 'SOFT_DELETE', uuid, {
+                uuid,
+                status: 'EXCLUIDO',
+                is_deleted: 1,
+                last_updated: agora,
+            });
             return true;
         } catch (error) {
             console.error('[MonitoramentoService] Erro ao excluir registro:', error);

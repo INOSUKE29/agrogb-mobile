@@ -2,30 +2,65 @@ import React, { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, SafeAreaView, FlatList, TouchableOpacity, TextInput, ActivityIndicator, Alert, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../services/supabaseClient';
+import { executeQuery } from '../../database/database';
+import { useAuth } from '../../context/AuthContext';
 import { useFocusEffect } from '@react-navigation/native';
 
 export default function AgronomistClientsScreen({ navigation }) {
+    const { user } = useAuth();
     const [searchQuery, setSearchQuery] = useState('');
     const [activeTab, setActiveTab] = useState('ativos'); // 'ativos' ou 'pendentes'
     const [clients, setClients] = useState([]);
     const [pending, setPending] = useState([]);
     const [loading, setLoading] = useState(true);
 
+    const loadFromLocalCache = async (agronomistUid) => {
+        try {
+            const res = await executeQuery(
+                'SELECT * FROM agronomist_clients_cache WHERE agronomist_id = ? OR agronomist_id IS NULL ORDER BY name ASC',
+                [agronomistUid || '']
+            );
+            const activeList = [];
+            const pendingList = [];
+            for (let i = 0; i < (res?.rows?.length || 0); i++) {
+                const row = res.rows.item(i);
+                const mapped = {
+                    id: row.client_id,
+                    link_id: row.link_id,
+                    name: row.link_type === 'SELF' ? `${row.name || 'Minha Fazenda'} (Própria Fazenda)` : (row.name || 'Produtor'),
+                    phone: row.phone || '',
+                    farm: row.farm_name || 'Nenhuma fazenda cadastrada',
+                    hectares: Number(row.hectares) || 0,
+                    status: row.status || 'ACTIVE',
+                    link_type: row.link_type || 'CLIENT',
+                    date: row.last_updated ? new Date(row.last_updated).toLocaleDateString('pt-BR') : '',
+                };
+                if (mapped.status === 'ACTIVE') activeList.push(mapped);
+                else if (mapped.status === 'PENDING') pendingList.push(mapped);
+            }
+            setClients(activeList);
+            setPending(pendingList);
+        } catch (cacheErr) {
+            console.log('[AgronomistClients] Cache offline indisponível:', cacheErr?.message);
+        }
+    };
+
     const loadData = async () => {
+        let uid = user?.id || null;
         try {
             setLoading(true);
             const { data: sessionData } = await supabase.auth.getSession();
-            if (!sessionData?.session) return;
-            const uid = sessionData.session.user.id;
+            uid = sessionData?.session?.user?.id || uid;
+            if (!uid) {
+                await loadFromLocalCache(null);
+                return;
+            }
 
-            // Busca Vínculos (Agromomista -> Clientes)
-            // Precisamos fazer um join manual porque o Supabase JS tem limitações com relacionamentos complexos,
-            // mas como configuramos foreign keys, podemos usar a sintaxe de relacionamento.
-            // Client_id aponta para profiles
             const { data: links, error } = await supabase.from('agronomist_client_links')
                 .select(`
                     id, 
-                    status, 
+                    status,
+                    link_type,
                     created_at,
                     client_id,
                     profiles!agronomist_client_links_client_id_fkey(full_name, phone)
@@ -37,19 +72,24 @@ export default function AgronomistClientsScreen({ navigation }) {
             if (links) {
                 const activeList = [];
                 const pendingList = [];
+                const nowIso = new Date().toISOString();
 
                 for (const link of links) {
+                    const baseName = link.profiles?.full_name || 'Produtor Sem Nome';
+                    const isSelf = link.link_type === 'SELF' || link.client_id === uid;
                     const clientData = {
                         id: link.client_id,
                         link_id: link.id,
-                        name: link.profiles?.full_name || 'Produtor Sem Nome',
+                        name: isSelf ? `${baseName} (Própria Fazenda)` : baseName,
                         phone: link.profiles?.phone || '',
                         date: new Date(link.created_at).toLocaleDateString('pt-BR'),
-                        status: link.status
+                        status: link.status,
+                        link_type: isSelf ? 'SELF' : 'CLIENT',
+                        farm: 'Nenhuma fazenda cadastrada',
+                        hectares: 0,
                     };
 
                     if (link.status === 'ACTIVE') {
-                        // Busca fazendas e talhões (fields) do cliente para calcular a área real em hectares
                         const { data: farms } = await supabase
                             .from('farms')
                             .select('id, name, fields(area, is_deleted)')
@@ -75,13 +115,38 @@ export default function AgronomistClientsScreen({ navigation }) {
                     } else if (link.status === 'PENDING') {
                         pendingList.push(clientData);
                     }
+
+                    // Atualiza cache local SQLite para uso offline no campo
+                    try {
+                        await executeQuery(
+                            `INSERT OR REPLACE INTO agronomist_clients_cache
+                             (client_id, link_id, agronomist_id, name, phone, farm_name, hectares, status, link_type, last_updated)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                            [
+                                clientData.id,
+                                clientData.link_id,
+                                uid,
+                                baseName,
+                                clientData.phone,
+                                clientData.farm,
+                                clientData.hectares,
+                                clientData.status,
+                                clientData.link_type,
+                                nowIso,
+                            ],
+                            { skipAudit: true }
+                        );
+                    } catch {
+                        // Cache local best-effort
+                    }
                 }
 
                 setClients(activeList);
                 setPending(pendingList);
             }
         } catch (error) {
-            console.log('[AgronomistClients] Erro:', error.message);
+            console.log('[AgronomistClients] Modo offline ativado (usando cache local):', error.message);
+            await loadFromLocalCache(uid);
         } finally {
             setLoading(false);
         }

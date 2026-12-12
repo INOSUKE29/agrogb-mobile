@@ -1,0 +1,66 @@
+name: CI Mobile PR (Lint, Testes e Segurança) - AgroGB
+
+on:
+  pull_request:
+    branches:
+      - main
+      - master
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/**'
+      - '.github/workflows/mobile-pr-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mobile-quality-gate:
+    name: Validar Segurança, ESLint e Jest (Mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      HUSKY: "0"
+      CI: "true"
+
+    defaults:
+      run:
+        working-directory: apps/mobile
+
+    steps:
+      - name: 📥 Baixar Código
+        uses: actions/checkout@v4
+
+      - name: 🛡️ Bloquear Keystores e .env no Git
+        working-directory: .
+        run: |
+          set -euo pipefail
+          LEAKED=$(git ls-files '*.keystore' '*.jks' '*keystore_base64*' '**/.env' '**/.env.local' | tr '\n' ' ')
+          if [ -n "${LEAKED// }" ]; then
+            echo "❌ Arquivos sensíveis rastreados no Git: $LEAKED"
+            exit 1
+          fi
+          echo "✅ Nenhum arquivo sensível rastreado no Git."
+
+      - name: ⚙️ Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.18.0'
+          cache: 'npm'
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: 📦 Instalar Dependências Mobile
+        run: |
+          unset NPM_CONFIG_WORKSPACE || true
+          npm ci --workspaces=false --no-audit --no-fund --legacy-peer-deps
+
+      - name: 🔍 Rodar ESLint
+        run: ./node_modules/.bin/eslint .
+
+      - name: 🧪 Rodar Suíte Jest Completa
+        run: ./node_modules/.bin/jest --runInBand --ci

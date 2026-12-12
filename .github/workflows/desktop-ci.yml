@@ -50,6 +50,9 @@ jobs:
           unset NPM_CONFIG_WORKSPACE || true
           npm install --workspaces=false --no-audit --no-fund
 
+      - name: 🧹 Lint ESLint (Desktop)
+        run: ./node_modules/.bin/eslint src
+
       - name: 🔍 Typecheck TypeScript
         run: ./node_modules/.bin/tsc --noEmit -p tsconfig.app.json
 

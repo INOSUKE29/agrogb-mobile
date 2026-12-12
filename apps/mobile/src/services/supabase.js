@@ -50,6 +50,7 @@ export const syncTable = async (tableName) => {
         let totalApplied = 0;
         let maxServerWatermark = lastWatermark;
         let hadPersistenceError = false;
+        let hadSkippedDirtyRow = false;
 
         while (true) {
             const to = from + PULL_PAGE_SIZE - 1;
@@ -87,9 +88,9 @@ export const syncTable = async (tableName) => {
                                 console.log(
                                     `🛡️ Pull ignorado para ${safeTable}/${recordKey}: existe alteração local pendente (sync_status=0).`
                                 );
-                                if (item.last_updated && item.last_updated > maxServerWatermark) {
-                                    maxServerWatermark = item.last_updated;
-                                }
+                                // Fatia 2: não avançar watermark além de um registro pulado por conflito local,
+                                // garantindo que updates remotos sejam reavaliados após o push local concluir.
+                                hadSkippedDirtyRow = true;
                                 continue;
                             }
                         }
@@ -101,7 +102,7 @@ export const syncTable = async (tableName) => {
                 const persisted = await genericUpsert(safeTable, { ...item, sync_status: 1 });
                 if (persisted) {
                     totalApplied++;
-                    if (item.last_updated && item.last_updated > maxServerWatermark) {
+                    if (!hadSkippedDirtyRow && item.last_updated && item.last_updated > maxServerWatermark) {
                         maxServerWatermark = item.last_updated;
                     }
                 } else {

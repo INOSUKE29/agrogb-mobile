@@ -1,37 +1,71 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, FlatList, TouchableOpacity, Platform } from 'react-native';
+import React, { useState, useCallback } from 'react';
+import { View, Text, StyleSheet, SafeAreaView, FlatList, TouchableOpacity, Platform, Alert } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { TechnicalVisitService } from '../../services/TechnicalVisitService';
+import { useAuth } from '../../context/AuthContext';
+
 export default function VisitsScreen({ navigation }) {
-    const [visits, setVisits] = useState([]); // Será populado pelo banco depois
+    const { user } = useAuth();
+    const [visits, setVisits] = useState([]);
     const [activeTab, setActiveTab] = useState('futuras');
+
+    const loadVisits = useCallback(async () => {
+        const rows = await TechnicalVisitService.listVisits(user?.id || null);
+        setVisits(rows.map((v) => ({
+            id: v.uuid,
+            uuid: v.uuid,
+            date: v.visit_date || '--/--',
+            time: v.visit_time || 'Horário não informado',
+            client: v.client_name || 'Produtor',
+            farm: v.farm_name || 'Propriedade',
+            status: v.status || 'PENDENTE',
+        })));
+    }, [user?.id]);
+
+    useFocusEffect(useCallback(() => {
+        loadVisits();
+    }, [loadVisits]));
+
+    const handleCompleteVisit = async (visitUuid) => {
+        try {
+            await TechnicalVisitService.completeVisit(visitUuid);
+            await loadVisits();
+        } catch (err) {
+            Alert.alert('Erro', err?.message || 'Não foi possível concluir a visita.');
+        }
+    };
 
     const filteredVisits = activeTab === 'futuras' 
         ? visits.filter(v => v.status === 'PENDENTE')
         : visits.filter(v => v.status === 'CONCLUIDA');
 
-    const renderVisit = ({ item }) => (
-        <View style={styles.card}>
-            <View style={styles.cardLeft}>
-                <Text style={styles.dateText}>{item.date.split('/')[0]}</Text>
-                <Text style={styles.monthText}>{item.date.split('/')[1]}</Text>
+    const renderVisit = ({ item }) => {
+        const dateParts = String(item.date || '--/--').split('/');
+        return (
+            <View style={styles.card}>
+                <View style={styles.cardLeft}>
+                    <Text style={styles.dateText}>{dateParts[0] || '--'}</Text>
+                    <Text style={styles.monthText}>{dateParts[1] || '--'}</Text>
+                </View>
+                <View style={styles.cardBody}>
+                    <Text style={styles.timeText}><Ionicons name="time-outline" size={14} /> {item.time}</Text>
+                    <Text style={styles.clientName}>{item.client}</Text>
+                    <Text style={styles.farmName}><Ionicons name="location-outline" size={12} /> {item.farm}</Text>
+                </View>
+                <View style={styles.cardRight}>
+                    {item.status === 'PENDENTE' ? (
+                        <TouchableOpacity style={styles.checkBtn} onPress={() => handleCompleteVisit(item.uuid)}>
+                            <Ionicons name="checkmark-circle-outline" size={28} color="#1B5E20" />
+                        </TouchableOpacity>
+                    ) : (
+                        <Ionicons name="checkmark-circle" size={28} color="#94A3B8" />
+                    )}
+                </View>
             </View>
-            <View style={styles.cardBody}>
-                <Text style={styles.timeText}><Ionicons name="time-outline" size={14} /> {item.time}</Text>
-                <Text style={styles.clientName}>{item.client}</Text>
-                <Text style={styles.farmName}><Ionicons name="location-outline" size={12} /> {item.farm}</Text>
-            </View>
-            <View style={styles.cardRight}>
-                {item.status === 'PENDENTE' ? (
-                    <TouchableOpacity style={styles.checkBtn}>
-                        <Ionicons name="checkmark-circle-outline" size={28} color="#1B5E20" />
-                    </TouchableOpacity>
-                ) : (
-                    <Ionicons name="checkmark-circle" size={28} color="#94A3B8" />
-                )}
-            </View>
-        </View>
-    );
+        );
+    };
 
     return (
         <SafeAreaView style={styles.container}>

@@ -16,6 +16,7 @@ import { pushLocalChanges, pullServerChanges } from '../services/SyncService';
 import { StorageHelper } from '../services/storageHelper';
 import { useAuth } from '../context/AuthContext';
 import { ExportService } from '../services/ExportService';
+import { SUPABASE_URL } from '../config/env';
 
 import {
     BaseInternalScreen,
@@ -30,8 +31,21 @@ const BIO_STORE_ID = 'agrogb_biometric_credentials';
 
 export default function SettingsScreen({ navigation }) {
     const { theme, saveTheme, fontScale, setFontScale } = useTheme();
-    const { user: authUser, logout } = useAuth();
+    const {
+        user: authUser,
+        logout,
+        activeMode = 'PRODUTOR',
+        canSwitchMode = false,
+        switchMode,
+        activateSecondProfile,
+        linkOwnFarmAsSelf,
+    } = useAuth();
     const [loading, setLoading] = useState(false);
+    const [creaNumeroInput, setCreaNumeroInput] = useState('');
+    const [creaUfInput, setCreaUfInput] = useState('');
+    const [especialidadeInput, setEspecialidadeInput] = useState('');
+    const [propCidadeInput, setPropCidadeInput] = useState('');
+    const [propUfInput, setPropUfInput] = useState('');
     const [user, setUser] = useState({
         nome: authUser?.nome || authUser?.usuario || 'Produtor AgroGB',
         email: authUser?.email || '',
@@ -65,7 +79,12 @@ export default function SettingsScreen({ navigation }) {
     const checkPing = async () => {
         const startTime = Date.now();
         try {
-            const res = await fetch('https://uklygrvibmiknwarzqap.supabase.co', { method: 'HEAD', cache: 'no-store' });
+            if (!SUPABASE_URL) {
+                setIsOnline(false);
+                setPingMs(null);
+                return;
+            }
+            const res = await fetch(SUPABASE_URL, { method: 'HEAD', cache: 'no-store' });
             if (res.ok || res.status) {
                 setPingMs(Date.now() - startTime);
                 setIsOnline(true);
@@ -411,7 +430,88 @@ export default function SettingsScreen({ navigation }) {
         }
     };
 
+    const handleSwitchMode = async () => {
+        if (!canSwitchMode || typeof switchMode !== 'function') return;
+        const target = activeMode === 'AGRONOMO' ? 'PRODUTOR' : 'AGRONOMO';
+        setLoading(true);
+        try {
+            await switchMode(target);
+            showToast(`Modo alterado para: ${target === 'AGRONOMO' ? 'Agrônomo' : 'Agricultor'}`);
+        } catch (e) {
+            Alert.alert('Alternância de Modo', e?.message || 'Não foi possível alternar o modo.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleSubmitSecondProfile = async (targetProfile) => {
+        if (typeof activateSecondProfile !== 'function') return;
+        setLoading(true);
+        try {
+            const result = await activateSecondProfile({
+                targetProfile,
+                crea_numero: creaNumeroInput,
+                crea_uf: creaUfInput,
+                especialidade: especialidadeInput,
+                propriedade_nome: fazendaNome,
+                cidade: propCidadeInput,
+                uf: propUfInput,
+            });
+            setActiveModal(null);
+            if (result?.pendingReview) {
+                Alert.alert(
+                    'Solicitação enviada',
+                    'Seu CREA foi registrado e aguarda aprovação do administrador para liberar o Modo Agrônomo.'
+                );
+            } else {
+                showToast('Segundo perfil ativado com sucesso!');
+            }
+        } catch (e) {
+            Alert.alert('Erro ao ativar perfil', e?.message || 'Verifique os dados informados.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleLinkOwnFarm = async () => {
+        if (typeof linkOwnFarmAsSelf !== 'function') return;
+        setLoading(true);
+        try {
+            await linkOwnFarmAsSelf();
+            showToast('Própria fazenda vinculada explicitamente (mesma pessoa).');
+        } catch (e) {
+            Alert.alert('Vínculo Própria Fazenda', e?.message || 'Não foi possível concluir o vínculo.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const handleLogout = async () => {
+        let pendingCount = 0;
+        try {
+            const res = await executeQuery(
+                "SELECT COUNT(*) as c FROM sync_outbox WHERE status IN ('PENDENTE', 'FAILED')"
+            );
+            if (res?.rows?.length > 0) {
+                pendingCount = Number(res.rows.item(0)?.c) || 0;
+            }
+        } catch {
+            pendingCount = 0;
+        }
+
+        if (pendingCount > 0) {
+            Alert.alert(
+                'Dados pendentes offline',
+                `Você tem ${pendingCount} registro(s) ainda não sincronizados. Se sair agora, os dados locais serão limpos para proteger sua conta.`,
+                [
+                    { text: 'CANCELAR', style: 'cancel' },
+                    { text: 'SINCRONIZAR AGORA', onPress: () => { runManualSync(); } },
+                    { text: 'SAIR E DESCARTAR', style: 'destructive', onPress: async () => { await logout(); } },
+                ]
+            );
+            return;
+        }
+
         Alert.alert('Sair', 'Deseja encerrar a sessão?', [
             { text: 'MANTER CONECTADO', style: 'cancel' },
             { text: 'SAIR AGORA', style: 'destructive', onPress: async () => { await logout(); } },
@@ -512,6 +612,44 @@ export default function SettingsScreen({ navigation }) {
                     </View>
                 </View>
             </AgroCard>
+
+            {/* BLOCO 0: PERFIS & MODO DE USO (FATIA 2) */}
+            <SettingsGroup icon="swap-horizontal-outline" title="Perfis & Modo de Uso">
+                <SettingsItem
+                    icon="person-circle-outline"
+                    label="Modo Ativo"
+                    value={activeMode === 'AGRONOMO' ? 'Agrônomo' : 'Agricultor'}
+                    iconColor={AGRO_COLORS.primary}
+                />
+                {canSwitchMode ? (
+                    <>
+                        <SettingsItem
+                            icon="swap-horizontal-outline"
+                            label="Alternar Modo"
+                            value={activeMode === 'AGRONOMO' ? 'Ir para Agricultor' : 'Ir para Agrônomo'}
+                            onPress={handleSwitchMode}
+                            iconColor="#0284C7"
+                        />
+                        <SettingsItem
+                            icon="home-outline"
+                            label="Atender Própria Fazenda"
+                            value="Mesma pessoa"
+                            isLast
+                            onPress={handleLinkOwnFarm}
+                            iconColor={AGRO_COLORS.primary}
+                        />
+                    </>
+                ) : (
+                    <SettingsItem
+                        icon="add-circle-outline"
+                        label={authUser?.is_agronomist ? 'Ativar Perfil Agricultor' : 'Ativar Perfil Agrônomo (CREA)'}
+                        value={authUser?.crea_numero && !authUser?.is_agronomist ? 'Em análise' : 'Configurar'}
+                        isLast
+                        onPress={() => setActiveModal(authUser?.is_agronomist ? 'ativar_produtor' : 'ativar_agronomo')}
+                        iconColor="#0284C7"
+                    />
+                )}
+            </SettingsGroup>
 
             {/* BLOCO 1: FAZENDA & PREFERÊNCIAS */}
             <SettingsGroup icon="person-outline" title="Ajustes da Fazenda & Preferências">
@@ -729,6 +867,51 @@ export default function SettingsScreen({ navigation }) {
                             </Text>
                             <AgroButton title="Gerar Relatório PDF" icon="document-outline" onPress={() => handleExport('pdf')} />
                             <AgroButton title="Exportar para Excel (.XLSX)" variant="secondary" icon="grid-outline" onPress={() => handleExport('excel')} />
+                        </ScrollView>
+                    </View>
+                </View>
+            </Modal>
+            {/* MODAL 8: ATIVAR PERFIL AGRÔNOMO */}
+            <Modal visible={activeModal === 'ativar_agronomo'} animationType="slide" transparent onRequestClose={() => setActiveModal(null)}>
+                <View style={styles.overlay}>
+                    <View style={[styles.modalContent, { height: '62%' }]}>
+                        <View style={styles.modalHeader}>
+                            <Text style={styles.modalTitle}>Ativar Perfil Agrônomo</Text>
+                            <TouchableOpacity onPress={() => setActiveModal(null)} style={styles.closeBtn}>
+                                <Ionicons name="close" size={22} color={AGRO_COLORS.textPrimary} />
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalForm}>
+                            <Text style={styles.modalDesc}>
+                                Informe seu CREA e especialidade. Seu acesso como Agrônomo será liberado após conferência administrativa.
+                            </Text>
+                            <AgroInput label="Número do CREA" value={creaNumeroInput} onChangeText={setCreaNumeroInput} placeholder="Ex.: 5069123456" />
+                            <AgroInput label="UF do CREA" value={creaUfInput} onChangeText={setCreaUfInput} placeholder="Ex.: SP" maxLength={2} autoCapitalize="characters" />
+                            <AgroInput label="Especialidade" value={especialidadeInput} onChangeText={setEspecialidadeInput} placeholder="Ex.: Fruticultura, Grandes Culturas" />
+                            <AgroButton title="Enviar Solicitação" onPress={() => handleSubmitSecondProfile('AGRONOMO')} loading={loading} />
+                        </ScrollView>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* MODAL 9: ATIVAR PERFIL AGRICULTOR */}
+            <Modal visible={activeModal === 'ativar_produtor'} animationType="slide" transparent onRequestClose={() => setActiveModal(null)}>
+                <View style={styles.overlay}>
+                    <View style={[styles.modalContent, { height: '62%' }]}>
+                        <View style={styles.modalHeader}>
+                            <Text style={styles.modalTitle}>Ativar Perfil Agricultor</Text>
+                            <TouchableOpacity onPress={() => setActiveModal(null)} style={styles.closeBtn}>
+                                <Ionicons name="close" size={22} color={AGRO_COLORS.textPrimary} />
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalForm}>
+                            <Text style={styles.modalDesc}>
+                                Cadastre os dados básicos da sua propriedade para liberar o Modo Agricultor na mesma conta.
+                            </Text>
+                            <AgroInput label="Nome da Propriedade" value={fazendaNome} onChangeText={setFazendaNome} placeholder="Ex.: Sítio Boa Vista" />
+                            <AgroInput label="Município" value={propCidadeInput} onChangeText={setPropCidadeInput} placeholder="Ex.: Atibaia" />
+                            <AgroInput label="UF" value={propUfInput} onChangeText={setPropUfInput} placeholder="Ex.: SP" maxLength={2} autoCapitalize="characters" />
+                            <AgroButton title="Ativar Perfil Agricultor" onPress={() => handleSubmitSecondProfile('PRODUTOR')} loading={loading} />
                         </ScrollView>
                     </View>
                 </View>

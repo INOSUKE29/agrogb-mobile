@@ -14,7 +14,7 @@
  */
 export const FEATURE_FLAGS = Object.freeze({
     FASE_1_CORE_PRODUTOR: true,
-    FASE_2_AGRONOMO_E_GESTAO: false,
+    FASE_2_AGRONOMO_E_GESTAO: true,
     FASE_3_IA_E_AVANCADO: false,
     OCULTAR_TELAS_LEGADAS: true,
 });

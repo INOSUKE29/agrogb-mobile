@@ -2,25 +2,44 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, SafeAreaView, TextInput, TouchableOpacity, ScrollView, Platform, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { TechnicalVisitService } from '../../services/TechnicalVisitService';
+import { useAuth } from '../../context/AuthContext';
 
 export default function ScheduleVisitFormScreen({ route, navigation }) {
+    const { user } = useAuth();
     // Pode receber clientId via rota (quando vem da lista de clientes)
-    const { clientId, clientName } = route.params || {};
+    const { clientId, clientName, farmName } = route.params || {};
 
     const [date, setDate] = useState('');
     const [time, setTime] = useState('');
     const [notes, setNotes] = useState('');
+    const [saving, setSaving] = useState(false);
 
-    const handleSave = () => {
+    const handleSave = async () => {
         if (!date || !time) {
             Alert.alert('Erro', 'Por favor, preencha a data e o horário da visita.');
             return;
         }
 
-        // Simula o salvamento
-        Alert.alert('Sucesso', 'Visita agendada com sucesso! O produtor será notificado.', [
-            { text: 'OK', onPress: () => navigation.navigate('Visitas') }
-        ]);
+        try {
+            setSaving(true);
+            await TechnicalVisitService.scheduleVisit({
+                agronomist_id: user?.id || null,
+                client_id: clientId || null,
+                client_name: clientName || 'Produtor',
+                farm_name: farmName || 'Propriedade',
+                visit_date: date,
+                visit_time: time,
+                notes,
+            });
+            Alert.alert('Sucesso', 'Visita agendada localmente e enfileirada para sincronização!', [
+                { text: 'OK', onPress: () => navigation.navigate('Visitas') }
+            ]);
+        } catch (err) {
+            Alert.alert('Erro', err?.message || 'Não foi possível agendar a visita.');
+        } finally {
+            setSaving(false);
+        }
     };
 
     return (

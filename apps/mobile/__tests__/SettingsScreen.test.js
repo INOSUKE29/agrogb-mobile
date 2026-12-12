@@ -197,13 +197,17 @@ describe('SettingsScreen & ErrorService PDF (Etapa 3 — Configurações, Sync e
             expect(getByText('Sair da Conta')).toBeTruthy();
         });
 
-        fireEvent.press(getByText('Sair da Conta'));
+        await act(async () => {
+            fireEvent.press(getByText('Sair da Conta'));
+        });
 
-        expect(Alert.alert).toHaveBeenCalledWith(
-            'Sair',
-            'Deseja encerrar a sessão?',
-            expect.any(Array)
-        );
+        await waitFor(() => {
+            expect(Alert.alert).toHaveBeenCalledWith(
+                'Sair',
+                'Deseja encerrar a sessão?',
+                expect.any(Array)
+            );
+        });
         expect(mockLogout).not.toHaveBeenCalled();
 
         // Simula confirmação em "SAIR AGORA"
@@ -211,6 +215,58 @@ describe('SettingsScreen & ErrorService PDF (Etapa 3 — Configurações, Sync e
         const confirmBtn = buttons.find((b) => b.text === 'SAIR AGORA');
         await act(async () => {
             await confirmBtn.onPress();
+        });
+
+        expect(mockLogout).toHaveBeenCalledTimes(1);
+    });
+
+    it('alerta quando há registros pendentes na sync_outbox antes do logout (Fatia 1)', async () => {
+        const { executeQuery } = require('../src/database/database');
+        executeQuery.mockImplementation((sql) => {
+            if (String(sql).includes('FROM sync_outbox')) {
+                return Promise.resolve({ rows: { length: 1, item: () => ({ c: 3 }) } });
+            }
+            if (String(sql).includes('FROM usuarios')) {
+                return Promise.resolve({
+                    rows: {
+                        length: 1,
+                        item: () => ({
+                            nome_completo: 'Bruno Produtor',
+                            email: 'produtor@agrogb.com.br',
+                            avatar: null,
+                        }),
+                    },
+                });
+            }
+            if (String(sql).includes('COUNT(*)')) {
+                return Promise.resolve({ rows: { length: 1, item: () => ({ c: 0 }) } });
+            }
+            return Promise.resolve({ rows: { length: 0, item: () => ({}) } });
+        });
+
+        const { getByText } = renderSettings();
+
+        await waitFor(() => {
+            expect(getByText('Sair da Conta')).toBeTruthy();
+        });
+
+        await act(async () => {
+            fireEvent.press(getByText('Sair da Conta'));
+        });
+
+        await waitFor(() => {
+            expect(Alert.alert).toHaveBeenCalledWith(
+                'Dados pendentes offline',
+                expect.stringContaining('3 registro(s)'),
+                expect.any(Array)
+            );
+        });
+        expect(mockLogout).not.toHaveBeenCalled();
+
+        const buttons = Alert.alert.mock.calls[0][2];
+        const discardBtn = buttons.find((b) => b.text === 'SAIR E DESCARTAR');
+        await act(async () => {
+            await discardBtn.onPress();
         });
 
         expect(mockLogout).toHaveBeenCalledTimes(1);
