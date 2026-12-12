@@ -26,6 +26,13 @@ export default function SyncScreen({ navigation }) {
     const [isBioEnabled, setIsBioEnabled] = useState(false);
     const [hasBioHardware, setHasBioHardware] = useState(false);
     const [syncing, setSyncing] = useState(false);
+    const [syncState, setSyncState] = useState(() => SyncService.getState?.() || {
+        status: 'idle',
+        isSyncing: false,
+        pendingCount: 0,
+        failedCount: 0,
+        lastError: null,
+    });
     const [activeModal, setActiveModal] = useState(null);
     const [lixeiraCount, setLixeiraCount] = useState(0);
 
@@ -34,11 +41,21 @@ export default function SyncScreen({ navigation }) {
         loadSettings();
         countLixeira();
         checkBiometrics();
+        SyncService.refreshOutboxCount?.().catch(() => {});
 
         const unsubscribe = SyncService.subscribe((status) => {
             setSyncing(status);
         });
-        return () => unsubscribe();
+        const unsubscribeState = SyncService.subscribeState
+            ? SyncService.subscribeState((nextState) => {
+                setSyncState(nextState);
+                setSyncing(Boolean(nextState?.isSyncing));
+            })
+            : () => {};
+        return () => {
+            unsubscribe();
+            unsubscribeState();
+        };
     }, []);
 
     const checkBiometrics = async () => {
@@ -55,12 +72,56 @@ export default function SyncScreen({ navigation }) {
     const runManualSync = async () => {
         if (syncing) return;
         try {
-            await performSync();
-            Alert.alert(
-                'Sincronização Concluída',
-                'Backup em nuvem e dados locais foram atualizados com sucesso.'
-            );
+            const result = await performSync();
             await countLixeira();
+
+            const pending = Number(result?.pendingCount) || 0;
+            const failed = Number(result?.failedCount) || 0;
+            const hasFailures = result?.status === 'failed' || failed > 0 || Boolean(result?.lastError);
+
+            if (hasFailures) {
+                const detailParts = [];
+                if (failed > 0) {
+                    detailParts.push(
+                        failed === 1
+                            ? '1 registro não pôde ser enviado.'
+                            : `${failed} registros não puderam ser enviados.`
+                    );
+                }
+                if (pending > 0) {
+                    detailParts.push(
+                        pending === 1
+                            ? '1 registro segue pendente na fila.'
+                            : `${pending} registros seguem pendentes na fila.`
+                    );
+                }
+                if (result?.lastError) {
+                    detailParts.push(`Detalhe: ${result.lastError}`);
+                }
+                Alert.alert(
+                    'Sincronização Parcial',
+                    detailParts.length > 0
+                        ? detailParts.join('\n\n')
+                        : 'Alguns registros não puderam ser sincronizados. Tente novamente em instantes.'
+                );
+            } else if (pending > 0) {
+                Alert.alert(
+                    'Sincronização Pendente',
+                    pending === 1
+                        ? '1 registro permanece salvo localmente aguardando envio.'
+                        : `${pending} registros permanecem salvos localmente aguardando envio.`
+                );
+            } else if (result?.status === 'succeeded') {
+                Alert.alert(
+                    'Sincronização Concluída',
+                    'Backup em nuvem e dados locais foram atualizados com sucesso.'
+                );
+            } else {
+                Alert.alert(
+                    'Sem Conexão',
+                    'Não foi possível conectar ao Supabase. Seus dados continuam salvos localmente.'
+                );
+            }
         } catch {
             Alert.alert(
                 'Falha na Sincronização',
@@ -153,9 +214,13 @@ export default function SyncScreen({ navigation }) {
                 subtitle={
                     syncing
                         ? 'Sincronizando dados com o Supabase...'
-                        : 'Seus registros ficam salvos offline e sincronizam automaticamente quando há sinal.'
+                        : syncState.failedCount > 0
+                            ? `${syncState.failedCount === 1 ? '1 registro não pôde ser enviado' : `${syncState.failedCount} registros não puderam ser enviados`}. Toque em Sincronizar agora para tentar novamente.`
+                            : syncState.pendingCount > 0
+                                ? `${syncState.pendingCount === 1 ? '1 registro pendente' : `${syncState.pendingCount} registros pendentes`} aguardando envio para a nuvem.`
+                                : 'Seus registros ficam salvos offline e sincronizam automaticamente quando há sinal.'
                 }
-                variant="accent"
+                variant={syncState.failedCount > 0 ? 'danger' : 'accent'}
                 style={styles.syncHeroCard}
             >
                 <AgroButton
@@ -238,7 +303,12 @@ export default function SyncScreen({ navigation }) {
             ) : null}
 
             {/* MODAL 1: PROPRIEDADE (SolarLight Alto Contraste) */}
-            <Modal visible={activeModal === 'prop'} animationType="slide" transparent>
+            <Modal
+                visible={activeModal === 'prop'}
+                animationType="slide"
+                transparent
+                onRequestClose={() => setActiveModal(null)}
+            >
                 <View style={styles.overlay}>
                     <View style={styles.modalContent}>
                         <View style={styles.modalHeader}>
@@ -295,7 +365,12 @@ export default function SyncScreen({ navigation }) {
             </Modal>
 
             {/* MODAL 2: APARÊNCIA */}
-            <Modal visible={activeModal === 'theme'} animationType="slide" transparent>
+            <Modal
+                visible={activeModal === 'theme'}
+                animationType="slide"
+                transparent
+                onRequestClose={() => setActiveModal(null)}
+            >
                 <View style={styles.overlay}>
                     <View style={styles.modalContent}>
                         <View style={styles.modalHeader}>
@@ -324,7 +399,12 @@ export default function SyncScreen({ navigation }) {
             </Modal>
 
             {/* MODAL 3: FINANCEIRO */}
-            <Modal visible={activeModal === 'fin'} animationType="slide" transparent>
+            <Modal
+                visible={activeModal === 'fin'}
+                animationType="slide"
+                transparent
+                onRequestClose={() => setActiveModal(null)}
+            >
                 <View style={styles.overlay}>
                     <View style={styles.modalContent}>
                         <View style={styles.modalHeader}>
@@ -369,7 +449,12 @@ export default function SyncScreen({ navigation }) {
             </Modal>
 
             {/* MODAL 4: LIXEIRA */}
-            <Modal visible={activeModal === 'lixeira'} animationType="fade" transparent>
+            <Modal
+                visible={activeModal === 'lixeira'}
+                animationType="fade"
+                transparent
+                onRequestClose={() => setActiveModal(null)}
+            >
                 <View style={styles.overlayCenter}>
                     <View style={styles.centerCard}>
                         <Ionicons name="trash-bin-outline" size={40} color={AGRO_COLORS.danger} />
@@ -408,7 +493,12 @@ export default function SyncScreen({ navigation }) {
             </Modal>
 
             {/* MODAL 5: BIOMETRIA */}
-            <Modal visible={activeModal === 'bio'} animationType="fade" transparent>
+            <Modal
+                visible={activeModal === 'bio'}
+                animationType="fade"
+                transparent
+                onRequestClose={() => setActiveModal(null)}
+            >
                 <View style={styles.overlayCenter}>
                     <View style={styles.centerCard}>
                         <Ionicons

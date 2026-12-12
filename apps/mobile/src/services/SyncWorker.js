@@ -24,6 +24,30 @@ export const ID_PRIMARY_KEY_TABLES = new Set([
     'financial_installments',
 ]);
 
+// Tabelas no Supabase cuja coluna de ownership para RLS é `user_id`
+export const USER_ID_OWNER_TABLES = new Set([
+    'v2_clientes',
+    'v2_categorias_despesa',
+    'v2_cotacoes',
+    'v2_culturas',
+    'v2_custos',
+    'v2_custos_agricolas',
+    'v2_encomendas',
+    'v2_fichas_tecnicas',
+    'v2_fornecedores',
+    'v2_maquinas',
+    'v2_monitoramentos',
+    'v2_monitoramentos_midia',
+    'v2_notifications',
+    'v2_plantios',
+    'v2_produtos',
+    'v2_talhoes',
+    'v2_vendas',
+    'vendas',
+    'compras',
+    'custos',
+]);
+
 // Perfis sem permissão de envio/leitura de tabelas financeiras
 export const FINANCIAL_BLOCKED_ROLES = new Set(['AGRONOMO', 'AGRÔNOMO', 'STAFF']);
 
@@ -502,6 +526,17 @@ class SyncWorkerService {
         }
 
         const recordPayload = recordKey ? { ...hydratedPayload, [pkCol]: recordKey } : { ...hydratedPayload };
+
+        // Garante ownership (`user_id`) em tabelas protegidas por RLS quando o payload local não incluiu
+        if (
+            action !== 'SOFT_DELETE' &&
+            action !== 'DELETE' &&
+            USER_ID_OWNER_TABLES.has(normalizedTable) &&
+            authContext?.userId &&
+            !recordPayload.user_id
+        ) {
+            recordPayload.user_id = authContext.userId;
+        }
 
         // Converte is_deleted para booleano em tabelas tipadas como BOOLEAN (INSERT, UPDATE e SOFT_DELETE)
         if (BOOLEAN_IS_DELETED_TABLES.has(normalizedTable) && 'is_deleted' in recordPayload) {

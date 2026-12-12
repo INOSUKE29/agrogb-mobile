@@ -433,4 +433,39 @@ describe('SyncWorker Real Connector', () => {
     expect(summary.processed).toBe(0);
     expect(supabase.from).not.toHaveBeenCalled();
   });
+
+  it('deve injetar user_id autenticado no upsert de v2_clientes quando ausente no payload (BUG-R163-01)', async () => {
+    executeQuery
+      .mockResolvedValueOnce(
+        createOutboxRows([
+          {
+            uuid: 'outbox-cliente-1',
+            tabela: 'v2_clientes',
+            acao: 'INSERT',
+            registro_uuid: 'cliente-uuid-1',
+            payload_json: JSON.stringify({
+              uuid: 'cliente-uuid-1',
+              nome: 'BRUNO PRODUTOR QA',
+              telefone: '11999998888',
+            }),
+          },
+        ])
+      )
+      .mockResolvedValue({ rows: { length: 0 } });
+
+    const summary = await SyncWorker.processSyncQueue();
+
+    expect(summary.succeeded).toBe(1);
+    expect(summary.failed).toBe(0);
+    expect(supabase.from).toHaveBeenCalledWith('v2_clientes');
+    expect(mockUpsert).toHaveBeenCalledWith(
+      {
+        uuid: 'cliente-uuid-1',
+        nome: 'BRUNO PRODUTOR QA',
+        telefone: '11999998888',
+        user_id: 'user-123',
+      },
+      { onConflict: 'uuid' }
+    );
+  });
 });

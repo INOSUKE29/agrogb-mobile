@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
     StyleSheet,
     View,
@@ -10,6 +10,8 @@ import {
     KeyboardAvoidingView,
     Platform,
     ScrollView,
+    BackHandler,
+    Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { v4 as uuidv4 } from 'uuid';
@@ -44,9 +46,24 @@ export default function PropriedadesScreen({ navigation }) {
     const [form, setForm] = useState({ nome: '', cidade: '', estado: '', area_total: '', owner_id: '' });
     const [selectedItemActions, setSelectedItemActions] = useState(null);
 
+    const closeModal = useCallback(() => {
+        if (!saving) {
+            setModalVisible(false);
+        }
+    }, [saving]);
+
     useEffect(() => {
         loadData();
     }, []);
+
+    useEffect(() => {
+        if (!modalVisible) return undefined;
+        const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+            closeModal();
+            return true;
+        });
+        return () => subscription.remove();
+    }, [modalVisible, closeModal]);
 
     const loadData = async () => {
         try {
@@ -327,21 +344,30 @@ export default function PropriedadesScreen({ navigation }) {
                 visible={modalVisible}
                 animationType="slide"
                 transparent
-                onRequestClose={() => {
-                    if (!saving) setModalVisible(false);
-                }}
+                statusBarTranslucent
+                onRequestClose={closeModal}
             >
-                <View style={styles.overlay}>
+                <Pressable style={styles.overlay} onPress={closeModal}>
                     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.kbWrap}>
-                        <View style={styles.modal}>
+                        <Pressable style={styles.modal} onPress={() => {}}>
                             <ScrollView
                                 keyboardShouldPersistTaps="handled"
                                 showsVerticalScrollIndicator={false}
                                 contentContainerStyle={styles.modalBody}
                             >
-                                <Text style={styles.modalTitle}>
-                                    {editItem ? 'Editar Propriedade' : 'Nova Propriedade'}
-                                </Text>
+                                <View style={styles.modalHeader}>
+                                    <Text style={styles.modalTitle}>
+                                        {editItem ? 'Editar Propriedade' : 'Nova Propriedade'}
+                                    </Text>
+                                    <TouchableOpacity
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Fechar modal"
+                                        onPress={closeModal}
+                                        style={styles.modalCloseBtn}
+                                    >
+                                        <Ionicons name="close" size={22} color={AGRO_COLORS.textSecondary} />
+                                    </TouchableOpacity>
+                                </View>
 
                                 {isAgronomist ? (
                                     <SearchableSelect
@@ -395,9 +421,7 @@ export default function PropriedadesScreen({ navigation }) {
                                     <AgroButton
                                         title="Cancelar"
                                         variant="secondary"
-                                        onPress={() => {
-                                            if (!saving) setModalVisible(false);
-                                        }}
+                                        onPress={closeModal}
                                         style={styles.flexBtn}
                                     />
                                     <AgroButton
@@ -408,9 +432,9 @@ export default function PropriedadesScreen({ navigation }) {
                                     />
                                 </View>
                             </ScrollView>
-                        </View>
+                        </Pressable>
                     </KeyboardAvoidingView>
-                </View>
+                </Pressable>
             </Modal>
 
             <AgroOptionsModal
@@ -465,7 +489,20 @@ const styles = StyleSheet.create({
         maxHeight: '90%',
     },
     modalBody: { gap: 14 },
-    modalTitle: { fontSize: 18, fontWeight: '800', color: AGRO_COLORS.textPrimary, textAlign: 'center' },
+    modalHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+    modalCloseBtn: {
+        width: 36,
+        height: 36,
+        borderRadius: AGRO_RADIUS.pill,
+        backgroundColor: AGRO_COLORS.surfaceMuted,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    modalTitle: { fontSize: 18, fontWeight: '800', color: AGRO_COLORS.textPrimary },
     row: { flexDirection: 'row', gap: 10 },
     col2: { flex: 2 },
     col1: { flex: 1 },
