@@ -298,11 +298,20 @@ export default function AreasScreen({ route, navigation }) {
                 <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
             </TouchableOpacity>
 
-            <Modal visible={modalVisible} animationType="slide" transparent>
+            <Modal
+                visible={modalVisible}
+                animationType="slide"
+                transparent
+                onRequestClose={() => setModalVisible(false)}
+            >
                 <View style={styles.overlay}>
                     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.kbWrap}>
                         <View style={styles.modal}>
-                            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalBody}>
+                            <ScrollView
+                                keyboardShouldPersistTaps="handled"
+                                showsVerticalScrollIndicator={false}
+                                contentContainerStyle={styles.modalBody}
+                            >
                                 <Text style={styles.modalTitle}>
                                     {editItem ? 'Editar Área' : 'Nova Área / Talhão'}
                                 </Text>

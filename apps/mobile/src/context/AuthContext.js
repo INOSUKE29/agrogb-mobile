@@ -38,6 +38,22 @@ const resolveUserRole = (currentUser) => {
     return normalizeAuthRole(currentUser.role || currentUser.nivel);
 };
 
+// Alinha a role ativa com o active_mode persistido quando a conta possui perfil duplo verificado (exceto ADMIN)
+export const resolveEffectiveDualProfileRole = (baseRole, flags = {}) => {
+    const normalizedBase = normalizeAuthRole(baseRole);
+    if (normalizedBase === 'ADMIN') return 'ADMIN';
+    const hasVerifiedDual = Boolean(
+        flags.is_producer &&
+        flags.is_agronomist &&
+        String(flags.crea_status || '').toUpperCase() === 'VERIFIED'
+    );
+    if (!hasVerifiedDual) return normalizedBase;
+    const mode = String(flags.active_mode || '').toUpperCase().trim();
+    if (mode === 'AGRONOMO') return 'AGRONOMO';
+    if (mode === 'PRODUTOR') return 'AGRICULTOR';
+    return normalizedBase;
+};
+
 // Deriva dinamicamente a storageKey do Supabase sem hardcode de project ref
 export const resolveSupabaseStorageKey = (supabase) => {
     if (supabase?.auth?.storageKey && typeof supabase.auth.storageKey === 'string') {
@@ -224,6 +240,13 @@ export function AuthProvider({ children }) {
                         cachedUser?.active_mode ||
                         (isAgronomist && !isProducer ? 'AGRONOMO' : 'PRODUTOR');
 
+                    const effectiveRole = resolveEffectiveDualProfileRole(normalizedRole, {
+                        is_producer: isProducer,
+                        is_agronomist: isAgronomist,
+                        crea_status: creaStatus,
+                        active_mode: resolvedActiveMode,
+                    });
+
                     const validatedSession = {
                         id: session.user.id,
                         email,
@@ -244,7 +267,7 @@ export function AuthProvider({ children }) {
                             cachedUser?.nome_completo ||
                             cachedUser?.nome ||
                             'Usuário AgroGB',
-                        role: normalizedRole,
+                        role: effectiveRole,
                         is_producer: isProducer,
                         is_agronomist: isAgronomist,
                         active_mode: resolvedActiveMode,
@@ -313,12 +336,36 @@ export function AuthProvider({ children }) {
 
     const login = useCallback(async (userData) => {
         const sanitized = sanitizeForUiCache(userData);
-        const safeUser = sanitized
-            ? {
-                  ...sanitized,
-                  role: normalizeAuthRole(sanitized.role || sanitized.nivel),
-              }
-            : null;
+        let safeUser = null;
+        if (sanitized) {
+            const baseRole = normalizeAuthRole(sanitized.role || sanitized.nivel);
+            const isProducer = Boolean(
+                sanitized.is_producer ?? (baseRole === 'AGRICULTOR')
+            );
+            const isAgronomist = Boolean(
+                sanitized.is_agronomist ?? (baseRole === 'AGRONOMO')
+            );
+            const creaStatus = String(
+                sanitized.crea_status || (isAgronomist ? 'VERIFIED' : 'PENDING')
+            ).toUpperCase();
+            const activeMode =
+                sanitized.active_mode ||
+                (isAgronomist && !isProducer ? 'AGRONOMO' : 'PRODUTOR');
+            const effectiveRole = resolveEffectiveDualProfileRole(baseRole, {
+                is_producer: isProducer,
+                is_agronomist: isAgronomist,
+                crea_status: creaStatus,
+                active_mode: activeMode,
+            });
+            safeUser = {
+                ...sanitized,
+                role: effectiveRole,
+                is_producer: isProducer,
+                is_agronomist: isAgronomist,
+                active_mode: activeMode,
+                crea_status: creaStatus,
+            };
+        }
 
         // Troca de conta: limpa cache, biometria e SQLite local da conta anterior
         if (userRef.current?.id && safeUser?.id && userRef.current.id !== safeUser.id) {

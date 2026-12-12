@@ -95,6 +95,14 @@ export default function DashboardLayout() {
             // Se possui permissão de ver tudo (Admin)
             if (hasPermission('view_all_clients') || contextRole?.toUpperCase() === 'ADMIN') {
                 setRealRole('ADMIN');
+            } else if (canSwitchMode) {
+                // Perfil duplo verificado: respeita explicitamente o activeMode escolhido pelo usuário
+                const dualRole = activeMode === 'AGRONOMO' ? 'AGRONOMO' : 'CLIENTE';
+                setRealRole(dualRole);
+                setSimulatedRole(dualRole);
+                if (location.pathname === '/dashboard') {
+                    navigate(dualRole === 'AGRONOMO' ? '/dashboard/agronomo' : '/dashboard/cliente');
+                }
             } else if (hasPermission('manage_own_clients')) {
                 // Agrônomo
                 setRealRole('AGRONOMO');
@@ -128,7 +136,7 @@ export default function DashboardLayout() {
             // BACKDOOR PARA TESTE LOCAL (Se não tiver sessão real, usa o mock)
             // setUser({ email: 'bruno@agrogb.com', id: 'mock-admin' }); <-- Removido para usar o Context
         }
-    }, [user, hasPermission, contextRole, navigate, location.pathname, simulatedRole]);
+    }, [user, hasPermission, contextRole, canSwitchMode, activeMode, navigate, location.pathname, simulatedRole]);
 
     const handleLogout = async () => {
         await supabase.auth.signOut();

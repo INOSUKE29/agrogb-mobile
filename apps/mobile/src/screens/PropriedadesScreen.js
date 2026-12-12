@@ -15,6 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { v4 as uuidv4 } from 'uuid';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { executeQuery } from '../database/database';
+import { useAuth } from '../context/AuthContext';
+import SyncService from '../services/SyncService';
 import AgroOptionsModal from '../components/common/AgroOptionsModal';
 import SearchableSelect from '../components/common/SearchableSelect';
 import {
@@ -29,9 +31,14 @@ import {
 } from '../design-system';
 
 export default function PropriedadesScreen({ navigation }) {
+    const { user } = useAuth();
+    const userRole = String(user?.role || user?.nivel || '').toUpperCase().trim();
+    const isAgronomist = userRole === 'AGRONOMO' || userRole === 'AGRÔNOMO';
+
     const [propriedades, setPropriedades] = useState([]);
     const [clientes, setClientes] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
     const [modalVisible, setModalVisible] = useState(false);
     const [editItem, setEditItem] = useState(null);
     const [form, setForm] = useState({ nome: '', cidade: '', estado: '', area_total: '', owner_id: '' });
@@ -92,7 +99,13 @@ export default function PropriedadesScreen({ navigation }) {
 
     const openNewModal = () => {
         setEditItem(null);
-        setForm({ nome: '', cidade: '', estado: '', area_total: '', owner_id: '' });
+        setForm({
+            nome: '',
+            cidade: '',
+            estado: '',
+            area_total: '',
+            owner_id: isAgronomist ? '' : (user?.id || ''),
+        });
         setModalVisible(true);
     };
 
@@ -103,20 +116,38 @@ export default function PropriedadesScreen({ navigation }) {
             cidade: item.cidade || '',
             estado: item.estado || '',
             area_total: String(item.area_total || ''),
-            owner_id: item.owner_id || '',
+            owner_id: item.owner_id || (isAgronomist ? '' : (user?.id || '')),
         });
         setModalVisible(true);
     };
 
     const handleSave = async () => {
-        if (!form.nome || !form.owner_id) {
-            return Alert.alert('Aviso', 'Nome e Proprietário são obrigatórios');
+        if (saving) return;
+        const cleanNome = (form.nome || '').trim();
+        if (!cleanNome) {
+            return Alert.alert('Aviso', 'O nome da fazenda é obrigatório.');
         }
 
+        setSaving(true);
         try {
             const json = await AsyncStorage.getItem('user_session');
-            const session = json ? JSON.parse(json) : { id: 'unknown' };
+            const cachedSession = json ? JSON.parse(json) : null;
+            const sessionId = user?.id || cachedSession?.id || '';
+            const resolvedOwnerId = isAgronomist ? form.owner_id : (form.owner_id || sessionId);
+
+            if (isAgronomist && !resolvedOwnerId) {
+                setSaving(false);
+                return Alert.alert('Aviso', 'Selecione o cliente (proprietário) da fazenda.');
+            }
+            if (!resolvedOwnerId) {
+                setSaving(false);
+                return Alert.alert('Aviso', 'Não foi possível identificar o proprietário da conta. Faça login novamente.');
+            }
+
             const now = new Date().toISOString();
+            const cleanCidade = (form.cidade || '').trim();
+            const cleanEstado = (form.estado || '').trim();
+            const parsedArea = parseFloat(String(form.area_total || '').replace(',', '.')) || 0;
 
             if (editItem) {
                 await executeQuery(
@@ -124,12 +155,12 @@ export default function PropriedadesScreen({ navigation }) {
                      SET nome = ?, cidade = ?, estado = ?, area_total = ?, owner_id = ?, updated_by = ?, last_updated = ?, sync_status = 0 
                      WHERE uuid = ?`,
                     [
-                        (form.nome || '').trim(),
-                        (form.cidade || '').trim(),
-                        (form.estado || '').trim(),
-                        parseFloat(form.area_total) || 0,
-                        form.owner_id,
-                        session.id,
+                        cleanNome,
+                        cleanCidade,
+                        cleanEstado,
+                        parsedArea,
+                        resolvedOwnerId,
+                        sessionId || resolvedOwnerId,
                         now,
                         editItem.uuid,
                     ]
@@ -137,17 +168,18 @@ export default function PropriedadesScreen({ navigation }) {
 
                 const payload = JSON.stringify({
                     uuid: editItem.uuid,
-                    nome: (form.nome || '').trim(),
-                    cidade: (form.cidade || '').trim(),
-                    estado: (form.estado || '').trim(),
-                    area_total: parseFloat(form.area_total) || 0,
-                    owner_id: form.owner_id,
-                    updated_by: session.id,
+                    nome: cleanNome,
+                    cidade: cleanCidade,
+                    estado: cleanEstado,
+                    area_total: parsedArea,
+                    owner_id: resolvedOwnerId,
+                    updated_by: sessionId || resolvedOwnerId,
                 });
 
                 await executeQuery(
                     `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)`,
-                    [uuidv4(), 'farms', editItem.uuid, 'UPDATE', payload, now]
+                    [uuidv4(), 'farms', editItem.uuid, 'UPDATE', payload, now],
+                    { skipAudit: true }
                 );
             } else {
                 const farmUuid = uuidv4();
@@ -156,39 +188,44 @@ export default function PropriedadesScreen({ navigation }) {
                      VALUES (?, ?, ?, ?, ?, ?, 'mobile', ?, ?, 0)`,
                     [
                         farmUuid,
-                        form.owner_id,
-                        (form.nome || '').trim(),
-                        (form.cidade || '').trim(),
-                        (form.estado || '').trim(),
-                        parseFloat(form.area_total) || 0,
-                        session.id,
+                        resolvedOwnerId,
+                        cleanNome,
+                        cleanCidade,
+                        cleanEstado,
+                        parsedArea,
+                        sessionId || resolvedOwnerId,
                         now,
                     ]
                 );
 
                 const payload = JSON.stringify({
                     uuid: farmUuid,
-                    owner_id: form.owner_id,
-                    nome: (form.nome || '').trim(),
-                    cidade: (form.cidade || '').trim(),
-                    estado: (form.estado || '').trim(),
-                    area_total: parseFloat(form.area_total) || 0,
+                    owner_id: resolvedOwnerId,
+                    nome: cleanNome,
+                    cidade: cleanCidade,
+                    estado: cleanEstado,
+                    area_total: parsedArea,
                     source_platform: 'mobile',
-                    created_by: session.id,
+                    created_by: sessionId || resolvedOwnerId,
                 });
 
                 await executeQuery(
                     `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)`,
-                    [uuidv4(), 'farms', farmUuid, 'INSERT', payload, now]
+                    [uuidv4(), 'farms', farmUuid, 'INSERT', payload, now],
+                    { skipAudit: true }
                 );
             }
 
+            await SyncService.refreshOutboxCount().catch(() => {});
             setModalVisible(false);
             setEditItem(null);
-            setForm({ nome: '', cidade: '', estado: '', area_total: '', owner_id: '' });
+            setForm({ nome: '', cidade: '', estado: '', area_total: '', owner_id: isAgronomist ? '' : (user?.id || '') });
             loadData();
-        } catch {
-            Alert.alert('Erro', 'Falha ao salvar propriedade');
+        } catch (err) {
+            console.error('[PropriedadesScreen] Falha ao salvar propriedade:', err?.message || err);
+            Alert.alert('Erro', 'Falha ao salvar propriedade.');
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -204,8 +241,10 @@ export default function PropriedadesScreen({ navigation }) {
                     const payload = JSON.stringify({ uuid: item.uuid, is_deleted: 1 });
                     await executeQuery(
                         `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)`,
-                        [uuidv4(), 'farms', item.uuid, 'UPDATE', payload, now]
+                        [uuidv4(), 'farms', item.uuid, 'UPDATE', payload, now],
+                        { skipAudit: true }
                     );
+                    await SyncService.refreshOutboxCount().catch(() => {});
                     loadData();
                 },
             },
@@ -230,7 +269,11 @@ export default function PropriedadesScreen({ navigation }) {
                     <View style={styles.itemBody}>
                         <Text style={styles.itemName}>{item.nome}</Text>
                         <Text style={styles.itemSub}>
-                            {item.proprietario_nome ? `Cliente: ${item.proprietario_nome}` : 'Cliente não informado'}
+                            {item.proprietario_nome
+                                ? `Cliente: ${item.proprietario_nome}`
+                                : item.owner_id && item.owner_id === user?.id
+                                    ? `Proprietário: ${user?.nome_completo || 'Você'}`
+                                    : 'Minha propriedade'}
                         </Text>
                         <Text style={styles.itemMeta}>
                             {item.cidade ? `${item.cidade}-${item.estado}` : 'Local não informado'} • {item.area_total || 0} ha
@@ -280,23 +323,36 @@ export default function PropriedadesScreen({ navigation }) {
                 <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
             </TouchableOpacity>
 
-            <Modal visible={modalVisible} animationType="slide" transparent>
+            <Modal
+                visible={modalVisible}
+                animationType="slide"
+                transparent
+                onRequestClose={() => {
+                    if (!saving) setModalVisible(false);
+                }}
+            >
                 <View style={styles.overlay}>
                     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.kbWrap}>
                         <View style={styles.modal}>
-                            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalBody}>
+                            <ScrollView
+                                keyboardShouldPersistTaps="handled"
+                                showsVerticalScrollIndicator={false}
+                                contentContainerStyle={styles.modalBody}
+                            >
                                 <Text style={styles.modalTitle}>
                                     {editItem ? 'Editar Propriedade' : 'Nova Propriedade'}
                                 </Text>
 
-                                <SearchableSelect
-                                    label="CLIENTE (PROPRIETÁRIO) *"
-                                    value={form.owner_id}
-                                    options={clientes}
-                                    onSelect={(id) => setForm({ ...form, owner_id: id })}
-                                    icon="person-outline"
-                                    allowCustom={false}
-                                />
+                                {isAgronomist ? (
+                                    <SearchableSelect
+                                        label="CLIENTE (PROPRIETÁRIO) *"
+                                        value={form.owner_id}
+                                        options={clientes}
+                                        onSelect={(id) => setForm({ ...form, owner_id: id })}
+                                        icon="person-outline"
+                                        allowCustom={false}
+                                    />
+                                ) : null}
 
                                 <AgroInput
                                     label="Nome da Fazenda *"
@@ -339,12 +395,15 @@ export default function PropriedadesScreen({ navigation }) {
                                     <AgroButton
                                         title="Cancelar"
                                         variant="secondary"
-                                        onPress={() => setModalVisible(false)}
+                                        onPress={() => {
+                                            if (!saving) setModalVisible(false);
+                                        }}
                                         style={styles.flexBtn}
                                     />
                                     <AgroButton
                                         title="Salvar"
                                         onPress={handleSave}
+                                        loading={saving}
                                         style={styles.flexBtn}
                                     />
                                 </View>

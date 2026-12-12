@@ -14,7 +14,8 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
-import { executeQuery, insertCliente, updateCliente } from '../database/database';
+import { executeQuery, insertCliente, updateCliente, deleteCliente } from '../database/database';
+import SyncService from '../services/SyncService';
 import AgroOptionsModal from '../components/common/AgroOptionsModal';
 import {
     BaseInternalScreen,
@@ -31,6 +32,7 @@ export default function ClientesScreen({ navigation }) {
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [modalVisible, setModalVisible] = useState(false);
+    const [saving, setSaving] = useState(false);
     const [gpsLoading, setGpsLoading] = useState(false);
 
     const [nome, setNome] = useState('');
@@ -80,15 +82,17 @@ export default function ClientesScreen({ navigation }) {
     };
 
     const handleSave = async () => {
+        if (saving) return;
         if (!nome.trim()) return Alert.alert('Atenção', 'O nome do cliente ou empresa é obrigatório.');
+        setSaving(true);
         try {
             const payload = {
-                uuid: editingItem ? editingItem.uuid : uuidv4(),
+                uuid: editingItem ? (editingItem.uuid || editingItem.id) : uuidv4(),
                 nome: nome.trim().toUpperCase(),
-                telefone,
-                endereco: endereco.toUpperCase(),
-                cpf_cnpj: cpf,
-                observacao: observacao.toUpperCase(),
+                telefone: telefone.trim(),
+                endereco: endereco.trim().toUpperCase(),
+                cpf_cnpj: cpf.trim(),
+                observacao: observacao.trim().toUpperCase(),
             };
 
             if (editingItem) {
@@ -99,11 +103,15 @@ export default function ClientesScreen({ navigation }) {
                 Alert.alert('Sucesso', 'Parceiro comercial cadastrado!');
             }
 
+            await SyncService.refreshOutboxCount().catch(() => {});
             setModalVisible(false);
             resetForm();
             loadData();
-        } catch {
+        } catch (err) {
+            console.error('[ClientesScreen] Erro ao salvar dados do cliente:', err?.message || err);
             Alert.alert('Erro', 'Falha ao salvar dados do cliente.');
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -115,9 +123,11 @@ export default function ClientesScreen({ navigation }) {
                 style: 'destructive',
                 onPress: async () => {
                     try {
-                        await executeQuery('UPDATE v2_clientes SET is_deleted = 1 WHERE uuid = ?', [item.uuid]);
+                        await deleteCliente(item.uuid || item.id);
+                        await SyncService.refreshOutboxCount().catch(() => {});
                         loadData();
-                    } catch {
+                    } catch (err) {
+                        console.error('[ClientesScreen] Erro ao excluir cliente:', err?.message || err);
                         Alert.alert('Erro', 'Falha ao excluir.');
                     }
                 },
@@ -253,19 +263,35 @@ export default function ClientesScreen({ navigation }) {
                 <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
             </TouchableOpacity>
 
-            <Modal visible={modalVisible} transparent animationType="slide">
+            <Modal
+                visible={modalVisible}
+                transparent
+                animationType="slide"
+                onRequestClose={() => {
+                    if (!saving) setModalVisible(false);
+                }}
+            >
                 <View style={styles.overlay}>
                     <View style={styles.modalContent}>
                         <View style={styles.modalHeader}>
                             <Text style={styles.modalTitle}>
                                 {editingItem ? 'Editar Parceiro' : 'Novo Parceiro'}
                             </Text>
-                            <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.closeBtn}>
+                            <TouchableOpacity
+                                onPress={() => {
+                                    if (!saving) setModalVisible(false);
+                                }}
+                                style={styles.closeBtn}
+                            >
                                 <Ionicons name="close" size={22} color={AGRO_COLORS.textSecondary} />
                             </TouchableOpacity>
                         </View>
 
-                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalBody}>
+                        <ScrollView
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={styles.modalBody}
+                        >
                             <AgroInput
                                 label="Nome Completo / Empresa *"
                                 value={nome}
@@ -320,6 +346,7 @@ export default function ClientesScreen({ navigation }) {
                             <AgroButton
                                 title={editingItem ? 'Salvar Alterações' : 'Cadastrar Parceiro'}
                                 onPress={handleSave}
+                                loading={saving}
                             />
                         </ScrollView>
                     </View>

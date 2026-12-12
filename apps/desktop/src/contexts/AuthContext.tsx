@@ -117,7 +117,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
 
             if (resolvedRole) {
-                setRole(resolvedRole);
+                const isVerifiedDual = Boolean(
+                    resolvedProducer && resolvedAgronomist && resolvedCreaStatus === 'VERIFIED'
+                );
+                if (isVerifiedDual && resolvedRole.toUpperCase() !== 'ADMIN') {
+                    setRole(resolvedMode === 'AGRONOMO' ? 'AGRONOMO' : 'CLIENTE');
+                } else {
+                    setRole(resolvedRole);
+                }
             }
         } catch (error) {
             console.error('Error fetching role/permissions:', error);

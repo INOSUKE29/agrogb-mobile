@@ -47,26 +47,33 @@ export class AgronomistService {
             .from('agronomist_codes')
             .select('invite_code')
             .eq('agronomist_id', userId)
-            .single();
+            .maybeSingle();
 
         if (existing && existing.invite_code) {
             return existing.invite_code;
         }
 
         if (fetchError && fetchError.code !== 'PGRST116') {
-            throw fetchError;
+            console.warn('Aviso ao consultar agronomist_codes:', fetchError);
         }
 
-        // Se não existir, gera um novo código de 6 caracteres aleatórios
-        const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        let newCode = '';
-        for (let i = 0; i < 6; i++) {
-            newCode += chars.charAt(Math.floor(Math.random() * chars.length));
+        // Gera código no padrão AGR-XXXX
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let suffix = '';
+        for (let i = 0; i < 4; i++) {
+            suffix += chars.charAt(Math.floor(Math.random() * chars.length));
         }
+        const newCode = `AGR-${suffix}`;
 
         const { error: insertError } = await this.supabase
             .from('agronomist_codes')
-            .insert([{ agronomist_id: userId, invite_code: newCode }]);
+            .insert([{
+                agronomist_id: userId,
+                invite_code: newCode,
+                uuid: crypto.randomUUID(),
+                is_deleted: 0,
+                last_updated: new Date().toISOString(),
+            }]);
 
         if (insertError) throw insertError;
 
@@ -89,30 +96,38 @@ export class AgronomistService {
         const { data: userData } = await this.supabase.auth.getUser();
         if (!userData || !userData.user) return [];
 
-        // Buscamos os vínculos e fazemos join com profiles
+        // Busca vínculos sem join frágil de FK para evitar PGRST200
         const { data, error } = await this.supabase
             .from('agronomist_client_links')
-            .select(`
-                client_id,
-                status,
-                approved_at,
-                client:profiles!client_id (
-                    nome_completo,
-                    email
-                )
-            `)
+            .select('client_id, status, approved_at')
             .eq('agronomist_id', userData.user.id)
             .eq('status', 'ACTIVE');
 
         if (error) throw error;
 
-        return (data || []).map((link: any) => ({
-            client_id: link.client_id,
-            status: link.status,
-            approved_at: link.approved_at,
-            nome_completo: link.client?.nome_completo || 'Produtor',
-            email: link.client?.email || ''
-        }));
+        const links = data || [];
+        if (links.length === 0) return [];
+
+        const clientIds = links.map((l: any) => l.client_id).filter(Boolean);
+        const profileMap = new Map<string, { nome_completo?: string; full_name?: string; email?: string }>();
+        if (clientIds.length > 0) {
+            const { data: profiles } = await this.supabase
+                .from('profiles')
+                .select('id, nome_completo, full_name, email')
+                .in('id', clientIds);
+            (profiles || []).forEach((p: any) => profileMap.set(p.id, p));
+        }
+
+        return links.map((link: any) => {
+            const prof = profileMap.get(link.client_id);
+            return {
+                client_id: link.client_id,
+                status: link.status,
+                approved_at: link.approved_at,
+                nome_completo: prof?.nome_completo || prof?.full_name || 'Produtor',
+                email: prof?.email || ''
+            };
+        });
     }
 
     async getLinkedAgronomist(): Promise<LinkedAgronomist | null> {
@@ -275,13 +290,25 @@ export class AgronomistService {
     async getAnalisesLaboratoriais(): Promise<any[]> {
         const { data, error } = await this.supabase
             .from('analises_laboratoriais')
-            .select(`
-                *,
-                cliente:cliente_id(nome_completo)
-            `)
+            .select('*')
             .order('created_at', { ascending: false });
         if (error) throw error;
-        return data || [];
+
+        const rows = data || [];
+        const clientIds = Array.from(new Set(rows.map((r: any) => r.cliente_id).filter(Boolean)));
+        const profileMap = new Map<string, { nome_completo?: string; full_name?: string }>();
+        if (clientIds.length > 0) {
+            const { data: profiles } = await this.supabase
+                .from('profiles')
+                .select('id, nome_completo, full_name')
+                .in('id', clientIds);
+            (profiles || []).forEach((p: any) => profileMap.set(p.id, p));
+        }
+
+        return rows.map((r: any) => ({
+            ...r,
+            cliente: r.cliente_id ? { nome_completo: profileMap.get(r.cliente_id)?.nome_completo || profileMap.get(r.cliente_id)?.full_name } : null,
+        }));
     }
 
     async createAnaliseLaboratorial(analise: any): Promise<void> {

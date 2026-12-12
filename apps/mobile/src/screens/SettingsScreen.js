@@ -437,6 +437,12 @@ export default function SettingsScreen({ navigation }) {
         try {
             await switchMode(target);
             showToast(`Modo alterado para: ${target === 'AGRONOMO' ? 'Agrônomo' : 'Agricultor'}`);
+            if (typeof navigation?.reset === 'function') {
+                navigation.reset({
+                    index: 0,
+                    routes: [{ name: 'Dashboard' }],
+                });
+            }
         } catch (e) {
             Alert.alert('Alternância de Modo', e?.message || 'Não foi possível alternar o modo.');
         } finally {

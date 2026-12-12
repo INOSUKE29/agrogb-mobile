@@ -207,12 +207,12 @@ export default function LoginScreen({ navigation }) {
 
         if (localCheck?.rows?.length > 0) {
             await executeQuery(
-                'UPDATE usuarios SET senha = NULL, nivel = ?, role = ?, email = ?, nome_completo = ?, last_updated = ? WHERE uuid = ?',
+                'UPDATE usuarios SET senha = NULL, nivel = ?, role = ?, email = ?, nome_completo = ?, last_updated = ?, sync_status = 1 WHERE uuid = ?',
                 [nivel, role, finalEmail, nomeCompleto, nowIso, authSession.id]
             );
         } else {
             await executeQuery(
-                'INSERT INTO usuarios (uuid, usuario, senha, nivel, role, email, nome_completo, telefone, endereco, last_updated) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO usuarios (uuid, usuario, senha, nivel, role, email, nome_completo, telefone, endereco, last_updated, sync_status) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, 1)',
                 [
                     authSession.id,
                     authSession.usuario || finalEmail.split('@')[0],

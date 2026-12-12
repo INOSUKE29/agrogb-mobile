@@ -120,7 +120,7 @@ export const AuthService = {
             try {
                 const profileQuery = supabase
                     .from('profiles')
-                    .select('username, role, nome_completo')
+                    .select('username, role, nome_completo, is_producer, is_agronomist, active_mode, crea_numero, crea_uf, especialidade, crea_status')
                     .eq('id', data.user.id)
                     .single();
                 const timeoutPromise = new Promise((resolve) =>
@@ -143,6 +143,18 @@ export const AuthService = {
             const jwtRole = data.user.app_metadata?.role?.trim().toUpperCase();
             const profileRole = profileData?.role?.trim().toUpperCase();
             const rbacRole = jwtRole || profileRole || 'PENDENTE';
+            const isProducer = Boolean(
+                profileData?.is_producer ?? ['AGRICULTOR', 'PRODUTOR', 'CLIENTE'].includes(rbacRole)
+            );
+            const isAgronomist = Boolean(
+                profileData?.is_agronomist ?? (rbacRole === 'AGRONOMO' || rbacRole === 'AGRÔNOMO')
+            );
+            const creaStatus = String(
+                profileData?.crea_status || (isAgronomist ? 'VERIFIED' : 'PENDING')
+            ).toUpperCase();
+            const activeMode =
+                profileData?.active_mode ||
+                (isAgronomist && !isProducer ? 'AGRONOMO' : 'PRODUTOR');
 
             // Metadados não sensíveis para UI (tokens permanecem exclusivamente no SecureStore)
             const sessionObj = {
@@ -151,6 +163,13 @@ export const AuthService = {
                 usuario: profileData?.username || data.user.user_metadata?.username || cleanedIdentifier.split('@')[0],
                 role: rbacRole,
                 nome_completo: profileData?.nome_completo || data.user.user_metadata?.nome_completo || '',
+                is_producer: isProducer,
+                is_agronomist: isAgronomist,
+                active_mode: activeMode,
+                crea_status: creaStatus,
+                crea_numero: profileData?.crea_numero ?? null,
+                crea_uf: profileData?.crea_uf ?? null,
+                especialidade: profileData?.especialidade ?? null,
             };
 
             return { success: true, session: sessionObj };
