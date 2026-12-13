@@ -13,7 +13,7 @@ interface Props {
     onCancel: () => void;
 }
 
-export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel }: Props) {
+export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel: _onCancel }: Props) {
     const { user, clientOverrideId } = useAuth();
     const [submitting, setSubmitting] = useState(false);
     
@@ -54,7 +54,7 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel }:
                 const agronomistService = new AgronomistService(supabase);
                 const links = await agronomistService.getLinkedClients();
                 if (links) {
-                    setClientes(links.map((c: any) => ({
+                    setClientes(links.map((c: { client_id: string; nome?: string; name?: string; email?: string }) => ({
                         id: c.client_id,
                         name: c.nome || c.name || c.email || 'Produtor Sem Nome'
                     })));
@@ -67,7 +67,7 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel }:
     }, [isAgronomo]);
 
     // Update field helper
-    const updateData = (field: string, value: any) => {
+    const updateData = (field: string, value: unknown) => {
         setData(prev => ({ ...prev, [field]: value }));
     };
 
@@ -128,7 +128,7 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel }:
         updateData('aplicacoes', updated);
     };
 
-    const updateInsumo = (appId: string, insumoId: string, field: string, value: any) => {
+    const updateInsumo = (appId: string, insumoId: string, field: string, value: string) => {
         const updated = data.aplicacoes.map(app => {
             if (app.id === appId) {
                 return {
@@ -187,7 +187,14 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel }:
 
             // 2. Inserir Insumos de todas as aplicacoes
             if (inserted?.id && data.aplicacoes.length > 0) {
-                let insumosToInsert: any[] = [];
+                interface FertilizationItemInsert {
+                    recipe_id: string;
+                    product_name: string;
+                    quantity: number;
+                    unit: string;
+                    sync_status: number;
+                }
+                let insumosToInsert: FertilizationItemInsert[] = [];
                 data.aplicacoes.forEach(app => {
                     const validInsumos = app.insumos.filter(i => i.insumo_nome.trim()).map(i => ({
                         recipe_id: inserted.id,
@@ -213,7 +220,7 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel }:
 
             toast.success(status === 'rascunho' ? 'Rascunho salvo!' : 'Receita enviada com sucesso!');
             onComplete();
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error('Erro geral ao salvar:', err);
             toast.error('Erro de conexão ao salvar a receita. Tente novamente mais tarde.');
             // Regra Zero Mocks: Nada de Bypass, propagar falha real.

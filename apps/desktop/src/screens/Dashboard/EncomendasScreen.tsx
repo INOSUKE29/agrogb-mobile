@@ -17,9 +17,36 @@ import { useNavigate } from 'react-router-dom';
 import SearchableSelect from '../../components/common/SearchableSelect';
 import QuickAddModal from '../../components/common/QuickAddModal';
 
+interface EncomendaItem {
+    id: string;
+    cliente_id?: string;
+    cliente_nome?: string;
+    produto_id?: string;
+    produto_nome?: string;
+    unidade?: string;
+    quantidade_total: number;
+    quantidade_restante?: number;
+    valor_unitario?: number;
+    data_prevista?: string;
+    status: string;
+    observacao?: string;
+    created_at?: string;
+}
+
+interface ClienteSelectItem {
+    id: string;
+    nome: string;
+}
+
+interface ProdutoSelectItem {
+    id: string;
+    nome?: string;
+    cultura?: string;
+}
+
 export default function EncomendasScreen() {
     const [loading, setLoading] = useState(true);
-    const [encomendas, setEncomendas] = useState<Record<string, any>[]>([]);
+    const [encomendas, setEncomendas] = useState<EncomendaItem[]>([]);
     
     // Filtros
     const [filter, setFilter] = useState('TODOS');
@@ -33,8 +60,8 @@ export default function EncomendasScreen() {
     const [quickAddName, setQuickAddName] = useState('');
 
     // Relacionamentos para Selects
-    const [clientes, setClientes] = useState<Record<string, any>[]>([]);
-    const [produtos, setProdutos] = useState<Record<string, any>[]>([]);
+    const [clientes, setClientes] = useState<ClienteSelectItem[]>([]);
+    const [produtos, setProdutos] = useState<ProdutoSelectItem[]>([]);
 
     // Form states
     const [clienteId, setClienteId] = useState('');
@@ -174,12 +201,12 @@ export default function EncomendasScreen() {
 
             toast.success('Status atualizado!');
             fetchDados();
-        } catch (error) {
+        } catch {
             toast.error('Erro ao atualizar status');
         }
     };
 
-    const handleEfetivarVenda = (item: Record<string, any>) => {
+    const handleEfetivarVenda = (item: EncomendaItem) => {
         // Redirecionar para a tela de Vendas com os dados da encomenda
         navigate('/dashboard/cliente/vendas', {
             state: {
@@ -206,7 +233,7 @@ export default function EncomendasScreen() {
         setShowModal(true);
     };
 
-    const openModalEditar = (enc: Record<string, any>) => {
+    const openModalEditar = (enc: EncomendaItem) => {
         setEditingId(enc.id);
         setClienteId(enc.cliente_id || '');
         setProdutoId(enc.produto_id || '');

@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import toast from 'react-hot-toast';
 import { supabase } from '../../services/supabase';
 import { 
     Activity, 
@@ -53,6 +55,8 @@ export default function MonitoramentoScreen() {
                     *,
                     v2_monitoramentos_midia ( caminho_arquivo, tipo )
                 `)
+                .not('status', 'in', '("COLHEITA","CONGELAMENTO","DESCARTE","ANOTACAO")')
+                .or('is_deleted.is.null,is_deleted.eq.0')
                 .order('criado_em', { ascending: false });
 
             if (error) {
@@ -83,37 +87,65 @@ export default function MonitoramentoScreen() {
 
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!form.observacao_usuario.trim()) {
+            toast.error('Descreva o laudo ou observação de campo.');
+            return;
+        }
         setSaving(true);
 
-        const payload = {
-            uuid: crypto.randomUUID(),
-            criado_em: new Date().toISOString(),
-            tipo: form.tipo,
-            nivel_confianca: form.nivel_confianca,
-            observacao_usuario: form.observacao_usuario,
-            status: 'ABERTO',
-            geoloc: null, // Sem GPS no desktop
-            sync_status: 1
-        };
-
         try {
+            const { data: userData } = await supabase.auth.getUser();
+            const userId = userData.user?.id;
+            if (!userId) {
+                toast.error('Sessão expirada. Faça login novamente.');
+                return;
+            }
+
+            const nowIso = new Date().toISOString();
+            const payload = {
+                uuid: crypto.randomUUID(),
+                user_id: userId,
+                usuario_id: userId,
+                data: nowIso,
+                criado_em: nowIso,
+                last_updated: nowIso,
+                nivel_confianca: form.nivel_confianca,
+                observacao_usuario: `[${form.tipo}] ${form.observacao_usuario.trim()}`,
+                status: 'ABERTO',
+                geoloc: null,
+                is_deleted: 0,
+            };
+
             const { error } = await supabase.from('v2_monitoramentos').insert([payload]);
             if (error) {
-                alert('Erro ao salvar em v2_monitoramentos. Verifique o banco.');
-            } else {
-                fetchRegistros();
+                console.error('Erro ao salvar monitoramento:', error);
+                toast.error(error.message || 'Erro ao salvar monitoramento.');
+                return;
             }
+            toast.success('Monitoramento registrado com sucesso!');
             setIsModalOpen(false);
+            fetchRegistros();
         } catch (error) {
             console.error(error);
+            toast.error('Falha ao salvar monitoramento.');
         } finally {
             setSaving(false);
         }
     };
 
+    const parseTipo = (r: Monitoramento): string => {
+        if (r.tipo) return r.tipo;
+        const match = /^\[(PRAGA|DOENÇA|DANINHA)\]\s*/i.exec(r.observacao_usuario || '');
+        return match ? match[1].toUpperCase() : 'CAMPO';
+    };
+
+    const parseObs = (r: Monitoramento): string => {
+        return (r.observacao_usuario || '').replace(/^\[(PRAGA|DOENÇA|DANINHA)\]\s*/i, '');
+    };
+
     const filtered = registros.filter(r => 
         (r.observacao_usuario?.toLowerCase() || '').includes(searchTerm.toLowerCase()) ||
-        (r.tipo?.toLowerCase() || '').includes(searchTerm.toLowerCase())
+        parseTipo(r).toLowerCase().includes(searchTerm.toLowerCase())
     );
 
     return (
@@ -192,11 +224,11 @@ export default function MonitoramentoScreen() {
                                 <div>
                                     <div className="flex justify-between items-start mb-4">
                                         <div className="flex items-center gap-3">
-                                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${r.tipo === 'PRAGA' ? 'bg-orange-500/20 text-orange-400' : 'bg-red-500/20 text-red-400'}`}>
-                                                {r.tipo === 'PRAGA' ? <Bug className="w-5 h-5" /> : <AlertTriangle className="w-5 h-5" />}
+                                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${parseTipo(r) === 'PRAGA' ? 'bg-orange-500/20 text-orange-400' : 'bg-red-500/20 text-red-400'}`}>
+                                                {parseTipo(r) === 'PRAGA' ? <Bug className="w-5 h-5" /> : <AlertTriangle className="w-5 h-5" />}
                                             </div>
                                             <div>
-                                                <h3 className="text-xl font-black text-white leading-tight">{r.tipo || 'Desconhecido'}</h3>
+                                                <h3 className="text-xl font-black text-white leading-tight">{parseTipo(r)}</h3>
                                                 <p className="text-xs text-[var(--color-muted)] mt-1">{new Date(r.criado_em).toLocaleDateString('pt-BR')} às {new Date(r.criado_em).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'})}</p>
                                             </div>
                                         </div>
@@ -205,7 +237,7 @@ export default function MonitoramentoScreen() {
                                     <div className="space-y-4 mb-4">
                                         <div>
                                             <p className="text-xs text-[var(--color-muted)] font-bold uppercase tracking-wider mb-1">Laudo / Observações</p>
-                                            <p className="text-white text-sm line-clamp-3">{r.observacao_usuario || 'Nenhum detalhe informado.'}</p>
+                                            <p className="text-white text-sm line-clamp-3">{parseObs(r) || 'Nenhum detalhe informado.'}</p>
                                         </div>
                                         {r.geoloc && (
                                             <div className="flex items-center gap-1.5 text-xs text-blue-400 font-bold bg-blue-500/10 self-start px-2 py-1 rounded border border-blue-500/20 w-fit">
@@ -229,9 +261,9 @@ export default function MonitoramentoScreen() {
             )}
 
             {/* MODAL */}
-            {isModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-                    <div className="bg-[#121212] border border-[var(--color-border)] w-full max-w-md rounded-3xl shadow-2xl overflow-hidden">
+            {isModalOpen && createPortal(
+                <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
+                    <div className="bg-[#0D1B2A] border border-white/15 w-full max-w-md rounded-3xl shadow-2xl overflow-hidden">
                         <div className="p-6 border-b border-[var(--color-border)] bg-white/5">
                             <h2 className="text-xl font-bold text-white flex items-center gap-2">
                                 <Activity className="w-5 h-5 text-orange-500" />
@@ -304,7 +336,8 @@ export default function MonitoramentoScreen() {
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     );

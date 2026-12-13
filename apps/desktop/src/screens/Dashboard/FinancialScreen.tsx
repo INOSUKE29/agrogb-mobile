@@ -18,8 +18,20 @@ import toast from 'react-hot-toast';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import * as XLSX from 'xlsx';
 
+interface TransacaoFinanceira {
+    id: string;
+    descricao?: string;
+    categoria?: string;
+    tipo: string;
+    valor: number;
+    data_vencimento?: string;
+    status: string;
+    is_deleted?: boolean | null;
+    forma_pagamento?: string;
+}
+
 export default function FinancialScreen() {
-    const [transacoes, setTransacoes] = useState<Record<string, any>[]>([]);
+    const [transacoes, setTransacoes] = useState<TransacaoFinanceira[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [filterTipo, setFilterTipo] = useState('TODOS');
@@ -37,22 +49,22 @@ export default function FinancialScreen() {
     const fetchFinanceiro = async () => {
         setLoading(true);
         try {
-            // Updated to use the correct 'financial_accounts' table as defined in Supabase schema (V2)
+            // Updated to use PostgREST alias syntax (alias:column) on 'financial_accounts'
             const { data, error } = await supabase
                 .from('financial_accounts')
-                .select('id, description as descricao, type as tipo, total_amount as valor, due_date as data_vencimento, status, is_deleted')
-                .eq('is_deleted', false)
+                .select('id, descricao:description, categoria:category, tipo:type, valor:total_amount, data_vencimento:due_date, status, is_deleted')
+                .or('is_deleted.is.null,is_deleted.eq.false')
                 .order('due_date', { ascending: true });
 
             if (error) throw error;
             
-            const records = data || [];
+            const records = (data as TransacaoFinanceira[]) || [];
             setTransacoes(records);
 
             // Calculate KPIs for current month / total
             let rec = 0;
             let des = 0;
-            records.forEach((r: Record<string, any>) => {
+            records.forEach((r) => {
                 if (r.status !== 'CANCELADO') {
                     if (r.tipo === 'RECEITA' || r.tipo === 'RECEBER') rec += Number(r.valor) || 0;
                     else if (r.tipo === 'DESPESA' || r.tipo === 'PAGAR') des += Number(r.valor) || 0;

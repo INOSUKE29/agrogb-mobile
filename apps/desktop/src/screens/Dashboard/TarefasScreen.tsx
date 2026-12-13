@@ -71,7 +71,7 @@ export default function TarefasScreen() {
                 status: 'A FAZER'
             };
 
-            const { data, error } = await supabase
+            const { error } = await supabase
                 .from('tarefas')
                 .insert([novaTarefa])
                 .select();
@@ -99,14 +99,14 @@ export default function TarefasScreen() {
             if (error) throw error;
             toast.success('Tarefa excluída!');
             setTarefas(tarefas.filter(t => t.uuid !== uuid));
-        } catch (error) {
+        } catch {
             toast.error('Erro ao excluir tarefa.');
         }
     };
 
     const updateTaskStatus = async (uuid: string, newStatus: string) => {
         // Atualização Otimista
-        setTarefas(prev => prev.map(t => t.uuid === uuid ? { ...t, status: newStatus as any } : t));
+        setTarefas(prev => prev.map(t => t.uuid === uuid ? { ...t, status: newStatus as Tarefa['status'] } : t));
         
         try {
             const { error } = await supabase
@@ -115,7 +115,7 @@ export default function TarefasScreen() {
                 .eq('uuid', uuid);
 
             if (error) throw error;
-        } catch (error) {
+        } catch {
             toast.error('Erro ao mover tarefa.');
             fetchTarefas(); // Reverter
         }
@@ -288,7 +288,7 @@ export default function TarefasScreen() {
                                         <label className="block text-sm font-medium text-[var(--color-muted)] mb-1">Prioridade</label>
                                         <SearchableSelect 
                                             value={prioridade}
-                                            onChange={(val) => setPrioridade(val as any)}
+                                            onChange={(val) => setPrioridade(val as Tarefa['prioridade'])}
                                             options={[
                                                 { label: 'Baixa', value: 'BAIXA' },
                                                 { label: 'Média', value: 'MÉDIA' },

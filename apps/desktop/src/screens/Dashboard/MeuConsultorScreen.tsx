@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { 
     Briefcase, 
     Link as LinkIcon, 
@@ -15,28 +15,26 @@ import type { LinkedAgronomist } from '../../../../../packages/services/src/agro
 export default function MeuConsultorScreen() {
     const [loading, setLoading] = useState(false);
     const [codigo, setCodigo] = useState('');
-    const [vinculado, setVinculado] = useState(false);
     
     const [agronomoAtual, setAgronomoAtual] = useState<LinkedAgronomist | null>(null);
 
-    const agronomistService = new AgronomistService(supabase);
+    const agronomistService = useMemo(() => new AgronomistService(supabase), []);
 
-    useEffect(() => {
-        carregarAgronomo();
-    }, []);
-
-    const carregarAgronomo = async () => {
+    const carregarAgronomo = useCallback(async () => {
         try {
             const agronomo = await agronomistService.getLinkedAgronomist();
             if (agronomo) {
                 setAgronomoAtual(agronomo);
-                setVinculado(true);
             }
         } catch (error) {
             console.error('Erro ao buscar agrônomo:', error);
             toast.error('Não foi possível carregar seu agrônomo vinculado.');
         }
-    };
+    }, [agronomistService]);
+
+    useEffect(() => {
+        carregarAgronomo();
+    }, [carregarAgronomo]);
 
     const handleVincular = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -48,9 +46,10 @@ export default function MeuConsultorScreen() {
             toast.success('Consultor vinculado com sucesso!');
             await carregarAgronomo();
             setCodigo('');
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error('Erro ao aceitar convite:', error);
-            toast.error(error.message || 'Código de convite inválido ou expirado.');
+            const err = error as { message?: string };
+            toast.error(err?.message || 'Código de convite inválido ou expirado.');
         } finally {
             setLoading(false);
         }
@@ -63,7 +62,6 @@ export default function MeuConsultorScreen() {
             try {
                 await agronomistService.revokeAccess(agronomoAtual.agronomist_id);
                 setAgronomoAtual(null);
-                setVinculado(false);
                 setCodigo('');
                 toast.success('Acesso do consultor revogado com sucesso.');
             } catch (error) {

@@ -6,28 +6,51 @@ import {
     ArrowRight,
     AlertTriangle,
     MapPin,
-    CheckCircle,
     Clock,
     Activity,
-    Leaf,
-    Bell,
-    Calendar as CalendarIcon,
-    CheckCircle2,
-    ChevronRight,
-    Cloud,
-    CloudDrizzle,
-    CloudLightning,
-    Droplets,
-    Search,
-    Sprout,
-    Wind,
-    Package,
-    ShieldCheck
+    Leaf
 } from 'lucide-react';
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
+import { Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import { supabase } from '../../services/supabase';
-import { WeatherService, type DadosClima, type Recomendacao } from '../../services/WeatherService';
+import { WeatherService } from '../../services/WeatherService';
 import { useNavigate } from 'react-router-dom';
+
+interface AlertaFazenda {
+    id: string;
+    cliente: string;
+    produtor: string;
+    problema: string;
+    criticidade: 'critica' | 'alta' | 'media';
+}
+
+interface AgendaItem {
+    id: string;
+    hora: string;
+    tarefa: string;
+    local: string;
+    status: 'concluido' | 'em_andamento' | 'pendente';
+}
+
+interface UltimaRecomendacao {
+    id: string;
+    cliente: string;
+    cultura: string;
+    data: string;
+    status: string;
+}
+
+interface PieDataItem {
+    name: string;
+    value: number;
+    color: string;
+}
+
+interface RecommendationRow {
+    id: string;
+    status: string;
+    created_at: string;
+    profiles?: { nome?: string | null } | null;
+}
 
 export default function AgroDashboard() {
     const navigate = useNavigate();
@@ -40,10 +63,10 @@ export default function AgroDashboard() {
         recomendacoesAprovadas: 0
     });
 
-    const [alertasFazendas, setAlertasFazendas] = useState<any[]>([]);
-    const [agendaDia, setAgendaDia] = useState<any[]>([]);
-    const [ultimasRecomendacoes, setUltimasRecomendacoes] = useState<any[]>([]);
-    const [pieData, setPieData] = useState<any[]>([]);
+    const [alertasFazendas, setAlertasFazendas] = useState<AlertaFazenda[]>([]);
+    const [agendaDia, setAgendaDia] = useState<AgendaItem[]>([]);
+    const [ultimasRecomendacoes, setUltimasRecomendacoes] = useState<UltimaRecomendacao[]>([]);
+    const [pieData, setPieData] = useState<PieDataItem[]>([]);
 
     useEffect(() => {
         async function loadData() {
@@ -100,7 +123,7 @@ export default function AgroDashboard() {
                     .limit(5);
 
                 if (clientesData) {
-                    const alertas: any[] = [];
+                    const alertas: AlertaFazenda[] = [];
                     for (const cli of clientesData) {
                         try {
                             const clima = await WeatherService.fetchHyperlocalWeather(0, 0); // Coordenadas mockadas localmente pelo serviço
@@ -162,7 +185,7 @@ export default function AgroDashboard() {
                     .limit(5);
 
                 if (ultimasRec) {
-                    setUltimasRecomendacoes(ultimasRec.map((r: any) => ({
+                    setUltimasRecomendacoes((ultimasRec as unknown as RecommendationRow[]).map((r) => ({
                         id: r.id,
                         cliente: r.profiles?.nome || 'Cliente Desconhecido',
                         cultura: 'Geral', // Será ajustado quando houver link com cultura
@@ -312,7 +335,7 @@ export default function AgroDashboard() {
                             <Activity className="w-5 h-5 text-red-400" />
                             Monitor de Clientes em Alerta
                         </h3>
-                        <button className="text-sm font-bold text-blue-400 hover:text-blue-300">Ver Todos</button>
+                        <button onClick={() => navigate('/dashboard/agronomo/clientes')} className="text-sm font-bold text-blue-400 hover:text-blue-300 cursor-pointer">Ver Todos</button>
                     </div>
                     
                     <div className="flex-1 p-2 overflow-x-auto">
@@ -378,7 +401,7 @@ export default function AgroDashboard() {
                                 <p className="text-[var(--color-muted)]">Carregando agenda...</p>
                             ) : agendaDia.length === 0 ? (
                                 <p className="text-[var(--color-muted)] font-bold text-sm py-4">Sua agenda para hoje está livre.</p>
-                            ) : agendaDia.map((item, idx) => (
+                            ) : agendaDia.map((item) => (
                                 <div key={item.id} className="relative">
                                     {/* Bolinha da Timeline */}
                                     <div className={`absolute -left-[31px] w-4 h-4 rounded-full border-4 border-[var(--color-background)] ${
@@ -416,7 +439,7 @@ export default function AgroDashboard() {
                             <FileText className="w-5 h-5 text-green-400" />
                             Últimas Recomendações
                         </h3>
-                        <button className="text-[var(--color-muted)] hover:text-white transition-colors">
+                        <button onClick={() => navigate('/dashboard/agronomo/recomendacoes')} className="text-[var(--color-muted)] hover:text-white transition-colors cursor-pointer">
                             <ArrowRight className="w-5 h-5" />
                         </button>
                     </div>

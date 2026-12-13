@@ -1,12 +1,30 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, ListTodo, AlertTriangle, Sprout, Wind, Droplet, Plus, CheckCircle2 } from 'lucide-react';
+import { Calendar, ListTodo, Wind, Plus, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../../../services/supabase';
 import { ExecucaoService } from '../../../services/ExecucaoService';
 
+interface AtividadePendente {
+    id: string;
+    codigo: string;
+    tipo: string;
+    objetivo: string;
+    data: string;
+    status: string;
+    programa: string;
+}
+
+interface PlantioRow {
+    id: string;
+    cultura: string;
+    data_plantio: string;
+    status: string;
+    talhao_id: string | number;
+}
+
 export default function ManejoDashboard() {
     const navigate = useNavigate();
-    const [pendentes, setPendentes] = useState<any[]>([]);
+    const [pendentes, setPendentes] = useState<AtividadePendente[]>([]);
 
     useEffect(() => {
         async function fetchPendentes() {
@@ -15,7 +33,7 @@ export default function ManejoDashboard() {
             const { data } = await supabase.from('plantio').select('*').eq('user_id', user.id).eq('status', 'EM ANDAMENTO');
             
             if (data && data.length > 0) {
-                setPendentes(data.map((d: any) => ({
+                setPendentes((data as PlantioRow[]).map((d) => ({
                     id: d.id,
                     codigo: d.id.substring(0,2).toUpperCase(),
                     tipo: 'Operação',

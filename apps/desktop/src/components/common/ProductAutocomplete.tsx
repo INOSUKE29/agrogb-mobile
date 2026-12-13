@@ -65,7 +65,7 @@ export function ProductAutocomplete({ value, onChange, placeholder = "Ex: Nitrat
                 const localList = estoqueLocal || [];
 
                 // Mapa para acesso rápido ao estoque
-                const localMap = new Map<string, any>();
+                const localMap = new Map<string, { produto_id?: string; quantidade?: number | string }>();
                 localList.forEach(item => {
                     if (item.produto_id) localMap.set(item.produto_id, item);
                 });

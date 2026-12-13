@@ -4,10 +4,22 @@ import { Truck, Search, Plus, Filter, Wrench, AlertTriangle, CheckCircle, Clock,
 import toast from 'react-hot-toast';
 import SearchableSelect from '../../components/common/SearchableSelect';
 
+interface MaquinaItem {
+    uuid: string;
+    nome: string;
+    tipo: string;
+    placa?: string;
+    horimetro: number;
+    status: string;
+    tableUsed: string;
+}
+
 export default function FrotaScreen() {
-    const [frota, setFrota] = useState<Record<string, any>[]>([]);
+    const [frota, setFrota] = useState<MaquinaItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
+    const [showFilters, setShowFilters] = useState(false);
+    const [filterStatus, setFilterStatus] = useState<'TODOS' | 'ATIVO' | 'MANUTENÇÃO'>('TODOS');
     const [showModal, setShowModal] = useState(false);
 
     // Formulário do Modal
@@ -130,10 +142,13 @@ export default function FrotaScreen() {
         }
     };
 
-    const filteredFrota = frota.filter(item => 
-        item.nome?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.placa?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const filteredFrota = frota.filter(item => {
+        const matchesSearch =
+            item.nome?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            item.placa?.toLowerCase().includes(searchTerm.toLowerCase());
+        const matchesStatus = filterStatus === 'TODOS' || item.status === filterStatus;
+        return matchesSearch && matchesStatus;
+    });
 
     const ativos = frota.filter(f => f.status === 'ATIVO').length;
     const manutencao = frota.filter(f => f.status === 'MANUTENÇÃO').length;
@@ -204,21 +219,46 @@ export default function FrotaScreen() {
             </div>
 
             {/* BARRA DE PESQUISA E FILTROS */}
-            <div className="glass p-4 rounded-2xl flex flex-col md:flex-row gap-4 items-center justify-between border border-[var(--color-border)]">
-                <div className="relative w-full md:w-96">
-                    <Search className="w-5 h-5 text-[var(--color-muted)] absolute left-4 top-1/2 -translate-y-1/2" />
-                    <input 
-                        type="text" 
-                        placeholder="Buscar por nome ou placa..." 
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full bg-[var(--color-background)] border border-[var(--color-border)] text-white rounded-xl pl-12 pr-4 py-3 focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent outline-none transition-all"
-                    />
+            <div className="glass p-4 rounded-2xl flex flex-col gap-4 border border-[var(--color-border)]">
+                <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
+                    <div className="relative w-full md:w-96">
+                        <Search className="w-5 h-5 text-[var(--color-muted)] absolute left-4 top-1/2 -translate-y-1/2" />
+                        <input 
+                            type="text" 
+                            placeholder="Buscar por nome ou placa..." 
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            className="w-full bg-[var(--color-background)] border border-[var(--color-border)] text-white rounded-xl pl-12 pr-4 py-3 focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent outline-none transition-all"
+                        />
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setShowFilters(prev => !prev)}
+                        className={`w-full md:w-auto px-6 py-3 rounded-xl flex items-center justify-center gap-2 font-bold transition-all cursor-pointer ${
+                            showFilters ? 'bg-[var(--color-primary)] text-white' : 'bg-white/5 hover:bg-white/10 text-white'
+                        }`}
+                    >
+                        <Filter className="w-4 h-4" />
+                        Filtros Avançados
+                    </button>
                 </div>
-                <button className="w-full md:w-auto px-6 py-3 rounded-xl flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 text-white font-bold transition-all">
-                    <Filter className="w-4 h-4" />
-                    Filtros Avançados
-                </button>
+                {showFilters && (
+                    <div className="pt-3 border-t border-[var(--color-border)] flex flex-wrap items-center gap-3">
+                        <span className="text-xs font-bold uppercase text-[var(--color-muted)]">Status:</span>
+                        {(['TODOS', 'ATIVO', 'MANUTENÇÃO'] as const).map(st => (
+                            <button
+                                key={st}
+                                type="button"
+                                onClick={() => setFilterStatus(st)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                    filterStatus === st ? 'bg-[var(--color-primary)] text-white' : 'bg-white/5 text-gray-300 hover:bg-white/10'
+                                }`}
+                            >
+                                {st === 'TODOS' ? 'Todos' : st === 'ATIVO' ? 'Operacional' : 'Em Manutenção'}
+                            </button>
+                        ))}
+                    </div>
+                )}
             </div>
 
             {/* GRID DE MÁQUINAS */}
@@ -292,7 +332,7 @@ export default function FrotaScreen() {
                         </div>
 
                         <div className="p-6 overflow-y-auto">
-                            <form id="frotaForm" onSubmit={handleSaveMachine} className="space-y-5">
+                            <form id="frotaForm" onSubmit={handleSaveMachine} noValidate className="space-y-5">
                                 <div>
                                     <label className="block text-sm font-bold text-[var(--color-muted)] mb-2 uppercase tracking-wider">Nome/Modelo *</label>
                                     <input 
@@ -324,25 +364,25 @@ export default function FrotaScreen() {
                                     />
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-5">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
-                                        <label className="block text-sm font-bold text-[var(--color-muted)] mb-2 uppercase tracking-wider">Placa/Identificação</label>
+                                        <label className="block text-xs font-bold text-[var(--color-muted)] mb-2 uppercase tracking-wider">Placa / Identificação</label>
                                         <input 
                                             type="text" 
                                             value={placa}
                                             onChange={(e) => setPlaca(e.target.value)}
-                                            className="w-full bg-[var(--color-background)] border border-[var(--color-border)] text-white text-lg rounded-xl px-4 py-3 focus:ring-2 focus:ring-[var(--color-primary)] outline-none transition-all uppercase"
+                                            className="w-full bg-[var(--color-background)] border border-[var(--color-border)] text-white text-base rounded-xl px-4 py-3 focus:ring-2 focus:ring-[var(--color-primary)] outline-none transition-all uppercase"
                                             placeholder="ABC-1234"
                                         />
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-bold text-[var(--color-muted)] mb-2 uppercase tracking-wider">Horímetro / KM Inicial</label>
+                                        <label className="block text-xs font-bold text-[var(--color-muted)] mb-2 uppercase tracking-wider">Horímetro / KM Inicial</label>
                                         <input 
                                             type="number" 
                                             step="0.1"
                                             value={horimetro}
                                             onChange={(e) => setHorimetro(e.target.value)}
-                                            className="w-full bg-[var(--color-background)] border border-[var(--color-border)] text-white text-lg rounded-xl px-4 py-3 focus:ring-2 focus:ring-[var(--color-primary)] outline-none transition-all"
+                                            className="w-full bg-[var(--color-background)] border border-[var(--color-border)] text-white text-base rounded-xl px-4 py-3 focus:ring-2 focus:ring-[var(--color-primary)] outline-none transition-all"
                                             placeholder="0.0"
                                         />
                                     </div>

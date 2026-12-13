@@ -18,24 +18,18 @@ import {
     ChevronDown,
     Search,
     UserCircle,
-    ArrowLeft,
     Activity,
     X,
     Package,
     Truck,
     Store,
     ListTodo,
-    CloudRain,
-    CheckSquare,
-    TrendingDown,
-    Tags,
     ShoppingCart,
     Car,
     Database,
     CheckCircle,
     Info,
-    AlertTriangle,
-    Bot
+    AlertTriangle
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotifications, type AppNotification } from '../../contexts/NotificationContext';

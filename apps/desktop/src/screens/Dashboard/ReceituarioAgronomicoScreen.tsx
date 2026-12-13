@@ -6,13 +6,33 @@ import { jsPDF } from 'jspdf';
 import { useLocation, useNavigate } from 'react-router-dom';
 import SearchableSelect from '../../components/common/SearchableSelect';
 
+interface ReceitaProduto {
+    id: number;
+    nome: string;
+    funcao: string;
+    dose: string;
+    unidade: string;
+}
+
+interface ReceitaAgronomica {
+    id: string;
+    nome?: string;
+    tipo?: string;
+    instrucoes?: string;
+    status?: string;
+    created_at: string;
+    produtos?: string;
+    volume_calda?: string | number;
+    capacidade_tanque?: string | number;
+}
+
 export default function ReceituarioAgronomicoScreen() {
     const location = useLocation();
     const navigate = useNavigate();
     const isCliente = location.pathname.includes('/cliente');
-    const [receitas, setReceitas] = useState<Record<string, any>[]>([]);
+    const [receitas, setReceitas] = useState<ReceitaAgronomica[]>([]);
     const [loading, setLoading] = useState(true);
-    const [selectedReceita, setSelectedReceita] = useState<any | null>(null);
+    const [selectedReceita, setSelectedReceita] = useState<ReceitaAgronomica | null>(null);
     const [isCreating, setIsCreating] = useState(false);
     
     // Formulario Agronomo
@@ -24,7 +44,7 @@ export default function ReceituarioAgronomicoScreen() {
     // Novos campos do Motor de Receitas
     const [formVolumeCalda, setFormVolumeCalda] = useState('200'); // L/ha
     const [formCapacidadeTanque, setFormCapacidadeTanque] = useState('600'); // L
-    const [formProdutos, setFormProdutos] = useState([
+    const [formProdutos, setFormProdutos] = useState<ReceitaProduto[]>(() => [
         { id: Date.now(), nome: '', funcao: '', dose: '', unidade: 'L' }
     ]);
 
@@ -32,13 +52,13 @@ export default function ReceituarioAgronomicoScreen() {
         setLoading(true);
         try {
             // No mundo real buscaria filtrando pelo user_id do produtor logado
-            const { data, error } = await supabase
+            const { data } = await supabase
                 .from('receitas_adubacao')
                 .select('*')
                 .order('created_at', { ascending: false });
 
             if (data) {
-                setReceitas(data);
+                setReceitas(data as ReceitaAgronomica[]);
             }
         } catch (error) {
             console.error(error);
@@ -92,38 +112,47 @@ export default function ReceituarioAgronomicoScreen() {
             return;
         }
 
-        // Optimistic UI
-        const nova = {
-            id: 'temp-' + Date.now(),
-            nome: formTitle,
-            tipo: formTipo,
-            instrucoes: formInstrucoes,
-            status: 'Pendente',
-            created_at: new Date().toISOString(),
-            volume_calda: formVolumeCalda,
-            capacidade_tanque: formCapacidadeTanque,
-            produtos: JSON.stringify(formProdutos)
-        };
-
-        setReceitas([nova, ...receitas]);
-        setIsCreating(false);
-        setFormTitle('');
-        setFormInstrucoes('');
-        setFormProdutos([{ id: Date.now(), nome: '', funcao: '', dose: '', unidade: 'L' }]);
-        toast.success("Prescrição enviada ao produtor com sucesso!");
-
         try {
-            await supabase.from('receitas_adubacao').insert([{
-                nome: formTitle,
+            const { data: userData } = await supabase.auth.getUser();
+            const userId = userData.user?.id;
+            if (!userId) {
+                toast.error("Sessão expirada. Faça login novamente.");
+                return;
+            }
+
+            const produtosResumo = formProdutos
+                .filter(p => p.nome.trim())
+                .map(p => `${p.nome}${p.dose ? ` (${p.dose} ${p.unidade})` : ''}`)
+                .join('; ');
+
+            const fullInstrucoes = [
+                formInstrucoes.trim(),
+                produtosResumo ? `Produtos: ${produtosResumo}` : '',
+                `Calda: ${formVolumeCalda} L/ha | Tanque: ${formCapacidadeTanque} L`,
+            ].filter(Boolean).join('\n');
+
+            const { error } = await supabase.from('receitas_adubacao').insert([{
+                nome: formTitle.trim(),
                 tipo: formTipo,
-                instrucoes: formInstrucoes,
+                instrucoes: fullInstrucoes,
                 status: 'Pendente',
-                // Simulando salvamento de JSON
-                // No db precisaria adicionar estas colunas jsonb, usaremos text para o MVP
+                agronomist_id: userId,
+                is_deleted: 0,
+                updated_at: new Date().toISOString(),
             }]);
-            fetchReceitas(); // Fetch the real ID back
-        } catch (error) {
+
+            if (error) throw error;
+
+            toast.success("Prescrição salva e enviada com sucesso!");
+            setIsCreating(false);
+            setFormTitle('');
+            setFormInstrucoes('');
+            setFormProdutos([{ id: Date.now(), nome: '', funcao: '', dose: '', unidade: 'L' }]);
+            await fetchReceitas();
+        } catch (error: unknown) {
             console.error(error);
+            const err = error as { message?: string };
+            toast.error(err?.message || "Erro ao salvar prescrição.");
         }
     };
 
@@ -161,7 +190,7 @@ export default function ReceituarioAgronomicoScreen() {
     const handleWhatsAppShare = () => {
         if (!selectedReceita) return;
         
-        let text = `*🚜 RECEITA DE APLICAÇÃO: ${selectedReceita.tipo.toUpperCase()}*\n`;
+        let text = `*🚜 RECEITA DE APLICAÇÃO: ${(selectedReceita.tipo || '').toUpperCase()}*\n`;
         text += `*Objetivo:* ${selectedReceita.nome}\n`;
         if (selectedReceita.capacidade_tanque) {
             text += `*Equipamento:* Tanque de ${selectedReceita.capacidade_tanque} Litros\n`;
@@ -171,12 +200,12 @@ export default function ReceituarioAgronomicoScreen() {
         // Se tiver produtos estruturados
         if (selectedReceita.produtos) {
             try {
-                const prods = JSON.parse(selectedReceita.produtos);
+                const prods = JSON.parse(selectedReceita.produtos) as ReceitaProduto[];
                 let passo = 1;
-                prods.forEach((p: any) => {
+                prods.forEach((p) => {
                     const dose_ha = parseFloat(p.dose) || 0;
-                    const calda = parseFloat(selectedReceita.volume_calda) || 200;
-                    const tanque = parseFloat(selectedReceita.capacidade_tanque) || 600;
+                    const calda = parseFloat(String(selectedReceita.volume_calda ?? '')) || 200;
+                    const tanque = parseFloat(String(selectedReceita.capacidade_tanque ?? '')) || 600;
                     
                     // Cálculo da Quantidade por Tanque = (Dose / Calda) * Tanque
                     const qtd_tanque = ((dose_ha / calda) * tanque).toFixed(2);
@@ -184,7 +213,7 @@ export default function ReceituarioAgronomicoScreen() {
                     text += `${passo}. *${(p.nome || '').toUpperCase()}*: Adicione ${qtd_tanque} ${p.unidade} por tanque. _(${p.funcao})_\n`;
                     passo++;
                 });
-            } catch(e) {}
+            } catch { /* ignora JSON inválido de produtos */ }
         } else {
             text += `Consulte as instruções abaixo ou o PDF anexo.\n`;
         }
@@ -452,7 +481,7 @@ export default function ReceituarioAgronomicoScreen() {
                                             <Plus className="w-4 h-4" /> ADICIONAR
                                         </button>
                                     </div>
-                                    {formProdutos.map((prod, index) => (
+                                    {formProdutos.map((prod) => (
                                         <div key={prod.id} className="grid grid-cols-12 gap-3 items-end bg-black/20 p-3 rounded-xl border border-white/5">
                                             <div className="col-span-12 md:col-span-4">
                                                 <label className="block text-[10px] font-bold text-[var(--color-muted)] uppercase mb-1">Produto Comercial</label>
@@ -589,11 +618,11 @@ export default function ReceituarioAgronomicoScreen() {
                                         {(() => {
                                             if (selectedReceita.produtos) {
                                                 try {
-                                                    const prods = JSON.parse(selectedReceita.produtos);
-                                                    const calda = parseFloat(selectedReceita.volume_calda) || 200;
-                                                    const tanque = parseFloat(selectedReceita.capacidade_tanque) || 600;
+                                                    const prods = JSON.parse(selectedReceita.produtos) as ReceitaProduto[];
+                                                    const calda = parseFloat(String(selectedReceita.volume_calda ?? '')) || 200;
+                                                    const tanque = parseFloat(String(selectedReceita.capacidade_tanque ?? '')) || 600;
                                                     
-                                                    return prods.map((p: any, idx: number) => {
+                                                    return prods.map((p, idx: number) => {
                                                         const dose_ha = parseFloat(p.dose) || 0;
                                                         const qtd_tanque = ((dose_ha / calda) * tanque).toFixed(2);
                                                         
@@ -610,7 +639,7 @@ export default function ReceituarioAgronomicoScreen() {
                                                             </div>
                                                         );
                                                     });
-                                                } catch(e) {}
+                                                } catch { /* ignora JSON inválido de produtos */ }
                                             }
                                             return (
                                                 <>

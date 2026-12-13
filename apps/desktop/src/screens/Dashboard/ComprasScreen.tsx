@@ -1,23 +1,41 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../services/supabase';
-import { ShoppingCart, Store, FileText, Plus, Building2, CheckCircle, XCircle, AlertCircle, TrendingUp, Package, Box } from 'lucide-react';
+import { ShoppingCart, Store, FileText, Plus, CheckCircle, XCircle, AlertCircle, TrendingUp, Package, Box } from 'lucide-react';
 import toast from 'react-hot-toast';
 import SearchableSelect from '../../components/common/SearchableSelect';
 
+interface FornecedorItem {
+    uuid: string;
+    nome_fantasia: string;
+    telefone?: string;
+    email?: string;
+}
+
+interface ProdutoCatalogoItem {
+    id?: string;
+    nome: string;
+    unidade_medida?: string;
+}
+
+interface CotacaoCompraItem {
+    uuid: string;
+    item_nome: string;
+    quantidade: number;
+    unidade?: string;
+    valor_unitario?: number;
+    valor_total?: number;
+    status: string;
+    fornecedor?: { nome_fantasia?: string } | null;
+}
+
 export default function ComprasScreen() {
-    const [fornecedores, setFornecedores] = useState<Record<string, any>[]>([]);
-    const [produtos, setProdutos] = useState<Record<string, any>[]>([]);
-    const [cotacoes, setCotacoes] = useState<Record<string, any>[]>([]);
+    const [fornecedores, setFornecedores] = useState<FornecedorItem[]>([]);
+    const [produtos, setProdutos] = useState<ProdutoCatalogoItem[]>([]);
+    const [cotacoes, setCotacoes] = useState<CotacaoCompraItem[]>([]);
     const [loading, setLoading] = useState(true);
 
     // Modais
-    const [showFornecedorModal, setShowFornecedorModal] = useState(false);
     const [showCompraModal, setShowCompraModal] = useState(false);
-
-    // Formulário Fornecedor
-    const [nomeFantasia, setNomeFantasia] = useState('');
-    const [telefone, setTelefone] = useState('');
-    const [email, setEmail] = useState('');
 
     // Formulário Cotação
     const [fornecedorSelecionado, setFornecedorSelecionado] = useState('');
@@ -60,36 +78,6 @@ export default function ComprasScreen() {
         fetchDados();
     }, []);
 
-
-
-    const handleSaveFornecedor = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!nomeFantasia) return;
-
-        try {
-            const { data: userData } = await supabase.auth.getUser();
-            const { error } = await supabase
-                .from('v2_fornecedores')
-                .insert([{
-                    user_id: userData.user?.id,
-                    nome_fantasia: nomeFantasia,
-                    telefone,
-                    email
-                }]);
-            
-            if (error) throw error;
-
-            toast.success('Fornecedor cadastrado!');
-            setShowFornecedorModal(false);
-            setNomeFantasia('');
-            setTelefone('');
-            setEmail('');
-            fetchDados();
-        } catch (error) {
-            toast.error('Erro ao salvar fornecedor.');
-        }
-    };
-
     const handleSaveCompra = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!fornecedorSelecionado || !itemNome || !quantidade || !valorUnitario) return;
@@ -116,7 +104,7 @@ export default function ComprasScreen() {
 
             // 2. Dar entrada no Estoque
             const { data: estoqueAtual } = await supabase.from('v2_estoque_atual').select('*');
-            let itemEstoque = (estoqueAtual || []).find(item => item.produto?.toLowerCase() === itemNome.toLowerCase());
+            const itemEstoque = (estoqueAtual || []).find(item => item.produto?.toLowerCase() === itemNome.toLowerCase());
             let itemUuid = itemEstoque?.id || itemEstoque?.uuid;
 
             if (itemEstoque) {
@@ -167,26 +155,12 @@ export default function ComprasScreen() {
             setQuantidade('');
             setValorUnitario('');
             fetchDados();
-        } catch (error: any) {
+        } catch (error: unknown) {
+            const err = error as Error | { message?: string };
             console.error(error);
-            toast.error(error.message || 'Erro ao registrar compra.');
+            toast.error(err.message || 'Erro ao registrar compra.');
         } finally {
             setLoading(false);
-        }
-    };
-
-    const atualizarStatusCotacao = async (uuid: string, novoStatus: string) => {
-        try {
-            const { error } = await supabase
-                .from('v2_cotacoes')
-                .update({ status: novoStatus })
-                .eq('uuid', uuid);
-
-            if (error) throw error;
-            toast.success(`Cotação ${novoStatus.toLowerCase()}!`);
-            fetchDados();
-        } catch (error) {
-            toast.error('Erro ao atualizar cotação.');
         }
     };
 

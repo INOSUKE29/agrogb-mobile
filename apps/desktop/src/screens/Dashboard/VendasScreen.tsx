@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
     ShoppingCart, 
     Plus, 
@@ -15,13 +15,41 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import DraggableModal from '../../components/common/DraggableModal';
 import SearchableSelect from '../../components/common/SearchableSelect';
 
+interface VendaItem {
+    id: string;
+    cliente_id?: string | null;
+    cliente_nome?: string;
+    produto_id?: string;
+    produto_nome?: string;
+    quantidade: number;
+    valor_unitario: number;
+    valor_total?: number;
+    data_venda?: string;
+    observacao?: string;
+    created_at?: string;
+}
+
+interface ClienteOption {
+    id: string;
+    nome: string;
+}
+
+interface ProdutoOption {
+    id: string;
+    uuid?: string;
+    nome?: string;
+    cultura?: string;
+    preco_venda?: number;
+    quantidade?: number;
+}
+
 export default function VendasScreen() {
     const [loading, setLoading] = useState(true);
-    const [vendas, setVendas] = useState<Record<string, any>[]>([]);
+    const [vendas, setVendas] = useState<VendaItem[]>([]);
     
     // Relacionamentos para Selects
-    const [clientes, setClientes] = useState<Record<string, any>[]>([]);
-    const [produtos, setProdutos] = useState<Record<string, any>[]>([]);
+    const [clientes, setClientes] = useState<ClienteOption[]>([]);
+    const [produtos, setProdutos] = useState<ProdutoOption[]>([]);
 
     // Form states
     const [showModal, setShowModal] = useState(false);
@@ -35,7 +63,7 @@ export default function VendasScreen() {
     const location = useLocation();
     const navigate = useNavigate();
 
-    const fetchDados = async () => {
+    const fetchDados = useCallback(async () => {
         setLoading(true);
         try {
             // Buscar clientes e produtos
@@ -48,17 +76,17 @@ export default function VendasScreen() {
                 .select('*')
                 .order('created_at', { ascending: false });
 
-            setClientes(cliData || [
+            setClientes((cliData as ClienteOption[]) || [
                 { id: 'cli-1', nome: 'João Batista' },
                 { id: 'cli-2', nome: 'Supermercado Central' }
             ]);
-            setClientes(cliData || []);
-            setProdutos(prodData || []);
+            setClientes((cliData as ClienteOption[]) || []);
+            setProdutos((prodData as ProdutoOption[]) || []);
 
             if (error) {
                 console.error(error);
             } else {
-                setVendas(venData || []);
+                setVendas((venData as VendaItem[]) || []);
             }
 
             // Se viemos da tela de Encomendas para dar baixa
@@ -69,7 +97,7 @@ export default function VendasScreen() {
                 setQuantidade(location.state.quantidadeRestante?.toString() || '');
                 setVinculoEncomendaId(location.state.encomendaId || null);
 
-                const prod = (prodData || []).find((p: Record<string, any>) => p.id === pId);
+                const prod = ((prodData as ProdutoOption[]) || []).find((p) => p.id === pId);
                 if (prod && prod.preco_venda) {
                     setValorUnitario(prod.preco_venda.toString());
                 }
@@ -85,11 +113,11 @@ export default function VendasScreen() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [location.pathname, location.state, navigate]);
 
     useEffect(() => {
         fetchDados();
-    }, []);
+    }, [fetchDados]);
 
     const handleSalvar = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -135,7 +163,7 @@ export default function VendasScreen() {
                 const userId = userData.user?.id;
 
                 const { data: estoqueAtual } = await supabase.from('v2_estoque_atual').select('*');
-                let itemEstoque = (estoqueAtual || []).find(item => item.id === produtoId || item.uuid === produtoId);
+                const itemEstoque = (estoqueAtual || []).find(item => item.id === produtoId || item.uuid === produtoId);
 
                 if (itemEstoque) {
                     await supabase
@@ -174,7 +202,7 @@ export default function VendasScreen() {
                 toast.success('Venda removida');
                 fetchDados();
             }
-        } catch (error) {
+        } catch {
             toast.error('Erro ao excluir venda');
         }
     };
@@ -330,7 +358,7 @@ export default function VendasScreen() {
                             <Package className="w-4 h-4 text-emerald-400" /> Produto Vendido *
                         </label>
                         <SearchableSelect 
-                            options={produtos.map(p => ({ value: p.id, label: p.cultura || p.nome }))}
+                            options={produtos.map(p => ({ value: p.id, label: p.cultura || p.nome || '' }))}
                             value={produtoId}
                             onChange={(newId) => {
                                 setProdutoId(newId || '');

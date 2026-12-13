@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
     RefreshCw, Search, Trash2, Globe, Plus, Leaf, Bug, Package, ShieldCheck, X, Activity, Beaker, GitMerge, Percent, Clock, Edit2
 } from 'lucide-react';
@@ -7,6 +7,63 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../../contexts/AuthContext';
 import DraggableModal from '../../components/common/DraggableModal';
 import SearchableSelect from '../../components/common/SearchableSelect';
+
+interface ApprovalItem {
+    id: string;
+    nome?: string | null;
+    categoria?: string | null;
+    fabricante?: string | null;
+    principio_ativo?: string | null;
+    observacao?: string | null;
+    produto_id?: string | null;
+}
+
+interface KbCropItem {
+    id: string;
+    name: string;
+}
+
+interface KbProductItem {
+    id: string;
+    name: string;
+    category?: string | null;
+}
+
+interface KbPestItem {
+    id: string;
+    common_name: string;
+}
+
+interface KbDiseaseItem {
+    id: string;
+    name: string;
+}
+
+interface KbOutcomeItem {
+    id: string;
+    control_percentage: number;
+    evaluation_days?: number | null;
+    treatment?: { name?: string | null } | null;
+    problem_pest?: { common_name?: string | null } | null;
+    problem_disease?: { name?: string | null } | null;
+}
+
+interface KbCombinationItem {
+    id: string;
+    result_status: string;
+    notes?: string | null;
+    product_a?: { name?: string | null } | null;
+    product_b?: { name?: string | null } | null;
+}
+
+interface KbPhaseItem {
+    id: string;
+    phase_order: number;
+    name: string;
+    duration_days?: number | null;
+    crop?: { name?: string | null } | null;
+}
+
 export default function AdminCatalogScreen() {
     const { user } = useAuth();
     const [loading, setLoading] = useState(false);
@@ -14,15 +71,15 @@ export default function AdminCatalogScreen() {
     const [activeTab, setActiveTab] = useState<'CULTURAS' | 'PRODUTOS' | 'FITOSSANITARIO' | 'RESULTADOS' | 'COMBINACOES' | 'FASES' | 'APROVACOES'>('CULTURAS');
     
     // Listas Principais
-    const [approvals, setApprovals] = useState<Record<string, any>[]>([]);
-    const [crops, setCrops] = useState<Record<string, any>[]>([]);
-    const [products, setProducts] = useState<Record<string, any>[]>([]);
-    const [pests, setPests] = useState<Record<string, any>[]>([]);
-    const [diseases, setDiseases] = useState<Record<string, any>[]>([]);
-    const [outcomes, setOutcomes] = useState<Record<string, any>[]>([]);
-    const [combinations, setCombinations] = useState<Record<string, any>[]>([]);
-    const [phases, setPhases] = useState<Record<string, any>[]>([]);
-    const [editingApproval, setEditingApproval] = useState<Record<string, any> | null>(null);
+    const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
+    const [crops, setCrops] = useState<KbCropItem[]>([]);
+    const [products, setProducts] = useState<KbProductItem[]>([]);
+    const [pests, setPests] = useState<KbPestItem[]>([]);
+    const [diseases, setDiseases] = useState<KbDiseaseItem[]>([]);
+    const [outcomes, setOutcomes] = useState<KbOutcomeItem[]>([]);
+    const [combinations, setCombinations] = useState<KbCombinationItem[]>([]);
+    const [phases, setPhases] = useState<KbPhaseItem[]>([]);
+    const [editingApproval, setEditingApproval] = useState<ApprovalItem | null>(null);
 
     // Estado do Modal de Criação
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -41,7 +98,7 @@ export default function AdminCatalogScreen() {
     const [phaseOrder, setPhaseOrder] = useState('');
     const [durationDays, setDurationDays] = useState('');
 
-    const fetchDados = async () => {
+    const fetchDados = useCallback(async () => {
         setLoading(true);
         try {
             // SEMPRE busca aprovações pendentes para exibir o contador corretamente na aba
@@ -50,21 +107,21 @@ export default function AdminCatalogScreen() {
                 console.error('Erro na query de pendentes:', appError);
                 toast.error('Erro ao carregar aprovações pendentes: ' + appError.message);
             }
-            if (approvalsData) setApprovals(approvalsData);
+            if (approvalsData) setApprovals(approvalsData as ApprovalItem[]);
 
             if (activeTab === 'CULTURAS') {
                 const { data, error } = await supabase.from('kb_crops').select('*').eq('scope', 'GLOBAL').order('name');
-                if (!error && data) setCrops(data);
+                if (!error && data) setCrops(data as KbCropItem[]);
             } 
             else if (activeTab === 'PRODUTOS') {
                 const { data, error } = await supabase.from('kb_products').select('*').eq('scope', 'GLOBAL').order('name');
-                if (!error && data) setProducts(data);
+                if (!error && data) setProducts(data as KbProductItem[]);
             } 
             else if (activeTab === 'FITOSSANITARIO') {
                 const { data: pData } = await supabase.from('kb_pests').select('*').eq('scope', 'GLOBAL').order('common_name');
                 const { data: dData } = await supabase.from('kb_diseases').select('*').eq('scope', 'GLOBAL').order('name');
-                if (pData) setPests(pData);
-                if (dData) setDiseases(dData);
+                if (pData) setPests(pData as KbPestItem[]);
+                if (dData) setDiseases(dData as KbDiseaseItem[]);
             } 
             else if (activeTab === 'RESULTADOS') {
                 // Traz os resultados e os nomes dos tratamentos e problemas via Foreign Key
@@ -74,15 +131,15 @@ export default function AdminCatalogScreen() {
                     problem_pest:kb_pests!problem_id(common_name),
                     problem_disease:kb_diseases!problem_id(name)
                 `).order('created_at', { ascending: false });
-                if (!error && data) setOutcomes(data);
+                if (!error && data) setOutcomes(data as unknown as KbOutcomeItem[]);
 
                 // Carrega opções para o Modal
                 const { data: prData } = await supabase.from('kb_products').select('id, name');
-                if (prData) setProducts(prData);
+                if (prData) setProducts(prData as KbProductItem[]);
                 const { data: peData } = await supabase.from('kb_pests').select('id, common_name');
-                if (peData) setPests(peData);
+                if (peData) setPests(peData as KbPestItem[]);
                 const { data: diData } = await supabase.from('kb_diseases').select('id, name');
-                if (diData) setDiseases(diData);
+                if (diData) setDiseases(diData as KbDiseaseItem[]);
             } 
             else if (activeTab === 'COMBINACOES') {
                 const { data, error } = await supabase.from('kb_combinations').select(`
@@ -90,21 +147,21 @@ export default function AdminCatalogScreen() {
                     product_a:kb_products!product_a_id(name),
                     product_b:kb_products!product_b_id(name)
                 `).order('created_at', { ascending: false });
-                if (!error && data) setCombinations(data);
+                if (!error && data) setCombinations(data as unknown as KbCombinationItem[]);
 
                 // Carrega opções para o Modal
                 const { data: prData } = await supabase.from('kb_products').select('id, name');
-                if (prData) setProducts(prData);
+                if (prData) setProducts(prData as KbProductItem[]);
             } 
             else if (activeTab === 'FASES') {
                 const { data, error } = await supabase.from('kb_phenological_phases').select(`
                     id, phase_order, name, duration_days,
                     crop:kb_crops!crop_id(name)
                 `).order('phase_order', { ascending: true });
-                if (!error && data) setPhases(data);
+                if (!error && data) setPhases(data as unknown as KbPhaseItem[]);
 
                 const { data: crData } = await supabase.from('kb_crops').select('id, name');
-                if (crData) setCrops(crData);
+                if (crData) setCrops(crData as KbCropItem[]);
             } 
             else if (activeTab === 'APROVACOES') {
                 // A busca já foi feita no início da função
@@ -115,11 +172,11 @@ export default function AdminCatalogScreen() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [activeTab]);
 
     useEffect(() => {
         fetchDados();
-    }, [activeTab]);
+    }, [fetchDados]);
 
     const resetModal = () => {
         setIsAddModalOpen(false);
@@ -226,9 +283,14 @@ export default function AdminCatalogScreen() {
             
             resetModal();
             fetchDados();
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error(error);
-            toast.error(error?.message || 'Erro desconhecido ao salvar no banco.');
+            const message = error instanceof Error
+                ? error.message
+                : typeof error === 'object' && error !== null && 'message' in error
+                    ? String((error as { message: unknown }).message)
+                    : 'Erro desconhecido ao salvar no banco.';
+            toast.error(message || 'Erro desconhecido ao salvar no banco.');
         }
     };
 
@@ -239,12 +301,12 @@ export default function AdminCatalogScreen() {
             if (error) throw error;
             toast.success('Item apagado.');
             fetchDados();
-        } catch (error) {
+        } catch {
             toast.error('Erro ao apagar item.');
         }
     };
 
-    const handleApprove = async (item: Record<string, any>) => {
+    const handleApprove = async (item: ApprovalItem) => {
         try {
             const cleanName = String(item.nome || '').trim().toUpperCase();
             await supabase
@@ -269,17 +331,17 @@ export default function AdminCatalogScreen() {
 
             toast.success('Produto aprovado e liberado na Biblioteca Global para todos!');
             fetchDados();
-        } catch (_e) {
+        } catch {
             toast.error('Erro ao aprovar produto.');
         }
     };
 
-    const handleReject = async (item: Record<string, any>) => {
+    const handleReject = async (item: ApprovalItem) => {
         try {
             await supabase.from('v2_produtos').update({ status_aprovacao: 'LOCAL', is_global: false }).eq('id', item.id);
             toast.success('Produto rejeitado e retornado para uso apenas local.');
             fetchDados();
-        } catch (_e) {
+        } catch {
             toast.error('Erro ao rejeitar produto.');
         }
     };
@@ -843,7 +905,7 @@ export default function AdminCatalogScreen() {
                                             toast.success('Sugestão ajustada! Você já pode aprová-la.');
                                             setEditingApproval(null);
                                             fetchDados();
-                                        } catch(e) {
+                                        } catch {
                                             toast.error('Erro ao salvar edição.');
                                         }
                                     }}

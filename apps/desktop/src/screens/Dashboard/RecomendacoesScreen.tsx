@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
     FileText,
     Plus,
-    Clock,
     CheckCircle2,
     FileEdit,
     ArrowLeft,
@@ -26,7 +25,6 @@ import {
     STATUS_CONFIG,
     METODO_CONFIG,
 } from '../../constants/recomendacao';
-import type { StatusRecomendacao } from '../../types/recomendacao';
 
 // ═══════════════════════════════════════════════════════════════════
 // Ícones para os status na lista
@@ -38,6 +36,16 @@ const STATUS_ICON_MAP: Record<string, React.FC<{ className?: string; style?: Rea
 // ═══════════════════════════════════════════════════════════════════
 // Componente Principal
 // ═══════════════════════════════════════════════════════════════════
+interface ReceitaItem {
+    id: string;
+    nome?: string;
+    status?: string;
+    classificacao?: string;
+    prioridade?: string;
+    metodo_aplicacao?: string;
+    created_at?: string;
+}
+
 export default function RecomendacoesScreen() {
     const location = useLocation();
     const isAgronomo = location.pathname.includes('agronomo');
@@ -46,7 +54,7 @@ export default function RecomendacoesScreen() {
     const [loading, setLoading] = useState(false);
     const [viewMode, setViewMode] = useState<'list' | 'form'>('list');
     const [statusTab, setStatusTab] = useState<string>('enviada');
-    const [receitasList, setReceitasList] = useState<Record<string, any>[]>([]);
+    const [receitasList, setReceitasList] = useState<ReceitaItem[]>([]);
 
     // ── Tabs de status disponíveis ───────────────────────────────
     const STATUS_TABS = [
@@ -58,7 +66,7 @@ export default function RecomendacoesScreen() {
     ];
 
     // ── Carregar receitas ────────────────────────────────────────
-    const loadReceitas = async () => {
+    const loadReceitas = useCallback(async () => {
         setLoading(true);
         try {
             if (isAgronomo) {
@@ -73,13 +81,13 @@ export default function RecomendacoesScreen() {
                     console.error('Erro ao carregar receitas:', error);
                     toast.error('Erro ao carregar recomendações.', { id: 'load-err' });
                 }
-                if (data) setReceitasList(data);
+                if (data) setReceitasList(data as ReceitaItem[]);
             } else {
                 // Produtor: lê do localStorage (legado) + Supabase
                 const localData = localStorage.getItem('receitas_produtor');
                 if (localData) {
-                    const parsed = JSON.parse(localData);
-                    setReceitasList(parsed.filter((r: any) => r.status === statusTab));
+                    const parsed = JSON.parse(localData) as ReceitaItem[];
+                    setReceitasList(parsed.filter((r) => r.status === statusTab));
                 } else {
                     setReceitasList([]);
                 }
@@ -89,13 +97,13 @@ export default function RecomendacoesScreen() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [isAgronomo, statusTab]);
 
     useEffect(() => {
         if (viewMode === 'list') {
             loadReceitas();
         }
-    }, [viewMode, statusTab]);
+    }, [viewMode, loadReceitas]);
 
     // ── Helpers de renderização ──────────────────────────────────
     const getClassificacaoConfig = (classificacao: string) => {

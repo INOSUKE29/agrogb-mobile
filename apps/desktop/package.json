@@ -9,17 +9,19 @@
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
     "cypress:open": "cypress open",
     "cypress:run": "cypress run",
-    "pack": "electron-builder --dir",
-    "dist": "electron-builder"
+    "pack": "vite build && electron-builder --dir --publish never",
+    "dist": "vite build && electron-builder --win --publish never"
   },
   "build": {
     "appId": "com.agrogb.desktop",
     "productName": "AgroGB Desktop",
+    "npmRebuild": false,
     "directories": {
       "output": "release"
     },
@@ -27,15 +29,23 @@
       "target": [
         "nsis"
       ],
-      "icon": "build/icon.ico"
+      "icon": "build/icon.ico",
+      "artifactName": "AgroGB-Desktop-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AgroGB Desktop",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "deleteAppDataOnUninstall": false
     },
     "files": [
       "dist/**/*",
-      "dist-electron/**/*"
+      "dist-electron/**/*",
+      "!node_modules/**/*"
     ]
   },
   "dependencies": {

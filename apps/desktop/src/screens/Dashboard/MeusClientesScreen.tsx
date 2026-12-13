@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Users, Search, Plus, MapPin, Phone, Mail, MoreVertical, ShieldAlert } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { Users, Search, Plus, MapPin, Phone, ShieldAlert } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { supabase } from '../../services/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -14,15 +14,21 @@ import ManejoDashboard from './Manejo/ManejoDashboard';
 import ErrorBoundary from '../../components/common/ErrorBoundary';
 import { useBreadcrumbs } from '../../contexts/BreadcrumbContext';
 
+type SelectedClient = LinkedClient & {
+    nome?: string;
+    cpf_cnpj?: string;
+    telefone?: string;
+    celular?: string;
+};
+
 export default function MeusClientesScreen() {
     const [loading, setLoading] = useState(true);
     const [clientes, setClientes] = useState<LinkedClient[]>([]);
-    const [selectedClient, setSelectedClient] = useState<any | null>(null);
+    const [selectedClient, setSelectedClient] = useState<SelectedClient | null>(null);
     const [activeViewerModule, setActiveViewerModule] = useState<string | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [inviteCode, setInviteCode] = useState<string>('');
     
-    const navigate = useNavigate();
     const { setClientOverrideId } = useAuth();
     const { setBreadcrumbs, setTitle } = useBreadcrumbs();
     
@@ -75,9 +81,9 @@ export default function MeusClientesScreen() {
     }, [selectedClient, activeViewerModule, setBreadcrumbs, setTitle, setClientOverrideId]);
     
     // Motor
-    const agronomistService = new AgronomistService(supabase);
+    const agronomistService = useMemo(() => new AgronomistService(supabase), []);
 
-    const loadClientes = async () => {
+    const loadClientes = useCallback(async () => {
         setLoading(true);
         try {
             // Gera ou busca código de convite do agrônomo
@@ -93,11 +99,11 @@ export default function MeusClientesScreen() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [agronomistService]);
 
     useEffect(() => {
         loadClientes();
-    }, []);
+    }, [loadClientes]);
 
     const handleWhatsAppInvite = () => {
         const codigoFormatado = inviteCode || 'AGR-0000';
@@ -219,7 +225,7 @@ export default function MeusClientesScreen() {
                                                 <td className="p-4 hidden md:table-cell">
                                                     <div className="flex items-center gap-2 text-sm text-[var(--color-muted)]">
                                                         <Phone className="w-4 h-4 opacity-50" />
-                                                        {(link as any).telefone || '(00) 00000-0000'}
+                                                        {(link as SelectedClient).telefone || '(00) 00000-0000'}
                                                     </div>
                                                 </td>
                                                 <td className="p-4">
@@ -319,9 +325,9 @@ export default function MeusClientesScreen() {
             )}
 
             {/* MODAL VINCULAR CLIENTE */}
-            {isModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-                    <div className="premium-card p-8 rounded-2xl w-full max-w-md relative border border-[rgba(255,255,255,0.05)] shadow-2xl">
+            {isModalOpen && createPortal(
+                <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
+                    <div className="bg-[#0D1B2A] p-8 rounded-2xl w-full max-w-md relative border border-white/15 shadow-2xl">
                         <button 
                             onClick={() => setIsModalOpen(false)}
                             className="absolute top-4 right-4 text-[var(--color-muted)] hover:text-white"
@@ -360,7 +366,8 @@ export default function MeusClientesScreen() {
                             Cancelar
                         </button>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     );

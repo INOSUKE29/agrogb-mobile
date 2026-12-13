@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
     Sprout, 
     Map, 
@@ -14,14 +14,40 @@ import toast from 'react-hot-toast';
 import DraggableModal from '../../components/common/DraggableModal';
 import SearchableSelect from '../../components/common/SearchableSelect';
 
+interface PlantioItem {
+    id: string;
+    talhao_id?: string;
+    talhao_nome?: string;
+    cultura_id?: string;
+    cultura_nome?: string;
+    quantidade_pes?: number;
+    data_plantio?: string;
+    previsao_colheita?: string;
+    observacao?: string;
+    user_id?: string;
+    created_at?: string;
+}
+
+interface TalhaoOption {
+    id: string;
+    nome: string;
+}
+
+interface CulturaOption {
+    id?: string;
+    uuid?: string;
+    nome: string;
+    variedade?: string;
+}
+
 export default function PlantioScreen() {
     const [loading, setLoading] = useState(true);
-    const [plantios, setPlantios] = useState<Record<string, any>[]>([]);
+    const [plantios, setPlantios] = useState<PlantioItem[]>([]);
     const { clientOverrideId, user } = useAuth();
     
     // Selects
-    const [talhoes, setTalhoes] = useState<Record<string, any>[]>([]);
-    const [culturas, setCulturas] = useState<Record<string, any>[]>([]);
+    const [talhoes, setTalhoes] = useState<TalhaoOption[]>([]);
+    const [culturas, setCulturas] = useState<CulturaOption[]>([]);
 
     // Form
     const [showModal, setShowModal] = useState(false);
@@ -32,7 +58,7 @@ export default function PlantioScreen() {
     const [previsaoColheita, setPrevisaoColheita] = useState('');
     const [observacao, setObservacao] = useState('');
 
-    const fetchDados = async () => {
+    const fetchDados = useCallback(async () => {
         setLoading(true);
         try {
             const currentUserId = clientOverrideId || user?.id;
@@ -55,8 +81,8 @@ export default function PlantioScreen() {
                 dataCulturas = fallback.data;
             }
             
-            setTalhoes(dataTalhoes || []);
-            setCulturas(dataCulturas || []);
+            setTalhoes((dataTalhoes as TalhaoOption[]) || []);
+            setCulturas((dataCulturas as CulturaOption[]) || []);
 
             // Load Plantios
             let qPlantios = supabase.from('v2_plantios').select('*');
@@ -78,18 +104,18 @@ export default function PlantioScreen() {
                     }
                 ]);
             } else {
-                setPlantios(dataPlantios || []);
+                setPlantios((dataPlantios as PlantioItem[]) || []);
             }
         } catch (error) {
             console.error(error);
         } finally {
             setLoading(false);
         }
-    };
+    }, [clientOverrideId, user]);
 
     useEffect(() => {
         fetchDados();
-    }, []);
+    }, [fetchDados]);
 
     const handleSalvar = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -149,7 +175,7 @@ export default function PlantioScreen() {
 
             toast.success('Registro apagado!');
             fetchDados();
-        } catch (error) {
+        } catch {
             toast.error('Erro ao excluir registro.');
         }
     };
@@ -233,7 +259,7 @@ export default function PlantioScreen() {
                                 <div className="bg-white/5 rounded-xl p-4 space-y-2 border border-white/5">
                                     <div className="flex justify-between text-sm">
                                         <span className="text-[var(--color-muted)] font-medium">Data Plantio:</span>
-                                        <span className="text-white font-bold">{item.data_plantio ? new Date(item.data_plantio).toLocaleDateString('pt-BR') : '--'}</span>
+                                        <span className="text-white font-bold">{item.data_plantio ? String(item.data_plantio).slice(0, 10).split('-').reverse().join('/') : '--'}</span>
                                     </div>
                                     <div className="flex justify-between text-sm">
                                         <span className="text-[var(--color-muted)] font-medium">Previsão Colheita:</span>

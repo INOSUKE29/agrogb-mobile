@@ -1,61 +1,58 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../services/supabase';
-import { Leaf, Package, Bug, Percent, GitMerge, Activity, Search, RefreshCw, Beaker } from 'lucide-react';
+import { Leaf, Package, Bug, Activity, Search, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
+
+interface KbCrop {
+    id: string;
+    name: string;
+    scientific_name?: string | null;
+}
+
+interface KbProduct {
+    id: string;
+    name: string;
+    category?: string | null;
+}
+
+interface KbPest {
+    id: string;
+    common_name: string;
+    scientific_name?: string | null;
+}
+
+interface KbDisease {
+    id: string;
+    name: string;
+    scientific_name?: string | null;
+}
 
 export default function BibliotecaTecnicaScreen() {
     const [loading, setLoading] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
-    const [activeTab, setActiveTab] = useState<'CULTURAS' | 'PRODUTOS' | 'FITOSSANITARIO' | 'RESULTADOS' | 'COMBINACOES' | 'FASES'>('CULTURAS');
+    const [activeTab, setActiveTab] = useState<'CULTURAS' | 'PRODUTOS' | 'FITOSSANITARIO'>('CULTURAS');
     
-    const [crops, setCrops] = useState<any[]>([]);
-    const [products, setProducts] = useState<any[]>([]);
-    const [pests, setPests] = useState<any[]>([]);
-    const [diseases, setDiseases] = useState<any[]>([]);
-    const [outcomes, setOutcomes] = useState<any[]>([]);
-    const [combinations, setCombinations] = useState<any[]>([]);
-    const [phases, setPhases] = useState<any[]>([]);
+    const [crops, setCrops] = useState<KbCrop[]>([]);
+    const [products, setProducts] = useState<KbProduct[]>([]);
+    const [pests, setPests] = useState<KbPest[]>([]);
+    const [diseases, setDiseases] = useState<KbDisease[]>([]);
 
-    const fetchDados = async () => {
+    const fetchDados = useCallback(async () => {
         setLoading(true);
         try {
             if (activeTab === 'CULTURAS') {
                 const { data, error } = await supabase.from('kb_crops').select('*').eq('scope', 'GLOBAL').order('name');
-                if (!error && data) setCrops(data);
+                if (!error && data) setCrops(data as KbCrop[]);
             } 
             else if (activeTab === 'PRODUTOS') {
                 const { data, error } = await supabase.from('kb_products').select('*').eq('scope', 'GLOBAL').order('name');
-                if (!error && data) setProducts(data);
+                if (!error && data) setProducts(data as KbProduct[]);
             } 
             else if (activeTab === 'FITOSSANITARIO') {
                 const { data: pData } = await supabase.from('kb_pests').select('*').eq('scope', 'GLOBAL').order('common_name');
                 const { data: dData } = await supabase.from('kb_diseases').select('*').eq('scope', 'GLOBAL').order('name');
-                if (pData) setPests(pData);
-                if (dData) setDiseases(dData);
-            } 
-            else if (activeTab === 'RESULTADOS') {
-                const { data, error } = await supabase.from('kb_outcomes').select(`
-                    id, control_percentage, evaluation_days,
-                    treatment:kb_products!treatment_id(name),
-                    problem_pest:kb_pests!problem_id(common_name),
-                    problem_disease:kb_diseases!problem_id(name)
-                `).order('created_at', { ascending: false });
-                if (!error && data) setOutcomes(data);
-            } 
-            else if (activeTab === 'COMBINACOES') {
-                const { data, error } = await supabase.from('kb_combinations').select(`
-                    id, result_status, notes,
-                    product_a:kb_products!product_a_id(name),
-                    product_b:kb_products!product_b_id(name)
-                `).order('created_at', { ascending: false });
-                if (!error && data) setCombinations(data);
-            } 
-            else if (activeTab === 'FASES') {
-                const { data, error } = await supabase.from('kb_phenological_phases').select(`
-                    id, phase_order, name, duration_days,
-                    crop:kb_crops!crop_id(name)
-                `).order('phase_order', { ascending: true });
-                if (!error && data) setPhases(data);
+                if (pData) setPests(pData as KbPest[]);
+                if (dData) setDiseases(dData as KbDisease[]);
             }
         } catch (error) {
             console.error('Erro ao buscar dados:', error);
@@ -63,11 +60,11 @@ export default function BibliotecaTecnicaScreen() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [activeTab]);
 
     useEffect(() => {
         fetchDados();
-    }, [activeTab]);
+    }, [fetchDados]);
 
     const renderCrops = () => (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

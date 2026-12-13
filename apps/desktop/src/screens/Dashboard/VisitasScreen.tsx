@@ -2,9 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, Plus, Clock } from 'lucide-react';
 import { supabase } from '../../services/supabase';
 
+interface VisitaItem {
+    id?: string;
+    agronomist_id?: string;
+    client_id?: string | null;
+    data_visita: string;
+    observacoes?: string;
+    status?: string;
+}
+
 export default function VisitasScreen() {
     const [loading, setLoading] = useState(true);
-    const [visitas, setVisitas] = useState<Record<string, any>[]>([]);
+    const [visitas, setVisitas] = useState<VisitaItem[]>([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
     
     // Formulário de visita

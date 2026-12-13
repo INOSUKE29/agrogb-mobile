@@ -134,7 +134,7 @@ export default function UsersScreen() {
             })) || [];
 
             setProfiles(enrichedData);
-        } catch (e: any) {
+        } catch (e: unknown) {
             console.error('Erro ao buscar usuários:', e);
             toast.error('Erro ao carregar lista de usuários.');
         } finally {
@@ -223,9 +223,18 @@ export default function UsersScreen() {
         const cleanPhone = maskPhone(formPhone);
         const cleanDoc = formRole === 'AGRONOMO' ? maskCpf(formCpfCnpj) : maskCpfCnpj(formCpfCnpj);
 
-        if (cleanName.length < 3) return setFormError('Informe o nome completo (mínimo 3 letras).');
-        if (!isValidEmail(cleanEmail)) return setFormError('Informe um e-mail válido.');
-        if (formPass.length < 8) return setFormError('A senha deve ter ao menos 8 caracteres.');
+        if (cleanName.length < 3) {
+            toast.error('Informe o nome completo (mínimo 3 letras).');
+            return setFormError('Informe o nome completo (mínimo 3 letras).');
+        }
+        if (!isValidEmail(cleanEmail)) {
+            toast.error('Informe um e-mail válido.');
+            return setFormError('Informe um e-mail válido.');
+        }
+        if (formPass.length < 8) {
+            toast.error('A senha deve ter ao menos 8 caracteres.');
+            return setFormError('A senha deve ter ao menos 8 caracteres.');
+        }
 
         if (formRole === 'AGRICULTOR') {
             if (!isValidCpfCnpj(cleanDoc)) return setFormError('CPF ou CNPJ inválido. Verifique os dígitos.');
@@ -369,7 +378,7 @@ export default function UsersScreen() {
     // ── alterar status / role rápida (sem modal) ──────────────────────────────
     const updateRole = async (id: string, newRole: string) => {
         try {
-            const { data, error } = await supabase.from('profiles').update({ role: newRole }).eq('id', id).select();
+            const { error } = await supabase.from('profiles').update({ role: newRole }).eq('id', id).select();
             if (error) throw error;
             
             const { data: userData } = await supabase.auth.getUser();
@@ -397,7 +406,7 @@ export default function UsersScreen() {
         
         if (!window.confirm(`Deseja ${isCurrentlyActive ? 'bloquear' : 'reativar'} este usuário?`)) return;
         try {
-            const { data, error } = await supabase.from('profiles')
+            const { error } = await supabase.from('profiles')
                 .update({ is_active: !isCurrentlyActive, status: newStatus }).eq('id', id).select();
             if (error) throw error;
             
@@ -754,12 +763,17 @@ export default function UsersScreen() {
                                             />
                                         </div>
 
-                                        <button 
-                                            onClick={() => toggleActive(selectedUser.id, selectedUser.status || 'ATIVO')}
-                                            className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 border transition-all cursor-pointer ${selectedUser.status === 'ATIVO' ? 'bg-amber-500/10 text-amber-400 border-amber-500/30 hover:bg-amber-500/20' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'}`}
-                                        >
-                                            {selectedUser.status === 'ATIVO' ? <><UserX className="w-4 h-4"/> Bloquear Usuário</> : <><UserCheck className="w-4 h-4"/> Reativar Acesso</>}
-                                        </button>
+                                        {(() => {
+                                            const isSelectedActive = ['ativo', 'active', 'true'].includes(String(selectedUser.status || 'ATIVO').toLowerCase());
+                                            return (
+                                                <button 
+                                                    onClick={() => toggleActive(selectedUser.id, isSelectedActive ? 'ATIVO' : 'BLOQUEADO')}
+                                                    className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 border transition-all cursor-pointer ${isSelectedActive ? 'bg-amber-500/10 text-amber-400 border-amber-500/30 hover:bg-amber-500/20' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'}`}
+                                                >
+                                                    {isSelectedActive ? <><UserX className="w-4 h-4"/> Bloquear Usuário</> : <><UserCheck className="w-4 h-4"/> Reativar Acesso</>}
+                                                </button>
+                                            );
+                                        })()}
 
                                         <button
                                             onClick={() => openDeleteConfirm(selectedUser)}
@@ -782,12 +796,12 @@ export default function UsersScreen() {
                                             <span className="text-sm font-bold text-white">{selectedUser.last_access ? format(parseISO(selectedUser.last_access), 'dd/MM/yyyy HH:mm') : '-'}</span>
                                         </div>
                                         <div className="flex justify-between items-center">
-                                            <span className="text-sm text-gray-400">Fazendas Vinculadas</span>
-                                            <span className="text-sm font-bold text-white">Mock (0)</span>
+                                            <span className="text-sm text-gray-400">Status da Conta</span>
+                                            <span className="text-sm font-bold text-white">{['ativo', 'active', 'true'].includes(String(selectedUser.status || 'ATIVO').toLowerCase()) ? 'Ativa' : 'Bloqueada'}</span>
                                         </div>
                                         <div className="flex justify-between items-center">
-                                            <span className="text-sm text-gray-400">Talhões Ativos</span>
-                                            <span className="text-sm font-bold text-white">Mock (0)</span>
+                                            <span className="text-sm text-gray-400">Perfil / Plano</span>
+                                            <span className="text-sm font-bold text-white">{selectedUser.plan_type || selectedUser.role || '-'}</span>
                                         </div>
                                     </div>
                                 </div>

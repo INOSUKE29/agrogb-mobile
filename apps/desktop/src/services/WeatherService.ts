@@ -105,7 +105,7 @@ export const WeatherService = {
     },
 
     // 3. Cache Local (30 minutos) e Fetch Mock
-    fetchHyperlocalWeather: async (lat: number, lon: number): Promise<DadosClima> => {
+    fetchHyperlocalWeather: async (_lat: number, _lon: number): Promise<DadosClima> => {
         try {
             const cached = localStorage.getItem(CACHE_KEY);
             if (cached) {

@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../services/supabase';
 import { 
-    Sprout, 
     Leaf, 
     Snowflake, 
     Trash2, 
@@ -9,23 +8,61 @@ import {
     Save,
     History,
     Calendar,
-    Activity,
     Truck
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import DraggableModal from '../../components/common/DraggableModal';
 import FrotaScreen from './FrotaScreen';
 import SearchableSelect from '../../components/common/SearchableSelect';
-import QuickAddModal from '../../components/common/QuickAddModal';
+
+interface TalhaoOption {
+    id?: string;
+    nome: string;
+}
+
+interface CulturaProdutoOption {
+    id?: string;
+    uuid?: string;
+    nome: string;
+    fator_conversao?: number;
+}
+
+interface HarvestHistoryItem {
+    id: string;
+    data: string;
+    cultura: string;
+    produto: string;
+    quantidade: number;
+    congelado: number;
+    descarte: number;
+    observacao: string;
+    status: string;
+}
+
+interface HarvestDraftItem {
+    id: string;
+    produto_id?: string;
+    produto: string;
+    quantidade: number;
+    qtdCaixas: number;
+    fator: number;
+}
+
+interface MonitoramentoRow {
+    uuid: string;
+    data?: string;
+    criado_em?: string;
+    observacao_usuario?: string;
+    status: string;
+}
 
 export default function HarvestScreen() {
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<'COLHEITA' | 'CONGELAMENTO' | 'DESCARTE' | 'HISTORICO' | 'FROTA'>('COLHEITA');
     
     // Data Sources
-    const [talhoes, setTalhoes] = useState<Record<string, any>[]>([]);
-    const [culturas, setCulturas] = useState<Record<string, any>[]>([]);
-    const [history, setHistory] = useState<Record<string, any>[]>([]);
+    const [talhoes, setTalhoes] = useState<TalhaoOption[]>([]);
+    const [culturas, setCulturas] = useState<CulturaProdutoOption[]>([]);
+    const [history, setHistory] = useState<HarvestHistoryItem[]>([]);
 
     // Form States - Colheita
     const [talhao, setTalhao] = useState('');
@@ -36,7 +73,7 @@ export default function HarvestScreen() {
     const [observacao, setObservacao] = useState('');
     
     // Multiple items to save
-    const [harvestItems, setHarvestItems] = useState<any[]>([]);
+    const [harvestItems, setHarvestItems] = useState<HarvestDraftItem[]>([]);
 
     // Form States - Congelamento
     const [congTalhao, setCongTalhao] = useState('');
@@ -51,9 +88,9 @@ export default function HarvestScreen() {
     const [descObs, setDescObs] = useState('');
 
     // Quick Add Modal State
-    const [quickAddOpen, setQuickAddOpen] = useState(false);
-    const [quickAddName, setQuickAddName] = useState('');
-    const [quickAddType, setQuickAddType] = useState<'PRODUTO' | 'TALHAO'>('PRODUTO');
+    const [_quickAddOpen, setQuickAddOpen] = useState(false);
+    const [_quickAddName, setQuickAddName] = useState('');
+    const [_quickAddType, setQuickAddType] = useState<'PRODUTO' | 'TALHAO'>('PRODUTO');
 
     const fetchDados = async () => {
         setLoading(true);
@@ -62,21 +99,57 @@ export default function HarvestScreen() {
             const { data: tData } = await supabase.from('v2_talhoes').select('*').order('nome');
             setTalhoes(tData || []);
 
-            // Culturas/Produtos (Tentando v2_culturas, ou pegando v2_produtos)
-            // No mobile pegava de cadastros tipo PRODUTO
-            const { data: cData } = await supabase.from('v2_produtos').select('*').in('categoria', ['INSUMO', 'SEMENTE', 'PRODUTO_FINAL']).order('nome');
-            const fallback = await supabase.from('culturas').select('*').eq('is_deleted', 0).order('nome');
-            const { data: kbData } = await supabase.from('kb_products').select('*').in('category', ['INSUMO', 'SEMENTE', 'PRODUTO_FINAL']).order('name');
+            // Culturas/Produtos (v2_culturas + v2_produtos + kb_products)
+            const [{ data: v2Culturas }, { data: cData }, { data: kbData }] = await Promise.all([
+                supabase.from('v2_culturas').select('*').order('nome'),
+                supabase.from('v2_produtos').select('*').order('nome'),
+                supabase.from('kb_products').select('*').in('category', ['INSUMO', 'SEMENTE', 'PRODUTO_FINAL']).order('name'),
+            ]);
             
             const kbMapped = (kbData || []).map(k => ({ ...k, nome: k.name }));
-            const mergedProducts = [...(cData || []), ...(fallback.data || []), ...kbMapped];
+            const mergedProducts = [...(v2Culturas || []), ...(cData || []), ...kbMapped];
             // Remove duplicates by name
-            const unique = mergedProducts.filter((v, i, a) => a.findIndex(t => (t.nome === v.nome)) === i);
+            const unique = mergedProducts.filter((v, i, a) => v.nome && a.findIndex(t => (t.nome === v.nome)) === i);
             setCulturas(unique);
 
-            // History
-            const { data: hData } = await supabase.from('colheitas').select('*').order('data', { ascending: false }).limit(50);
-            setHistory(hData || []);
+            // History (persistido em v2_monitoramentos com status COLHEITA / CONGELAMENTO / DESCARTE)
+            const { data: hData } = await supabase
+                .from('v2_monitoramentos')
+                .select('*')
+                .in('status', ['COLHEITA', 'CONGELAMENTO', 'DESCARTE'])
+                .or('is_deleted.is.null,is_deleted.eq.0')
+                .order('criado_em', { ascending: false })
+                .limit(50);
+
+            const parsedHistory: HarvestHistoryItem[] = ((hData as MonitoramentoRow[]) || []).map((row) => {
+                try {
+                    const meta = JSON.parse(row.observacao_usuario || '{}');
+                    return {
+                        id: row.uuid,
+                        data: meta.data || String(row.data || row.criado_em || '').slice(0, 10),
+                        cultura: meta.cultura || row.status,
+                        produto: meta.produto || 'PRODUTO',
+                        quantidade: Number(meta.quantidade || 0),
+                        congelado: Number(meta.congelado || 0),
+                        descarte: Number(meta.descarte || 0),
+                        observacao: meta.observacao || '',
+                        status: row.status,
+                    };
+                } catch {
+                    return {
+                        id: row.uuid,
+                        data: String(row.data || row.criado_em || '').slice(0, 10),
+                        cultura: row.status || 'COLHEITA',
+                        produto: row.observacao_usuario || 'REGISTRO',
+                        quantidade: 0,
+                        congelado: 0,
+                        descarte: 0,
+                        observacao: '',
+                        status: row.status,
+                    };
+                }
+            });
+            setHistory(parsedHistory);
 
         } catch (error) {
             console.error(error);
@@ -179,16 +252,36 @@ export default function HarvestScreen() {
 
     const processSaveColheita = async (sendToStock: boolean) => {
         try {
+            const { data: userData } = await supabase.auth.getUser();
+            const userId = userData.user?.id;
+            if (!userId) return toast.error('Sessão expirada.');
+
+            const nowIso = new Date().toISOString();
+            const todayStr = nowIso.split('T')[0];
+
             for (const item of harvestItems) {
-                // 1. Registro da Colheita
-                await supabase.from('colheitas').insert([{
+                const payload = {
                     cultura: talhao.toUpperCase(),
                     produto: item.produto,
                     quantidade: item.quantidade,
                     congelado: 0,
+                    descarte: 0,
                     observacao: observacao.toUpperCase(),
-                    data: new Date().toISOString().split('T')[0]
+                    data: todayStr,
+                };
+                const { error } = await supabase.from('v2_monitoramentos').insert([{
+                    uuid: crypto.randomUUID(),
+                    user_id: userId,
+                    usuario_id: userId,
+                    status: 'COLHEITA',
+                    nivel_confianca: 'VALIDADO',
+                    observacao_usuario: JSON.stringify(payload),
+                    data: nowIso,
+                    criado_em: nowIso,
+                    last_updated: nowIso,
+                    is_deleted: 0,
                 }]);
+                if (error) throw error;
                 
                 // 2. Atualiza Estoque de Produto Fresco
                 if (sendToStock) {
@@ -201,20 +294,20 @@ export default function HarvestScreen() {
                     
                     if (fichas && fichas.length > 0) {
                         for (const ficha of fichas) {
-                            // Fetch insumo name
                             const { data: insumo } = await supabase.from('v2_produtos').select('nome').eq('id', ficha.insumo_id).single();
                             if (insumo && insumo.nome) {
                                 const qtyToDeduct = parseFloat(ficha.quantidade) * item.qtdCaixas;
-                                await updateStock(insumo.nome.toUpperCase(), qtyToDeduct, false, true); // Permitir negativo p/ alertas de falta de caixa
+                                await updateStock(insumo.nome.toUpperCase(), qtyToDeduct, false, true);
                             }
                         }
                     }
                 }
             }
-            toast.success('Colheita registrada com abatimento de embalagens!');
-            setHarvestItems([]); setObservacao(''); setTalhao(''); fetchDados();
+            toast.success('Colheita registrada com sucesso!');
+            setHarvestItems([]); setObservacao(''); setTalhao(''); await fetchDados();
             setActiveTab('HISTORICO');
         } catch (e) {
+            console.error(e);
             toast.error('Não conseguimos salvar a colheita.');
         }
     };
@@ -225,19 +318,40 @@ export default function HarvestScreen() {
         
         const deduct = window.confirm('Deseja abater este valor do seu estoque de produtos frescos e registrar como congelado?');
         try {
+            const { data: userData } = await supabase.auth.getUser();
+            const userId = userData.user?.id;
+            if (!userId) return toast.error('Sessão expirada.');
+
             const qty = parseFloat(congQtd);
-            await supabase.from('colheitas').insert([{
+            const nowIso = new Date().toISOString();
+            const payload = {
                 cultura: congTalhao.toUpperCase(),
                 produto: congProduto.toUpperCase(),
                 quantidade: 0,
                 congelado: qty,
+                descarte: 0,
                 observacao: `[CONGELAMENTO] ${congObs.toUpperCase()}`,
-                data: new Date().toISOString().split('T')[0]
+                data: nowIso.split('T')[0],
+            };
+            const { error } = await supabase.from('v2_monitoramentos').insert([{
+                uuid: crypto.randomUUID(),
+                user_id: userId,
+                usuario_id: userId,
+                status: 'CONGELAMENTO',
+                nivel_confianca: 'VALIDADO',
+                observacao_usuario: JSON.stringify(payload),
+                data: nowIso,
+                criado_em: nowIso,
+                last_updated: nowIso,
+                is_deleted: 0,
             }]);
+            if (error) throw error;
             if (deduct) await updateStock(congProduto.toUpperCase(), qty, false);
             toast.success('Congelamento registrado!');
-            setCongTalhao(''); setCongProduto(''); setCongQtd(''); setCongObs(''); fetchDados();
+            setCongTalhao(''); setCongProduto(''); setCongQtd(''); setCongObs(''); await fetchDados();
+            setActiveTab('HISTORICO');
         } catch (e) {
+            console.error(e);
             toast.error('Falha ao registrar congelamento.');
         }
     };
@@ -248,38 +362,48 @@ export default function HarvestScreen() {
         
         const deduct = window.confirm('Deseja abater a quantidade descartada do seu estoque atual?');
         try {
+            const { data: userData } = await supabase.auth.getUser();
+            const userId = userData.user?.id;
+            if (!userId) return toast.error('Sessão expirada.');
+
             const qty = parseFloat(descQtd);
-            // Salvar na tabela descarte ou similar, aqui vou adaptar para a logica atual. Se descarte n existir, uso colheitas com obs.
-            const { error } = await supabase.from('descarte').insert([{
+            const nowIso = new Date().toISOString();
+            const payload = {
+                cultura: 'DESCARTE',
                 produto: descProduto.toUpperCase(),
-                quantidade_kg: qty,
-                motivo: `${descMotivo.toUpperCase()} - ${descObs.toUpperCase()}`,
-                data: new Date().toISOString().split('T')[0]
+                quantidade: 0,
+                congelado: 0,
+                descarte: qty,
+                observacao: `[DESCARTE] ${descMotivo.toUpperCase()}${descObs ? ` - ${descObs.toUpperCase()}` : ''}`,
+                data: nowIso.split('T')[0],
+            };
+            const { error } = await supabase.from('v2_monitoramentos').insert([{
+                uuid: crypto.randomUUID(),
+                user_id: userId,
+                usuario_id: userId,
+                status: 'DESCARTE',
+                nivel_confianca: 'VALIDADO',
+                observacao_usuario: JSON.stringify(payload),
+                data: nowIso,
+                criado_em: nowIso,
+                last_updated: nowIso,
+                is_deleted: 0,
             }]);
-            
-            // Fallback se n tiver tabela descarte
-            if (error && error.code === '42P01') {
-                 await supabase.from('colheitas').insert([{
-                    cultura: 'DESCARTE',
-                    produto: descProduto.toUpperCase(),
-                    quantidade: 0,
-                    congelado: 0,
-                    observacao: `[DESCARTE] ${descMotivo.toUpperCase()} - ${descObs.toUpperCase()}`,
-                    data: new Date().toISOString().split('T')[0]
-                }]);
-            }
+            if (error) throw error;
 
             if (deduct) await updateStock(descProduto.toUpperCase(), qty, false);
             toast.success('Descarte salvo com sucesso.');
-            setDescProduto(''); setDescQtd(''); setDescMotivo(''); setDescObs(''); fetchDados();
+            setDescProduto(''); setDescQtd(''); setDescMotivo(''); setDescObs(''); await fetchDados();
+            setActiveTab('HISTORICO');
         } catch (e) {
+            console.error(e);
             toast.error('Falha ao registrar descarte.');
         }
     };
 
     const handleDelete = async (id: string) => {
         if (window.confirm('Confirmar exclusão deste registro?')) {
-            await supabase.from('colheitas').delete().eq('id', id);
+            await supabase.from('v2_monitoramentos').update({ is_deleted: 1 }).eq('uuid', id);
             toast.success('Apagado com sucesso!');
             fetchDados();
         }
@@ -299,7 +423,7 @@ export default function HarvestScreen() {
             </div>
 
             {/* TABS */}
-            <div className="flex gap-4 border-b border-white/5 pb-4 overflow-x-auto custom-scrollbar">
+            <div className="flex flex-wrap gap-3 border-b border-white/5 pb-4">
                 <button onClick={() => setActiveTab('COLHEITA')} className={`flex items-center gap-2 px-6 py-2.5 rounded-full font-bold transition-all whitespace-nowrap ${activeTab === 'COLHEITA' ? 'bg-green-500 text-white shadow-lg shadow-green-500/20' : 'bg-white/5 text-[var(--color-muted)] hover:bg-white/10'}`}>
                     <Leaf className="w-4 h-4" /> Registrar Colheita
                 </button>
@@ -442,11 +566,11 @@ export default function HarvestScreen() {
                     {/* DESCARTE TAB */}
                     {activeTab === 'DESCARTE' && (
                         <div className="space-y-6 animate-fade-in-up">
-                            <h3 className="text-sm font-black text-white uppercase tracking-wider mb-4">De onde você colheu?</h3>
+                            <h3 className="text-lg font-black text-white border-b border-white/5 pb-2">Registrar Descarte de Produção</h3>
                             
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div>
-                                    <label className="block text-xs font-bold text-[var(--color-muted)] uppercase mb-2">Qual Talhão? *</label>
+                                    <label className="block text-xs font-bold text-[var(--color-muted)] uppercase mb-2">Produto Descartado *</label>
                                     <SearchableSelect 
                                         options={culturas.map(c => ({ label: c.nome, value: c.nome }))}
                                         value={descProduto}
@@ -502,6 +626,7 @@ export default function HarvestScreen() {
                                                 <td className="p-3 text-sm">
                                                     {h.quantidade > 0 && <span className="text-green-400 font-bold">{h.quantidade} kg Colhido</span>}
                                                     {h.congelado > 0 && <span className="text-blue-400 font-bold">{h.congelado} kg Congelado</span>}
+                                                    {h.descarte > 0 && <span className="text-red-400 font-bold">{h.descarte} kg Descartado</span>}
                                                 </td>
                                                 <td className="p-3 text-right">
                                                     <button onClick={() => handleDelete(h.id)} className="p-2 text-red-400 hover:bg-red-500/20 rounded-lg">

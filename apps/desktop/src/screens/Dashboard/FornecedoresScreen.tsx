@@ -1,12 +1,24 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Store, Search, Plus, MapPin, Phone, Mail, MoreVertical, Building2, ExternalLink, Edit2, Trash2, CreditCard, Landmark } from 'lucide-react';
 import { supabase } from '../../services/supabase';
 import DraggableModal from '../../components/common/DraggableModal';
 
+interface Fornecedor {
+    uuid: string;
+    nome_fantasia: string;
+    email?: string;
+    telefone?: string;
+    cnpj?: string;
+    chave_pix?: string;
+    banco?: string;
+    agencia?: string;
+    conta_bancaria?: string;
+}
+
 export default function FornecedoresScreen() {
     const [loading, setLoading] = useState(true);
-    const [fornecedores, setFornecedores] = useState<Record<string, any>[]>([]);
-    const [selectedFornecedor, setSelectedFornecedor] = useState<any | null>(null);
+    const [fornecedores, setFornecedores] = useState<Fornecedor[]>([]);
+    const [selectedFornecedor, setSelectedFornecedor] = useState<Fornecedor | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [menuOpen, setMenuOpen] = useState<string | null>(null);
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -105,7 +117,7 @@ export default function FornecedoresScreen() {
         }
     };
 
-    const handleEdit = (forn: any) => {
+    const handleEdit = (forn: Fornecedor) => {
         setEditingId(forn.uuid);
         setNomeFantasia(forn.nome_fantasia || '');
         setEmail(forn.email || '');

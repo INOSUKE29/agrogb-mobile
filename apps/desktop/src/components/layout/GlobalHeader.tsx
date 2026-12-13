@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useCallback } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useBreadcrumbs } from '../../contexts/BreadcrumbContext';
@@ -9,7 +9,7 @@ export default function GlobalHeader() {
     const { breadcrumbs, title } = useBreadcrumbs();
 
     // Lógica inteligente de "Voltar"
-    const handleBack = () => {
+    const handleBack = useCallback(() => {
         // Se temos breadcrumbs, o penúltimo é o pai direto na hierarquia lógica.
         if (breadcrumbs.length > 1) {
             const parent = breadcrumbs[breadcrumbs.length - 2];
@@ -34,7 +34,7 @@ export default function GlobalHeader() {
                 navigate('/dashboard'); // Último recurso
             }
         }
-    };
+    }, [breadcrumbs, location.pathname, navigate]);
 
     // Atalhos de teclado
     useEffect(() => {
@@ -45,7 +45,7 @@ export default function GlobalHeader() {
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [breadcrumbs, location.pathname]);
+    }, [handleBack]);
 
     // Ocultar em telas raízes
     if (location.pathname === '/dashboard' || location.pathname === '/dashboard/cliente' || location.pathname === '/dashboard/agronomo' || location.pathname === '/dashboard/admin') {

@@ -20,9 +20,57 @@ import toast from 'react-hot-toast';
 import DraggableModal from '../../components/common/DraggableModal';
 import SearchableSelect from '../../components/common/SearchableSelect';
 
+interface ProdutoItem {
+    id: string;
+    nome: string;
+    categoria: string;
+    unidade_medida: string;
+    is_global?: boolean;
+    status_aprovacao?: string;
+    fabricante?: string;
+    modo_aplicacao?: string;
+    composicao_npk?: string;
+    principio_ativo?: string;
+    dose_recomendada?: string;
+    observacao?: string;
+    fator_conversao?: number;
+    user_id?: string;
+}
+
+interface KbProduct {
+    id: string;
+    name: string;
+    category?: string;
+    unit?: string;
+    manufacturer?: string;
+    active_ingredient?: string;
+    description?: string;
+}
+
+interface PausedFormState {
+    nome: string;
+    categoria: string;
+    unidade: string;
+    fabricante: string;
+    modoAplicacao: string;
+    composicaoNpk: string;
+    principioAtivo: string;
+    doseRecomendada: string;
+    observacao: string;
+    sugerirGlobal: boolean;
+    fatorConversao: string;
+    fichas: { insumo_id: string; quantidade: string }[];
+    editingId: string | null;
+}
+
+interface FichaRow {
+    insumo_id: string;
+    quantidade: number | string;
+}
+
 export default function CadastroBasicoScreen() {
     const [loading, setLoading] = useState(true);
-    const [items, setItems] = useState<Record<string, any>[]>([]);
+    const [items, setItems] = useState<ProdutoItem[]>([]);
     const [searchTerm, setSearchTerm] = useState('');
 
     // Form
@@ -40,9 +88,9 @@ export default function CadastroBasicoScreen() {
     const [sugerirGlobal, setSugerirGlobal] = useState(false);
     const [fatorConversao, setFatorConversao] = useState('1');
     const [fichas, setFichas] = useState<{insumo_id: string, quantidade: string}[]>([]);
-    const [viewingItem, setViewingItem] = useState<any>(null);
+    const [viewingItem, setViewingItem] = useState<ProdutoItem | null>(null);
     const [quickCreateIdx, setQuickCreateIdx] = useState<number | null>(null);
-    const [pausedState, setPausedState] = useState<any>(null);
+    const [pausedState, setPausedState] = useState<PausedFormState | null>(null);
     const [saving, setSaving] = useState(false);
 
     const fetchDados = async () => {
@@ -50,7 +98,6 @@ export default function CadastroBasicoScreen() {
         try {
             const { data: userData, error: userError } = await supabase.auth.getUser();
             if (userError || !userData.user) throw new Error('Usuário não autenticado');
-            const userId = userData.user.id;
 
             const { data: localData, error } = await supabase
                 .from('v2_produtos')
@@ -70,10 +117,10 @@ export default function CadastroBasicoScreen() {
 
             if (kbError) console.error('Erro ao buscar catálogo global:', kbError);
 
-            const merged = [...(localData || [])];
+            const merged: ProdutoItem[] = [...((localData as ProdutoItem[]) || [])];
 
             if (kbData) {
-                kbData.forEach((kbItem: any) => {
+                (kbData as KbProduct[]).forEach((kbItem) => {
                     // Evita duplicidade se o usuário já tiver o mesmo nome
                     const exists = merged.find(m => m.nome?.toUpperCase() === kbItem.name?.toUpperCase());
                     if (!exists) {
@@ -128,10 +175,6 @@ export default function CadastroBasicoScreen() {
         setFatorConversao('1');
         setFichas([]);
         setEditingId(null);
-    };
-
-    const handleEdit = (item: any) => {
-        // ... Logic
     };
 
     useEffect(() => {
@@ -248,7 +291,7 @@ export default function CadastroBasicoScreen() {
         }
     };
 
-    const handleDelete = async (item: Record<string, any>) => {
+    const handleDelete = async (item: ProdutoItem) => {
         if (item.is_global) return toast.error("Você não pode apagar um item da Biblioteca Global.");
         if (!window.confirm("Deseja apagar este cadastro?")) return;
 
@@ -262,12 +305,12 @@ export default function CadastroBasicoScreen() {
 
             toast.success('Cadastro apagado!');
             fetchDados();
-        } catch (error) {
+        } catch {
             toast.error('Erro ao excluir item.');
         }
     };
 
-    const openEditModal = (item: Record<string, any>) => {
+    const openEditModal = (item: ProdutoItem) => {
         if (item.is_global) return toast.error("Itens Globais não podem ser editados, apenas pelo ADM.");
         setEditingId(item.id);
         setNome(item.nome);
@@ -284,7 +327,7 @@ export default function CadastroBasicoScreen() {
         
         if (item.categoria === 'PRODUTO_FINAL') {
             supabase.from('v2_fichas_tecnicas').select('*').eq('produto_final_id', item.id).then(({data}) => {
-                if (data) setFichas(data.map((d: any) => ({ insumo_id: d.insumo_id, quantidade: d.quantidade.toString() })));
+                if (data) setFichas((data as FichaRow[]).map((d) => ({ insumo_id: d.insumo_id, quantidade: d.quantidade.toString() })));
             });
         } else {
             setFichas([]);

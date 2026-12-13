@@ -52,9 +52,14 @@ export default function QuickAddModal({ isOpen, onClose, initialName, type, onSu
             }
             onSuccess();
             onClose();
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error('Error in QuickAdd:', error);
-            toast.error(error.message || 'Erro ao salvar o item.');
+            const message = error instanceof Error
+                ? error.message
+                : typeof error === 'object' && error !== null && 'message' in error
+                    ? String((error as { message: unknown }).message)
+                    : 'Erro ao salvar o item.';
+            toast.error(message || 'Erro ao salvar o item.');
         } finally {
             setLoading(false);
         }

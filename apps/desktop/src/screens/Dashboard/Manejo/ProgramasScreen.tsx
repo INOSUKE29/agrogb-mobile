@@ -1,8 +1,17 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, Plus, Save, Leaf, Droplet, Clock, ListTodo, Map, ArrowLeft } from 'lucide-react';
+import { Calendar, Plus, Save, ListTodo, ArrowLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
 import SearchableSelect from '../../../components/common/SearchableSelect';
+
+interface ProgramaAtividade {
+    id: number;
+    codigo: string;
+    tipo: string;
+    diasAposInicio: number;
+    objetivo: string;
+    volumeCalda: string;
+}
 
 export default function ProgramasScreen() {
     const navigate = useNavigate();
@@ -11,7 +20,7 @@ export default function ProgramasScreen() {
     const [dataInicio, setDataInicio] = useState(new Date().toISOString().split('T')[0]);
     
     // Lista de atividades do programa
-    const [atividades, setAtividades] = useState<any[]>([]);
+    const [atividades, setAtividades] = useState<ProgramaAtividade[]>([]);
     
     const [isAdding, setIsAdding] = useState(false);
     const [novaAtiv, setNovaAtiv] = useState({ codigo: 'F1', tipo: 'Foliar', diasAposInicio: 0, objetivo: '', volumeCalda: '200' });

@@ -14,10 +14,27 @@ import toast from 'react-hot-toast';
 import DraggableModal from '../../components/common/DraggableModal';
 import SearchableSelect from '../../components/common/SearchableSelect';
 
+interface CustoItem {
+    id: string;
+    categoria_id?: string;
+    categoria_nome: string;
+    quantidade: number;
+    valor_unitario?: number;
+    valor_total: number;
+    observacao?: string;
+    created_at: string;
+}
+
+interface CategoriaDespesaItem {
+    id: string;
+    nome: string;
+    tipo: string;
+}
+
 export default function CustosScreen() {
     const [loading, setLoading] = useState(true);
-    const [custos, setCustos] = useState<Record<string, any>[]>([]);
-    const [categorias, setCategorias] = useState<Record<string, any>[]>([]);
+    const [custos, setCustos] = useState<CustoItem[]>([]);
+    const [categorias, setCategorias] = useState<CategoriaDespesaItem[]>([]);
 
     // Form
     const [showModal, setShowModal] = useState(false);
@@ -120,7 +137,7 @@ export default function CustosScreen() {
 
             toast.success('Despesa apagada!');
             fetchDados();
-        } catch (error) {
+        } catch {
             toast.error('Erro ao excluir despesa.');
         }
     };

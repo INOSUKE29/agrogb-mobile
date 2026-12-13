@@ -168,7 +168,7 @@ export default function RelatoriosScreen() {
             <div className="relative rounded-3xl overflow-hidden border border-[var(--color-border)] shadow-xl group">
                 <div className="absolute inset-0 transition-transform duration-700 group-hover:scale-105">
                     <img
-                        src="/hero_reports.png"
+                        src="./hero_reports.png"
                         alt="Data Analytics Background"
                         className="w-full h-full object-cover opacity-80 dark:opacity-50 mix-blend-overlay"
                     />
@@ -178,7 +178,7 @@ export default function RelatoriosScreen() {
                 <div className="relative z-10 p-8 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
                     <div className="max-w-2xl">
                         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-500 text-sm font-bold mb-4 backdrop-blur-md">
-                            <BarChart2 className="w-4 h-4" /> Relatórios V2 • Dados Reais Supabase
+                            <BarChart2 className="w-4 h-4" /> Relatórios Gerenciais e Operacionais
                         </div>
                         <h1 className="text-3xl md:text-4xl font-black text-[var(--color-foreground)] tracking-tight mb-3">
                             Central de Relatórios

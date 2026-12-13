@@ -11,9 +11,16 @@ import { supabase } from '../../services/supabase';
 import toast from 'react-hot-toast';
 import SearchableSelect from '../../components/common/SearchableSelect';
 
+interface CategoriaDespesa {
+    id: string;
+    nome: string;
+    tipo: string;
+    descricao?: string;
+}
+
 export default function CategoriasDespesaScreen() {
     const [loading, setLoading] = useState(true);
-    const [categorias, setCategorias] = useState<Record<string, any>[]>([]);
+    const [categorias, setCategorias] = useState<CategoriaDespesa[]>([]);
 
     // Form
     const [showModal, setShowModal] = useState(false);
@@ -91,7 +98,7 @@ export default function CategoriasDespesaScreen() {
 
             toast.success('Categoria apagada!');
             fetchDados();
-        } catch (error) {
+        } catch {
             toast.error('Erro ao excluir categoria.');
         }
     };

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { 
     Calendar, 
     MapPin, 
@@ -6,7 +6,6 @@ import {
     Plus, 
     CheckCircle, 
     AlertCircle,
-    MoreVertical,
     FileText
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
@@ -31,13 +30,9 @@ export default function VisitasTecnicasScreen() {
         status: 'PENDING' as 'PENDING' | 'COMPLETED'
     });
 
-    const agronomistService = new AgronomistService(supabase);
+    const agronomistService = useMemo(() => new AgronomistService(supabase), []);
 
-    useEffect(() => {
-        loadData();
-    }, []);
-
-    const loadData = async () => {
+    const loadData = useCallback(async () => {
         try {
             const [fetchedVisitas, fetchedClientes] = await Promise.all([
                 agronomistService.getTechnicalVisits(),
@@ -49,7 +44,11 @@ export default function VisitasTecnicasScreen() {
             console.error('Erro ao carregar dados:', error);
             toast.error('Erro ao carregar visitas.');
         }
-    };
+    }, [agronomistService]);
+
+    useEffect(() => {
+        loadData();
+    }, [loadData]);
 
     const handleAgendar = async (e: React.FormEvent) => {
         e.preventDefault();

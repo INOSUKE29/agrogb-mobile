@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../services/supabase';
 import { 
     Leaf, 
@@ -48,7 +48,7 @@ export default function CulturasScreen() {
         status: 'EM CRESCIMENTO'
     });
 
-    const fetchCulturas = async () => {
+    const fetchCulturas = useCallback(async () => {
         setLoading(true);
         try {
             const currentUserId = clientOverrideId || user?.id;
@@ -91,11 +91,11 @@ export default function CulturasScreen() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [clientOverrideId, user]);
 
     useEffect(() => {
         fetchCulturas();
-    }, []);
+    }, [fetchCulturas]);
 
     const openModal = (cultura?: Cultura) => {
         if (cultura) {
@@ -283,7 +283,7 @@ export default function CulturasScreen() {
                                         </div>
                                         <div>
                                             <p className="text-xs text-[var(--color-muted)] font-bold uppercase tracking-wider mb-1">Data do Plantio</p>
-                                            <p className="text-lg font-bold text-white">{c.data_plantio ? new Date(c.data_plantio).toLocaleDateString('pt-BR') : 'Não definida'}</p>
+                                            <p className="text-lg font-bold text-white">{c.data_plantio ? String(c.data_plantio).slice(0, 10).split('-').reverse().join('/') : 'Não definida'}</p>
                                         </div>
                                     </div>
                                 </div>

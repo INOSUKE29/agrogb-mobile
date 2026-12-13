@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import electron from 'vite-plugin-electron/simple'
 
-const packagesDir = path.resolve(__dirname, '../../packages')
+const packagesDir = path.resolve(import.meta.dirname, '../../packages')
 
 // https://vite.dev/config/
 export default defineConfig({

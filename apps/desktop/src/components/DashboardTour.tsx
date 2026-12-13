@@ -2,7 +2,15 @@ import React, { useState, useEffect } from 'react';
 import * as JoyridePkg from 'react-joyride';
 import { STATUS } from 'react-joyride';
 
-const Joyride = (JoyridePkg as any).default || (JoyridePkg as any).Joyride || JoyridePkg;
+type JoyrideComponent = React.ComponentType<Record<string, unknown>>;
+const joyrideModule = JoyridePkg as unknown as { default?: JoyrideComponent; Joyride?: JoyrideComponent };
+const Joyride: JoyrideComponent = joyrideModule.default || joyrideModule.Joyride || (JoyridePkg as unknown as JoyrideComponent);
+
+interface TourStep {
+    target: string;
+    content: string;
+    placement?: 'top' | 'bottom' | 'left' | 'right' | 'center' | 'auto';
+}
 
 interface DashboardTourProps {
     role: 'AGRONOMO' | 'CLIENTE' | 'ADMIN' | null;
@@ -10,7 +18,7 @@ interface DashboardTourProps {
 
 export default function DashboardTour({ role }: DashboardTourProps) {
     const [run, setRun] = useState(false);
-    const [steps, setSteps] = useState<any[]>([]);
+    const [steps, setSteps] = useState<TourStep[]>([]);
 
     useEffect(() => {
         if (!role) return;
@@ -66,7 +74,7 @@ export default function DashboardTour({ role }: DashboardTourProps) {
         }
     }, [role]);
 
-    const handleJoyrideCallback = (data: any) => {
+    const handleJoyrideCallback = (data: { status: string }) => {
         const { status } = data;
         const finishedStatuses: string[] = [STATUS.FINISHED, STATUS.SKIPPED];
         if (finishedStatuses.includes(status) && role) {

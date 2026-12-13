@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { Microscope, TestTube, Leaf, Droplet, Layers, FileText, Plus, Download, Loader2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import toast from 'react-hot-toast';
+import { Microscope, TestTube, Leaf, Droplet, Layers, FileText, Plus, Download, Loader2, X } from 'lucide-react';
 import { supabase } from '../../services/supabase';
 import { AgronomistService } from '../../../../../packages/services/src/agronomistService';
 
@@ -20,42 +22,91 @@ export const AnalisesScreen: React.FC = () => {
   const [data, setData] = useState<AnalysisItem[]>([]);
   const [allData, setAllData] = useState<AnalysisItem[]>([]);
 
-  useEffect(() => {
-    async function fetchAnalises() {
-      setLoading(true);
-      try {
-        const svc = new AgronomistService(supabase);
-        const analises = await svc.getAnalisesLaboratoriais();
-        
-        const mappedData: AnalysisItem[] = analises.map(a => {
-          // Normalize type to match AnalysisType
-          let tipo: AnalysisType = 'Solo';
-          if (a.tipo === 'foliar') tipo = 'Foliar';
-          if (a.tipo === 'agua') tipo = 'Água';
-          if (a.tipo === 'substrato') tipo = 'Substrato';
+  // Modal Nova Análise
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [formTipo, setFormTipo] = useState<'solo' | 'foliar' | 'agua' | 'substrato'>('solo');
+  const [formLab, setFormLab] = useState('');
+  const [formDataColeta, setFormDataColeta] = useState(() => new Date().toISOString().slice(0, 10));
+  const [formObs, setFormObs] = useState('');
+  const [formPh, setFormPh] = useState('');
 
-          let status: AnalysisItem['status'] = 'Em Análise';
-          if (a.data_resultado) status = 'Concluído';
+  const fetchAnalises = useCallback(async () => {
+    setLoading(true);
+    try {
+      const svc = new AgronomistService(supabase);
+      const analises = await svc.getAnalisesLaboratoriais();
+      
+      const mappedData: AnalysisItem[] = analises.map(a => {
+        let tipo: AnalysisType = 'Solo';
+        if (a.tipo === 'foliar') tipo = 'Foliar';
+        if (a.tipo === 'agua') tipo = 'Água';
+        if (a.tipo === 'substrato') tipo = 'Substrato';
 
-          return {
-            id: a.id.substring(0, 8).toUpperCase(), // short ID
-            type: tipo,
-            date: new Date(a.data_coleta || a.created_at).toLocaleDateString('pt-BR'),
-            field: a.cliente?.nome_completo ? `Cliente: ${a.cliente.nome_completo}` : 'Talhão Não Especificado',
-            status,
-            metrics: a.resultados || {}
-          };
-        });
+        let status: AnalysisItem['status'] = 'Em Análise';
+        if (a.data_resultado) status = 'Concluído';
 
-        setAllData(mappedData);
-      } catch (e) {
-        console.error('Error fetching analises', e);
-      } finally {
-        setLoading(false);
-      }
+        return {
+          id: a.id.substring(0, 8).toUpperCase(),
+          type: tipo,
+          date: a.data_coleta ? String(a.data_coleta).slice(0, 10).split('-').reverse().join('/') : new Date(a.created_at).toLocaleDateString('pt-BR'),
+          field: a.cliente?.nome_completo ? `Cliente: ${a.cliente.nome_completo}` : (a.laboratorio || 'Talhão / Amostra'),
+          status,
+          metrics: a.resultados || {}
+        };
+      });
+
+      setAllData(mappedData);
+    } catch (e) {
+      console.error('Error fetching analises', e);
+    } finally {
+      setLoading(false);
     }
-    fetchAnalises();
   }, []);
+
+  useEffect(() => {
+    fetchAnalises();
+  }, [fetchAnalises]);
+
+  const handleSaveAnalise = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formLab.trim()) {
+      toast.error('Informe o laboratório ou identificação da amostra.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const svc = new AgronomistService(supabase);
+      const resultados: Record<string, string> = {};
+      if (formPh.trim()) resultados['pH'] = formPh.trim();
+      if (formObs.trim()) resultados['Resumo'] = formObs.trim();
+
+      await svc.createAnaliseLaboratorial({
+        tipo: formTipo,
+        laboratorio: formLab.trim(),
+        data_coleta: formDataColeta,
+        observacoes: formObs.trim() || null,
+        resultados,
+      });
+
+      toast.success('Análise registrada com sucesso!');
+      setIsModalOpen(false);
+      setFormLab('');
+      setFormObs('');
+      setFormPh('');
+      await fetchAnalises();
+    } catch (err: unknown) {
+      console.error('Erro ao salvar análise:', err);
+      const message = err instanceof Error
+        ? err.message
+        : typeof err === 'object' && err !== null && 'message' in err
+          ? String((err as { message: unknown }).message)
+          : 'Não foi possível salvar a análise.';
+      toast.error(message || 'Não foi possível salvar a análise.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   useEffect(() => {
     setData(allData.filter(item => item.type === activeTab));
@@ -89,7 +140,20 @@ export const AnalisesScreen: React.FC = () => {
             <p className="text-sm text-gray-400 mt-1">Gerencie resultados de solo, tecido, água e substratos</p>
           </div>
         </div>
-        <button className="flex items-center gap-2 px-5 py-2.5 bg-green-600 hover:bg-green-500 text-white rounded-lg transition-all font-medium shadow-lg shadow-green-900/20 hover:shadow-green-500/30">
+        <button
+          type="button"
+          onClick={() => {
+            const tabToTipo: Record<AnalysisType, 'solo' | 'foliar' | 'agua' | 'substrato'> = {
+              Solo: 'solo',
+              Foliar: 'foliar',
+              'Água': 'agua',
+              Substrato: 'substrato',
+            };
+            setFormTipo(tabToTipo[activeTab]);
+            setIsModalOpen(true);
+          }}
+          className="flex items-center gap-2 px-5 py-2.5 bg-green-600 hover:bg-green-500 text-white rounded-lg transition-all font-medium shadow-lg shadow-green-900/20 hover:shadow-green-500/30 cursor-pointer"
+        >
           <Plus size={18} strokeWidth={2.5} />
           Nova Análise
         </button>
@@ -185,6 +249,103 @@ export const AnalisesScreen: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Modal Nova Análise */}
+      {isModalOpen && createPortal(
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <div className="bg-[#0D1B2A] border border-white/15 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-white/10 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <Microscope className="text-green-400" size={20} />
+                Nova Análise Laboratorial
+              </h2>
+              <button type="button" onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-white cursor-pointer">
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveAnalise} className="p-5 space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-gray-400 uppercase mb-1">Tipo *</label>
+                  <select
+                    value={formTipo}
+                    onChange={(e) => setFormTipo(e.target.value as 'solo' | 'foliar' | 'agua' | 'substrato')}
+                    className="w-full bg-[#07111C] border border-white/15 rounded-xl px-3 py-2.5 text-white text-sm"
+                  >
+                    <option value="solo">Solo</option>
+                    <option value="foliar">Foliar</option>
+                    <option value="agua">Água</option>
+                    <option value="substrato">Substrato</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-400 uppercase mb-1">Data Coleta *</label>
+                  <input
+                    type="date"
+                    value={formDataColeta}
+                    onChange={(e) => setFormDataColeta(e.target.value)}
+                    className="w-full bg-[#07111C] border border-white/15 rounded-xl px-3 py-2.5 text-white text-sm"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-400 uppercase mb-1">Laboratório / Amostra *</label>
+                <input
+                  type="text"
+                  value={formLab}
+                  onChange={(e) => setFormLab(e.target.value)}
+                  placeholder="Ex: LabSolo Goiás - Talhão Norte"
+                  className="w-full bg-[#07111C] border border-white/15 rounded-xl px-3 py-2.5 text-white text-sm"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-400 uppercase mb-1">pH / Índice Principal (opcional)</label>
+                <input
+                  type="text"
+                  value={formPh}
+                  onChange={(e) => setFormPh(e.target.value)}
+                  placeholder="Ex: 6.2"
+                  className="w-full bg-[#07111C] border border-white/15 rounded-xl px-3 py-2.5 text-white text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-400 uppercase mb-1">Observações</label>
+                <textarea
+                  rows={3}
+                  value={formObs}
+                  onChange={(e) => setFormObs(e.target.value)}
+                  placeholder="Profundidade 0-20cm, coleta em zigue-zague..."
+                  className="w-full bg-[#07111C] border border-white/15 rounded-xl px-3 py-2.5 text-white text-sm resize-none"
+                />
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="flex-1 py-2.5 rounded-xl border border-white/15 text-gray-300 hover:bg-white/5 font-bold text-sm cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="flex-1 py-2.5 rounded-xl bg-green-600 hover:bg-green-500 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {saving && <Loader2 size={16} className="animate-spin" />}
+                  Salvar Análise
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 };

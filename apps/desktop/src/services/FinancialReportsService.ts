@@ -71,7 +71,10 @@ const inDateRange = (dateStr: string, start: string, end: string): boolean => {
 const formatBRL = (val: number): string =>
     val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-async function safeSelect(tableName: string): Promise<Record<string, unknown>[]> {
+async function safeSelect(tableName?: string): Promise<Record<string, unknown>[]> {
+    if (!tableName || !String(tableName).trim()) {
+        return [];
+    }
     const { data, error } = await supabase.from(tableName).select('*').limit(1000);
     if (error || !data) {
         return [];
@@ -229,16 +232,21 @@ export const FinancialReportsService = {
         endDate: string
     ): Promise<OperationalReportResult> {
         if (reportType === 'production') {
-            const colheitas = await safeSelect(TABLE_NAMES.COLHEITAS);
+            const [colheitasA, colheitasB, plantios] = await Promise.all([
+                safeSelect((TABLE_NAMES as Record<string, string>).COLHEITAS || 'colheitas'),
+                safeSelect('v2_colheitas'),
+                safeSelect('v2_plantios'),
+            ]);
+            const colheitas = colheitasA.length > 0 ? colheitasA : colheitasB.length > 0 ? colheitasB : plantios;
             const filtered = colheitas.filter((r) => inDateRange(extractDate(r), startDate, endDate));
             return {
                 title: 'Produtividade por Talhão (Colheitas)',
                 columns: ['Data', 'Cultura', 'Talhão', 'Quantidade', 'Unidade'],
                 rows: filtered.map((r) => ({
                     Data: extractDate(r),
-                    Cultura: String(r.cultura || r.produto || '-'),
-                    Talhão: String(r.talhao || r.area || '-'),
-                    Quantidade: toNumber(r.quantidade ?? r.peso_kg ?? 0),
+                    Cultura: String(r.cultura || r.cultura_nome || r.produto || '-'),
+                    Talhão: String(r.talhao || r.talhao_nome || r.area || '-'),
+                    Quantidade: toNumber(r.quantidade ?? r.peso_kg ?? r.quantidade_pes ?? 0),
                     Unidade: String(r.unidade || 'KG'),
                 })),
                 totalCount: filtered.length,
@@ -246,22 +254,33 @@ export const FinancialReportsService = {
         }
 
         if (reportType === 'inventory') {
-            const estoque = await safeSelect(TABLE_NAMES.ESTOQUE);
+            const [estoqueV2, produtos] = await Promise.all([
+                safeSelect((TABLE_NAMES as Record<string, string>).ESTOQUE || 'v2_estoque_atual'),
+                safeSelect('v2_produtos'),
+            ]);
+            const prodMap = new Map<string, Record<string, unknown>>();
+            for (const p of produtos) {
+                const key = String(p.uuid || p.id || '');
+                if (key) prodMap.set(key, p);
+            }
             return {
-                title: 'Inventário Atual de Insumos',
-                columns: ['Produto', 'Categoria', 'Quantidade', 'Unidade', 'Mínimo'],
-                rows: estoque.map((r) => ({
-                    Produto: String(r.produto || r.nome || '-'),
-                    Categoria: String(r.categoria || r.tipo || '-'),
-                    Quantidade: toNumber(r.quantidade ?? r.saldo ?? 0),
-                    Unidade: String(r.unidade || 'UN'),
-                    Mínimo: toNumber(r.estoque_minimo ?? 0),
-                })),
-                totalCount: estoque.length,
+                title: 'Inventário de Insumos e Estoque',
+                columns: ['Produto', 'Categoria', 'Saldo Atual', 'Unidade', 'Atualizado em'],
+                rows: estoqueV2.map((r) => {
+                    const prod = prodMap.get(String(r.produto_uuid || r.produto_id || '')) || {};
+                    return {
+                        Produto: String(prod.nome || r.produto || r.nome || 'Produto'),
+                        Categoria: String(prod.categoria || r.categoria || 'Insumo'),
+                        'Saldo Atual': toNumber(r.quantidade ?? r.saldo ?? 0),
+                        Unidade: String(prod.unidade_medida || prod.unidade || r.unidade || 'UN'),
+                        'Atualizado em': extractDate(r) || '-',
+                    };
+                }),
+                totalCount: estoqueV2.length,
             };
         }
 
-        const aplicacoes = await safeSelect(TABLE_NAMES.APLICACOES);
+        const aplicacoes = await safeSelect((TABLE_NAMES as Record<string, string>).APLICACOES || 'aplicacoes');
         const filtered = aplicacoes.filter((r) => inDateRange(extractDate(r), startDate, endDate));
         return {
             title: 'Caderno Agrícola (Aplicações e Manejos)',

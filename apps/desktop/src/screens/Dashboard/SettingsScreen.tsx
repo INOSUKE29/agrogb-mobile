@@ -36,7 +36,6 @@ import {
     isValidCep,
     isValidCpfCnpj,
     isValidPhone,
-    isValidUf,
     maskCep,
     maskCpfCnpj,
     maskPhone,

@@ -6,17 +6,42 @@ import DraggableModal from '../../components/common/DraggableModal';
 import { useAuth } from '../../contexts/AuthContext';
 import SearchableSelect from '../../components/common/SearchableSelect';
 
+interface EstoqueItem {
+    uuid: string;
+    produto_uuid?: string;
+    produto: string;
+    categoria?: string;
+    unidade?: string;
+    preco_venda?: number;
+    quantidade: number;
+    last_updated?: string;
+}
+
+interface ProdutoEstoqueItem {
+    id?: string;
+    uuid?: string;
+    nome: string;
+    categoria?: string;
+    unidade_medida?: string;
+    unidade?: string;
+    preco_venda?: number;
+    preco_unitario?: number;
+}
+
 export default function EstoqueScreen() {
     const { clientOverrideId } = useAuth();
-    const [estoque, setEstoque] = useState<Record<string, any>[]>([]);
+    const [estoque, setEstoque] = useState<EstoqueItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<boolean>(false);
     const [searchTerm, setSearchTerm] = useState('');
+    const [showFilters, setShowFilters] = useState(false);
+    const [filterStatus, setFilterStatus] = useState<'TODOS' | 'EM_ESTOQUE' | 'FALTA'>('TODOS');
+    const [filterCategoria, setFilterCategoria] = useState('TODAS');
     const [showModal, setShowModal] = useState(false);
     const [modalType, setModalType] = useState<'ENTRADA' | 'SAIDA'>('ENTRADA');
 
     // Formulário do Modal
-    const [produtos, setProdutos] = useState<Record<string, any>[]>([]);
+    const [produtos, setProdutos] = useState<ProdutoEstoqueItem[]>([]);
     const [produtoId, setProdutoId] = useState('');
     const [quantidade, setQuantidade] = useState('');
     const [origem, setOrigem] = useState('COMPRA'); // ou VENDA, ADUBAÇÃO, etc
@@ -26,46 +51,50 @@ export default function EstoqueScreen() {
             setLoading(true);
             setError(false);
             // v2_estoque_atual query without explicit join to avoid PGRST200
-            const { data, error } = await supabase
+            const { data, error: queryError } = await supabase
                 .from('v2_estoque_atual')
                 .select('*')
+                .or('is_deleted.is.null,is_deleted.eq.false')
                 .order('last_updated', { ascending: false });
 
-            // Fetch produtos separately
-            let produtosData: Record<string, any>[] = [];
-            if (!error) {
-                const prodResponse = await supabase.from('v2_produtos').select('*').order('nome');
-                produtosData = prodResponse.data || [];
-                setProdutos(produtosData);
+            // Fetch produtos separately (tenta v2_produtos e catálogo global se existir)
+            let produtosData: ProdutoEstoqueItem[] = [];
+            const prodResponse = await supabase.from('v2_produtos').select('*').order('nome');
+            if (!prodResponse.error && prodResponse.data) {
+                produtosData = prodResponse.data as ProdutoEstoqueItem[];
             }
+            setProdutos(produtosData);
 
-            if (error) {
+            if (queryError) {
                 // If it fails, fallback to old estoque table just in case
                 const fallback = await supabase.from('estoque').select('*').order('created_at', { ascending: false });
                 if (fallback.error) {
-                    throw error;
+                    throw queryError;
                 } else {
-                    setEstoque(fallback.data || []);
+                    setEstoque((fallback.data as EstoqueItem[]) || []);
                     return;
                 }
             }
             
             // Normalize data to expected format
-            const normalizedData = (data || []).map(item => {
-                const prod = produtosData.find(p => p.id === item.produto_id) || {};
+            const normalizedData: EstoqueItem[] = (data || []).map(item => {
+                const targetProdId = item.produto_uuid || item.produto_id;
+                const prod: Partial<ProdutoEstoqueItem> = produtosData.find(p => String(p.uuid || p.id) === String(targetProdId)) || {};
                 return {
-                    uuid: item.id || item.uuid,
+                    uuid: item.uuid || item.id,
+                    produto_uuid: targetProdId,
                     produto: prod.nome || item.produto || 'Produto Desconhecido',
                     categoria: prod.categoria || 'Insumo',
-                    unidade: prod.unidade_medida || 'UN',
+                    unidade: prod.unidade_medida || prod.unidade || 'UN',
+                    preco_venda: prod.preco_venda || prod.preco_unitario || 0,
                     quantidade: item.quantidade,
                     last_updated: item.last_updated || item.created_at
                 };
             });
 
             setEstoque(normalizedData);
-        } catch (error: unknown) {
-            console.error('Erro ao buscar estoque:', error);
+        } catch (err: unknown) {
+            console.error('Erro ao buscar estoque:', err);
             setError(true);
             toast.error('Não foi possível carregar o estoque. Verifique sua conexão.', { id: 'fetch-estoque' });
         } finally {
@@ -80,39 +109,44 @@ export default function EstoqueScreen() {
     const handleTransaction = async (e: React.FormEvent) => {
         e.preventDefault();
         const qtdNum = parseFloat(quantidade);
-        if (!produtoId || isNaN(qtdNum) || qtdNum <= 0) {
-            toast.error('Preencha os campos corretamente.', { id: 'form-error' });
+        if (!produtoId) {
+            toast.error('Selecione um produto do catálogo.', { id: 'form-error' });
+            return;
+        }
+        if (isNaN(qtdNum) || qtdNum <= 0) {
+            toast.error('Informe uma quantidade válida maior que zero.', { id: 'form-error' });
             return;
         }
 
         try {
             const { data: userData } = await supabase.auth.getUser();
             const userId = userData.user?.id;
+            if (!userId) {
+                toast.error('Sessão expirada. Faça login novamente.', { id: 'auth-error' });
+                return;
+            }
 
-            // Find if stock already exists for this produto_id
-            // Note: The normalized estoque has uuid as the v2_estoque_atual.id
-            // We need to find the raw v2_estoque_atual record for this produto_id
-            const { data: existingStock, error: stockCheckErr } = await supabase
+            const { data: existingStock } = await supabase
                 .from('v2_estoque_atual')
                 .select('*')
-                .eq('produto_id', produtoId)
-                .single();
+                .eq('produto_uuid', produtoId)
+                .eq('usuario_id', userId)
+                .maybeSingle();
 
-            let itemUuid = existingStock?.id;
+            const nowIso = new Date().toISOString();
             let novaQuantidade = modalType === 'ENTRADA' ? qtdNum : -qtdNum;
 
             if (existingStock) {
-                novaQuantidade = Number(existingStock.quantidade) + novaQuantidade;
+                novaQuantidade = Number(existingStock.quantidade || 0) + novaQuantidade;
                 if (novaQuantidade < 0) {
                     toast.error('Saldo em estoque insuficiente para esta saída!', { id: 'stock-error' });
                     return;
                 }
                 
-                // Try v2 update
                 const { error: updError } = await supabase
                     .from('v2_estoque_atual')
-                    .update({ quantidade: novaQuantidade, last_updated: new Date().toISOString() })
-                    .eq('id', itemUuid);
+                    .update({ quantidade: novaQuantidade, last_updated: nowIso, is_deleted: false })
+                    .eq('uuid', existingStock.uuid);
                 
                 if (updError) throw updError;
 
@@ -122,33 +156,37 @@ export default function EstoqueScreen() {
                     return;
                 }
                 
-                // Insert into v2_estoque_atual
-                const { data: newStock, error: insError } = await supabase
+                const { error: insError } = await supabase
                     .from('v2_estoque_atual')
                     .insert([{ 
-                        produto_id: produtoId, 
+                        uuid: crypto.randomUUID(),
+                        usuario_id: userId,
+                        produto_uuid: produtoId, 
                         quantidade: novaQuantidade, 
-                        user_id: userId,
-                        last_updated: new Date().toISOString()
-                    }])
-                    .select()
-                    .single();
+                        last_updated: nowIso,
+                        is_deleted: false
+                    }]);
                 
                 if (insError) throw insError;
-                itemUuid = newStock?.id;
             }
 
-            // Registrar na tabela de Movimentações
-            await supabase
-                .from('v2_movimentacoes_estoque')
+            // Registrar na tabela de Movimentações real (v2_estoque_movimentacoes)
+            const { error: movErr } = await supabase
+                .from('v2_estoque_movimentacoes')
                 .insert([{
-                    user_id: userId,
+                    uuid: crypto.randomUUID(),
+                    usuario_id: userId,
+                    produto_uuid: produtoId,
                     tipo: modalType,
                     quantidade: qtdNum,
                     origem: origem,
-                    data: new Date().toISOString(),
-                    produto_uuid: itemUuid
+                    data: nowIso,
+                    last_updated: nowIso,
+                    is_deleted: false
                 }]);
+            if (movErr) {
+                console.warn('Aviso ao registrar histórico de movimentação:', movErr);
+            }
 
             toast.success(`Movimentação de ${modalType} registrada com sucesso!`, { id: 'success' });
             setShowModal(false);
@@ -156,16 +194,24 @@ export default function EstoqueScreen() {
             setQuantidade('');
             fetchEstoque();
 
-        } catch (error: unknown) {
-            const err = error as Error | { message: string };
-            console.error('Erro na transação:', error);
-            toast.error(err.message || 'Falha ao processar movimentação.', { id: 'error' });
+        } catch (err: unknown) {
+            const parsedErr = err as Error | { message: string };
+            console.error('Erro na transação:', err);
+            toast.error(parsedErr.message || 'Falha ao processar movimentação.', { id: 'error' });
         }
     };
 
-    const filteredEstoque = estoque.filter(item => 
-        item.produto?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const categoriasDisponiveis = Array.from(new Set(estoque.map(item => String(item.categoria || 'Insumo'))));
+
+    const filteredEstoque = estoque.filter(item => {
+        const matchesSearch = item.produto?.toLowerCase().includes(searchTerm.toLowerCase());
+        const matchesStatus =
+            filterStatus === 'TODOS' ||
+            (filterStatus === 'EM_ESTOQUE' && Number(item.quantidade) > 0) ||
+            (filterStatus === 'FALTA' && Number(item.quantidade) <= 0);
+        const matchesCategoria = filterCategoria === 'TODAS' || String(item.categoria || 'Insumo') === filterCategoria;
+        return matchesSearch && matchesStatus && matchesCategoria;
+    });
 
     const totalItens = estoque.length;
     const valorEstimado = estoque.reduce((acc, item) => acc + (Number(item.quantidade) * (Number(item.preco_venda) || 0)), 0);
@@ -244,21 +290,59 @@ export default function EstoqueScreen() {
             </div>
 
             {/* BARRA DE PESQUISA E FILTROS */}
-            <div className="glass p-4 rounded-2xl flex flex-col md:flex-row gap-4 items-center justify-between border border-[var(--color-border)]">
-                <div className="relative w-full md:w-96">
-                    <Search className="w-5 h-5 text-[var(--color-muted)] absolute left-4 top-1/2 -translate-y-1/2" />
-                    <input 
-                        type="text" 
-                        placeholder="Buscar produto por nome..." 
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full bg-[var(--color-background)] border border-[var(--color-border)] text-white rounded-xl pl-12 pr-4 py-3 focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent outline-none transition-all"
-                    />
+            <div className="glass p-4 rounded-2xl flex flex-col gap-4 border border-[var(--color-border)]">
+                <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
+                    <div className="relative w-full md:w-96">
+                        <Search className="w-5 h-5 text-[var(--color-muted)] absolute left-4 top-1/2 -translate-y-1/2" />
+                        <input 
+                            type="text" 
+                            placeholder="Buscar produto por nome..." 
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            className="w-full bg-[var(--color-background)] border border-[var(--color-border)] text-white rounded-xl pl-12 pr-4 py-3 focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent outline-none transition-all"
+                        />
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setShowFilters(prev => !prev)}
+                        className={`w-full md:w-auto px-6 py-3 rounded-xl flex items-center justify-center gap-2 font-bold transition-all cursor-pointer ${
+                            showFilters ? 'bg-[var(--color-primary)] text-white' : 'bg-white/5 hover:bg-white/10 text-white'
+                        }`}
+                    >
+                        <Filter className="w-4 h-4" />
+                        Filtros Avançados
+                    </button>
                 </div>
-                <button className="w-full md:w-auto px-6 py-3 rounded-xl flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 text-white font-bold transition-all">
-                    <Filter className="w-4 h-4" />
-                    Filtros Avançados
-                </button>
+
+                {showFilters && (
+                    <div className="pt-3 border-t border-[var(--color-border)] flex flex-wrap items-center gap-3">
+                        <span className="text-xs font-bold uppercase text-[var(--color-muted)]">Status:</span>
+                        {(['TODOS', 'EM_ESTOQUE', 'FALTA'] as const).map(st => (
+                            <button
+                                key={st}
+                                type="button"
+                                onClick={() => setFilterStatus(st)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                    filterStatus === st ? 'bg-[var(--color-primary)] text-white' : 'bg-white/5 text-gray-300 hover:bg-white/10'
+                                }`}
+                            >
+                                {st === 'TODOS' ? 'Todos' : st === 'EM_ESTOQUE' ? 'Em Estoque' : 'Em Falta'}
+                            </button>
+                        ))}
+                        {categoriasDisponiveis.length > 0 && (
+                            <select
+                                value={filterCategoria}
+                                onChange={(e) => setFilterCategoria(e.target.value)}
+                                className="ml-auto bg-[var(--color-background)] border border-[var(--color-border)] text-white text-xs font-bold rounded-lg px-3 py-1.5"
+                            >
+                                <option value="TODAS">Todas Categorias</option>
+                                {categoriasDisponiveis.map(cat => (
+                                    <option key={cat} value={cat}>{cat}</option>
+                                ))}
+                            </select>
+                        )}
+                    </div>
+                )}
             </div>
 
             {/* GRID DENSO DE ESTOQUE */}
@@ -335,7 +419,7 @@ export default function EstoqueScreen() {
             >
                 <div className={`h-2 w-full absolute top-0 left-0 right-0 ${modalType === 'ENTRADA' ? 'bg-green-500' : 'bg-red-500'}`}></div>
                 <div className="p-6 overflow-y-auto mt-2 custom-scrollbar">
-                            <form id="estoqueForm" onSubmit={handleTransaction} className="space-y-5">
+                            <form id="estoqueForm" onSubmit={handleTransaction} noValidate className="space-y-5">
                                 <div>
                                     <label className="block text-sm font-bold text-[var(--color-muted)] mb-2 uppercase tracking-wider">Produto</label>
                                     <div className="relative">
@@ -343,8 +427,8 @@ export default function EstoqueScreen() {
                                             value={produtoId}
                                             onChange={(val) => setProdutoId(val)}
                                             options={produtos.map(p => ({
-                                                label: `${p.nome} (${p.unidade_medida || 'UN'})`,
-                                                value: String(p.id || p.uuid)
+                                                label: `${p.nome} (${p.unidade_medida || p.unidade || 'UN'})`,
+                                                value: String(p.uuid || p.id)
                                             }))}
                                             allowCustom={false}
                                             placeholder="Selecione do Catálogo..."

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
     Map as MapIcon, 
     Maximize, 
@@ -7,15 +7,11 @@ import {
     ArrowRight,
     Droplet,
     ThermometerSun,
-    Wind,
     AlertTriangle,
-    TrendingUp,
-    DollarSign,
     Package,
     ShoppingCart,
     Store,
     Truck,
-    Car,
     ListTodo,
     CloudRain,
     Sprout,
@@ -23,17 +19,64 @@ import {
 } from 'lucide-react';
 import { 
     AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
-    BarChart, Bar, Legend,
-    PieChart, Pie, Cell
+    BarChart, Bar, Legend
 } from 'recharts';
 import { supabase } from '../../services/supabase';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../contexts/AuthContext';
 import { fetchRealWeather } from '../../services/weather';
 import type { WeatherData } from '../../services/weather';
 
+interface AtividadePendente {
+    id: string;
+    tipo: string;
+    data: string;
+    talhao: string;
+    responsavel: string;
+}
+
+interface FinancialChartPoint {
+    name: string;
+    Receitas: number;
+    Custos: number;
+}
+
+interface StockAlertItem {
+    id: string;
+    nome?: string;
+    quantidade: number;
+    unidade?: string;
+}
+
+interface WeatherChartPoint {
+    time: string;
+    temp: number;
+    chuva: number;
+}
+
+interface TalhaoRow {
+    id: string;
+    area?: number | string | null;
+    is_deleted?: boolean | number | null;
+}
+
+interface PlantioRow {
+    uuid: string;
+    is_deleted?: boolean | number | null;
+}
+
 export default function ClienteDashboard() {
     const navigate = useNavigate();
+    const { role, clientOverrideId } = useAuth();
     const [loading, setLoading] = useState(true);
+    const [userName, setUserName] = useState('Produtor');
+
+    // Bloqueia acesso direto do Agrônomo ao Dashboard raiz do Cliente (RBAC)
+    useEffect(() => {
+        if (role?.toUpperCase() === 'AGRONOMO' && !clientOverrideId) {
+            navigate('/dashboard/agronomo', { replace: true });
+        }
+    }, [role, clientOverrideId, navigate]);
 
     const [kpis, setKpis] = useState({
         talhoesAtivos: 0,
@@ -42,20 +85,39 @@ export default function ClienteDashboard() {
         atividadesAndamento: 0
     });
 
-    const [atividadesPendentes, setAtividadesPendentes] = useState<Record<string, any>[]>([]);
+    const [atividadesPendentes, setAtividadesPendentes] = useState<AtividadePendente[]>([]);
     
     // Novas métricas financeiras e alertas
-    const [financialData, setFinancialData] = useState<any[]>([]);
-    const [expensesData, setExpensesData] = useState<any[]>([]);
-    const [stockAlerts, setStockAlerts] = useState<any[]>([]);
+    const [financialData, setFinancialData] = useState<FinancialChartPoint[]>([]);
+    const [stockAlerts, setStockAlerts] = useState<StockAlertItem[]>([]);
     
     // Estado do Clima Real
     const [realWeather, setRealWeather] = useState<WeatherData | null>(null);
-    const [chartData, setChartData] = useState<Record<string, any>[]>([]);
-    
-    const COLORS = ['#10B981', '#3B82F6', '#F59E0B', '#EF4444', '#8B5CF6'];
+    const [chartData, setChartData] = useState<WeatherChartPoint[]>([]);
 
-    const loadWeather = async () => {
+    const updateWeatherState = useCallback((data: WeatherData) => {
+        setRealWeather(data);
+        
+        // Pega as próximas 12 horas para o gráfico
+        const nowIndex = data.hourly.time.findIndex(t => new Date(t) >= new Date());
+        const startIndex = nowIndex !== -1 ? nowIndex : 0;
+        
+        const nextHours: WeatherChartPoint[] = [];
+        for (let i = 0; i < 6; i++) { // 6 pontos pulando de 2 em 2 horas
+            const idx = startIndex + (i * 2);
+            if (idx < data.hourly.time.length) {
+                const date = new Date(data.hourly.time[idx]);
+                nextHours.push({
+                    time: `${date.getHours().toString().padStart(2, '0')}:00`,
+                    temp: data.hourly.temperature_2m[idx],
+                    chuva: data.hourly.precipitation_probability[idx]
+                });
+            }
+        }
+        setChartData(nextHours);
+    }, []);
+
+    const loadWeather = useCallback(async () => {
         try {
             // Posição Padrão (Sorriso/MT) caso usuário negue localização
             const lat = -12.73;
@@ -80,29 +142,7 @@ export default function ClienteDashboard() {
         } catch (error) {
             console.error("Erro ao buscar clima:", error);
         }
-    };
-
-    const updateWeatherState = (data: WeatherData) => {
-        setRealWeather(data);
-        
-        // Pega as próximas 12 horas para o gráfico
-        const nowIndex = data.hourly.time.findIndex(t => new Date(t) >= new Date());
-        const startIndex = nowIndex !== -1 ? nowIndex : 0;
-        
-        const nextHours = [];
-        for (let i = 0; i < 6; i++) { // 6 pontos pulando de 2 em 2 horas
-            const idx = startIndex + (i * 2);
-            if (idx < data.hourly.time.length) {
-                const date = new Date(data.hourly.time[idx]);
-                nextHours.push({
-                    time: `${date.getHours().toString().padStart(2, '0')}:00`,
-                    temp: data.hourly.temperature_2m[idx],
-                    chuva: data.hourly.precipitation_probability[idx]
-                });
-            }
-        }
-        setChartData(nextHours);
-    };
+    }, [updateWeatherState]);
 
     useEffect(() => {
         async function loadData() {
@@ -113,34 +153,50 @@ export default function ClienteDashboard() {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (!user) return;
 
-                // 1. Buscar Talhões para contar área e culturas
-                const { data: talhoes, error: _e1 } = await supabase
-                    .from('talhoes')
-                    .select('id, tamanho, cultura_principal')
+                // 0. Nome real do usuário logado
+                const { data: profileData } = await supabase
+                    .from('profiles')
+                    .select('nome_completo, full_name')
+                    .eq('id', user.id)
+                    .maybeSingle();
+
+                const rawName =
+                    profileData?.nome_completo ||
+                    profileData?.full_name ||
+                    user.user_metadata?.nome_completo ||
+                    user.user_metadata?.full_name ||
+                    user.email?.split('@')[0] ||
+                    'Produtor';
+                const firstWord = String(rawName).trim().split(/\s+/)[0] || 'Produtor';
+                const formattedFirst = firstWord.charAt(0).toUpperCase() + firstWord.slice(1).toLowerCase();
+                setUserName(formattedFirst);
+
+                // 1. Buscar Talhões (v2_talhoes) para contar área e talhões ativos
+                const { data: talhoes } = await supabase
+                    .from('v2_talhoes')
+                    .select('id, area, is_deleted')
                     .eq('user_id', user.id);
 
-                let areaTotal = 0;
-                const culturasUnicas = new Set();
-                
-                if (talhoes && talhoes.length > 0) {
-                    talhoes.forEach(t => {
-                        areaTotal += Number(t.tamanho) || 0;
-                        if (t.cultura_principal) culturasUnicas.add(t.cultura_principal);
-                    });
-                }
+                const activeTalhoes = ((talhoes as TalhaoRow[]) || []).filter((t) => !t.is_deleted);
+                const areaTotal = activeTalhoes.reduce(
+                    (acc: number, t: TalhaoRow) => acc + (Number(t.area) || 0),
+                    0
+                );
 
-                // 2. Buscar Atividades em andamento
-                const { count: atividadesCount, error: _e2 } = await supabase
-                    .from('plantio')
-                    .select('*', { count: 'exact', head: true })
-                    .eq('user_id', user.id)
-                    .eq('status', 'EM ANDAMENTO');
+                // 2. Buscar Culturas (v2_culturas) e Plantios (v2_plantios)
+                const [culturasRes, plantiosRes] = await Promise.all([
+                    supabase.from('v2_culturas').select('id').eq('user_id', user.id),
+                    supabase.from('v2_plantios').select('uuid, is_deleted').eq('user_id', user.id),
+                ]);
+
+                const culturasCount = culturasRes.data?.length || 0;
+                const plantiosAtivos = ((plantiosRes.data as PlantioRow[]) || []).filter((p) => !p.is_deleted).length;
 
                 setKpis({
-                    talhoesAtivos: talhoes?.length || 0,
-                    areaTotal: areaTotal,
-                    culturas: culturasUnicas.size,
-                    atividadesAndamento: atividadesCount || 0
+                    talhoesAtivos: activeTalhoes.length,
+                    areaTotal: Math.round(areaTotal * 100) / 100,
+                    culturas: culturasCount,
+                    atividadesAndamento: plantiosAtivos
                 });
 
                 // Zera atividades pendentes para iniciar limpo
@@ -151,7 +207,7 @@ export default function ClienteDashboard() {
                     // Tenta buscar da tabela real
                     const { data: estData } = await supabase.from('v2_estoque_atual').select('*').limit(10);
                     if (estData && estData.length > 0) {
-                        setStockAlerts(estData.filter((e: any) => e.quantidade < 50));
+                        setStockAlerts((estData as StockAlertItem[]).filter((e) => e.quantidade < 50));
                     } else {
                         setStockAlerts([]);
                     }
@@ -160,11 +216,7 @@ export default function ClienteDashboard() {
                     setFinancialData([
                         { name: 'Mês Atual', Receitas: 0, Custos: 0 }
                     ]);
-
-                    setExpensesData([
-                        { name: 'Sem registros', value: 0 }
-                    ]);
-                } catch(e) {
+                } catch {
                     console.log('Using fallback financial data');
                 }
 
@@ -175,7 +227,7 @@ export default function ClienteDashboard() {
             }
         }
         loadData();
-    }, []);
+    }, [loadWeather]);
 
     return (
         <div className="animate-fade-in pb-12 px-4 sm:px-6 lg:px-8 mt-6 max-w-[1600px] mx-auto">
@@ -184,7 +236,7 @@ export default function ClienteDashboard() {
             <div className="premium-card p-6 flex flex-col lg:flex-row lg:items-center justify-between mb-6 shadow-xl relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-64 h-64 bg-[#19B34A]/5 rounded-full blur-3xl -mr-20 -mt-20"></div>
                 <div className="relative z-10">
-                    <h2 className="text-3xl font-black text-white tracking-tight">Olá, Bruno! 👋</h2>
+                    <h2 className="text-3xl font-black text-white tracking-tight">Olá, {userName}! 👋</h2>
                     <p className="text-[var(--color-muted)] text-sm font-medium mt-1">Bem-vindo ao ERP Operacional AgroGB. Aqui está o resumo da sua fazenda.</p>
                 </div>
                 <div className="mt-4 lg:mt-0 relative z-10 flex items-center gap-6 bg-[#0B1522] rounded-2xl px-6 py-3 border border-[rgba(255,255,255,0.05)] shadow-inner">

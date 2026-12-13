@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
     Map, 
     Plus, 
@@ -11,8 +11,7 @@ import {
     MapPin,
     DollarSign,
     TrendingUp,
-    TrendingDown,
-    Activity
+    TrendingDown
 } from 'lucide-react';
 import { supabase } from '../../services/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -34,6 +33,15 @@ interface Talhao {
     tableUsed: string;
 }
 
+interface FechamentoData {
+    talhao: Talhao;
+    receitaEstimada: number;
+    totalColhido: number;
+    custoFinal: number;
+    lucroLiquido: number;
+    roi: string;
+}
+
 export default function TalhoesScreen() {
     const [talhoes, setTalhoes] = useState<Talhao[]>([]);
     const [loading, setLoading] = useState(true);
@@ -51,10 +59,10 @@ export default function TalhoesScreen() {
 
     // Fechamento de Safra (ROI) State
     const [isFechamentoModalOpen, setIsFechamentoModalOpen] = useState(false);
-    const [fechamentoData, setFechamentoData] = useState<Record<string, any> | null>(null);
+    const [fechamentoData, setFechamentoData] = useState<FechamentoData | null>(null);
     const [loadingFechamento, setLoadingFechamento] = useState(false);
 
-    const fetchTalhoes = async () => {
+    const fetchTalhoes = useCallback(async () => {
         setLoading(true);
         try {
             const currentUserId = clientOverrideId || user?.id;
@@ -66,9 +74,9 @@ export default function TalhoesScreen() {
             const response = await queryV2.order('nome', { ascending: true });
             
             let data = response.data;
-            const error = response.error;
+            const queryError = response.error;
                 
-            if (error) {
+            if (queryError) {
                 // Se falhar (não existe/cache), tenta a v1
                 let fallbackQuery = supabase.from('talhoes').select('*');
                 if (currentUserId) fallbackQuery = fallbackQuery.eq('propriedade_id', currentUserId); // Simplificação de filtro na v1
@@ -89,18 +97,18 @@ export default function TalhoesScreen() {
             })).filter(t => !t.is_deleted);
 
             setTalhoes(normalizedData);
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error('Erro ao buscar talhões', err);
             setError(true);
             toast.error('Não foi possível carregar os talhões.', { id: 'fetch-talhoes' });
         } finally {
             setLoading(false);
         }
-    };
+    }, [clientOverrideId, user]);
 
     useEffect(() => {
         fetchTalhoes();
-    }, []);
+    }, [fetchTalhoes]);
 
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -122,14 +130,14 @@ export default function TalhoesScreen() {
                 
                 const idField = editItem.tableUsed === 'v2_talhoes' ? 'id' : 'uuid';
 
-                const { error } = await supabase
+                const { error: updateError } = await supabase
                     .from(editItem.tableUsed)
                     .update(payload)
                     .eq(idField, editItem.uuid);
                 
-                if (error) {
-                    console.error("V2 Update error:", error);
-                    throw error;
+                if (updateError) {
+                    console.error("V2 Update error:", updateError);
+                    throw updateError;
                 }
                 toast.success('Talhão atualizado com sucesso!');
             } else {
@@ -142,9 +150,9 @@ export default function TalhoesScreen() {
                     updated_at: new Date().toISOString()
                 };
 
-                const { error } = await supabase.from('v2_talhoes').insert([payloadV2]);
-                if (error) {
-                    console.error("V2 Insert Error:", error);
+                const { error: insertError } = await supabase.from('v2_talhoes').insert([payloadV2]);
+                if (insertError) {
+                    console.error("V2 Insert Error:", insertError);
                     // Tenta criar apenas os campos que sabemos que existem na V1
                     const payloadV1 = {
                         nome: form.nome.toUpperCase(),
@@ -154,16 +162,17 @@ export default function TalhoesScreen() {
                     const fallbackError = await supabase.from('talhoes').insert([payloadV1]);
                     if (fallbackError.error) {
                         console.error("V1 Insert Error:", fallbackError.error);
-                        throw new Error(`Erro V2: ${error.message} | Erro V1: ${fallbackError.error.message}`);
+                        throw new Error(`Erro V2: ${insertError.message} | Erro V1: ${fallbackError.error.message}`);
                     }
                 }
                 toast.success('Talhão cadastrado com sucesso!');
             }
             closeModal();
             fetchTalhoes();
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error('Erro ao salvar talhão', err);
-            toast.error(err?.message || 'Erro ao salvar talhão.');
+            const errorObj = err as { message?: string };
+            toast.error(errorObj?.message || 'Erro ao salvar talhão.');
         }
     };
 
@@ -227,7 +236,7 @@ export default function TalhoesScreen() {
         try {
             // 1. Receitas: colheitas do talhão
             const { data: colheitas } = await supabase.from('colheitas').select('*').eq('talhao_id', talhao.uuid);
-            const totalColhido = (colheitas || []).reduce((acc: number, curr: any) => acc + (curr.quantidade || 0), 0);
+            const totalColhido = (colheitas || []).reduce((acc: number, curr: { quantidade?: number }) => acc + (curr.quantidade || 0), 0);
             
             // Heurística de Preço (ex: R$ 100 por unidade/saco) - Baseado no plano
             const precoMedio = 100;
@@ -235,9 +244,9 @@ export default function TalhoesScreen() {
 
             // 2. Custos: Operações do caderno agrícola deste talhão
             const { data: operacoes } = await supabase.from('caderno_agricola').select('*').eq('talhao_id', talhao.uuid);
-            const totalCusto = (operacoes || []).reduce((acc: number, curr: any) => acc + (curr.custo_estimado || curr.valor_total || 0), 0);
+            const totalCusto = (operacoes || []).reduce((acc: number, curr: { custo_estimado?: number; valor_total?: number }) => acc + (curr.custo_estimado || curr.valor_total || 0), 0);
 
-            let custoFinal = totalCusto;
+            const custoFinal = totalCusto;
             const lucroLiquido = receitaEstimada - custoFinal;
 
             setFechamentoData({
@@ -248,7 +257,7 @@ export default function TalhoesScreen() {
                 lucroLiquido,
                 roi: custoFinal > 0 ? ((lucroLiquido / custoFinal) * 100).toFixed(2) : (receitaEstimada > 0 ? '100.00' : '0.00')
             });
-        } catch (error) {
+        } catch {
             toast.error('Erro ao calcular fechamento.');
         } finally {
             setLoadingFechamento(false);

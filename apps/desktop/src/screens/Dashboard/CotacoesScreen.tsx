@@ -1,22 +1,34 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../services/supabase';
-import { ShoppingCart, Store, FileText, Plus, Building2, CheckCircle, XCircle, AlertCircle, TrendingUp, Package, Box } from 'lucide-react';
+import { ShoppingCart, Store, FileText, Plus, CheckCircle, XCircle, AlertCircle, TrendingUp, Package, Box } from 'lucide-react';
 import toast from 'react-hot-toast';
 import SearchableSelect from '../../components/common/SearchableSelect';
 
+interface FornecedorItem {
+    uuid: string;
+    nome_fantasia: string;
+    telefone?: string;
+    email?: string;
+}
+
+interface CotacaoItem {
+    uuid: string;
+    item_nome: string;
+    quantidade: number;
+    unidade?: string;
+    valor_unitario?: number;
+    valor_total?: number;
+    status: string;
+    fornecedor?: { nome_fantasia?: string } | null;
+}
+
 export default function CotacoesScreen() {
-    const [fornecedores, setFornecedores] = useState<Record<string, any>[]>([]);
-    const [cotacoes, setCotacoes] = useState<Record<string, any>[]>([]);
+    const [fornecedores, setFornecedores] = useState<FornecedorItem[]>([]);
+    const [cotacoes, setCotacoes] = useState<CotacaoItem[]>([]);
     const [loading, setLoading] = useState(true);
 
     // Modais
-    const [showFornecedorModal, setShowFornecedorModal] = useState(false);
     const [showCotacaoModal, setShowCotacaoModal] = useState(false);
-
-    // Formulário Fornecedor
-    const [nomeFantasia, setNomeFantasia] = useState('');
-    const [telefone, setTelefone] = useState('');
-    const [email, setEmail] = useState('');
 
     // Formulário Cotação
     const [fornecedorSelecionado, setFornecedorSelecionado] = useState('');
@@ -55,36 +67,6 @@ export default function CotacoesScreen() {
         fetchDados();
     }, []);
 
-
-
-    const handleSaveFornecedor = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!nomeFantasia) return;
-
-        try {
-            const { data: userData } = await supabase.auth.getUser();
-            const { error } = await supabase
-                .from('v2_fornecedores')
-                .insert([{
-                    user_id: userData.user?.id,
-                    nome_fantasia: nomeFantasia,
-                    telefone,
-                    email
-                }]);
-            
-            if (error) throw error;
-
-            toast.success('Fornecedor cadastrado!');
-            setShowFornecedorModal(false);
-            setNomeFantasia('');
-            setTelefone('');
-            setEmail('');
-            fetchDados();
-        } catch (error) {
-            toast.error('Erro ao salvar fornecedor.');
-        }
-    };
-
     const handleSaveCotacao = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!fornecedorSelecionado || !itemNome || !quantidade || !valorUnitario) return;
@@ -109,7 +91,7 @@ export default function CotacoesScreen() {
             setQuantidade('');
             setValorUnitario('');
             fetchDados();
-        } catch (error) {
+        } catch {
             toast.error('Erro ao registrar cotação.');
         }
     };
@@ -124,7 +106,7 @@ export default function CotacoesScreen() {
             if (error) throw error;
             toast.success(`Cotação ${novoStatus.toLowerCase()}!`);
             fetchDados();
-        } catch (error) {
+        } catch {
             toast.error('Erro ao atualizar cotação.');
         }
     };

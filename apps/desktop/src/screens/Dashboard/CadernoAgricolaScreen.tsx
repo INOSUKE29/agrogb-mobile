@@ -11,6 +11,7 @@ import {
     Search,
     Calendar as CalendarIcon
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { supabase } from '../../services/supabase';
 
 interface TimelineItem {
@@ -22,6 +23,33 @@ interface TimelineItem {
     icon: React.ComponentType<{ className?: string }>;
     colorClass: string;
     bgClass: string;
+}
+
+interface CadernoRow {
+    uuid?: string;
+    data?: string;
+    data_plantio?: string;
+    data_aplicacao?: string;
+    data_criacao?: string;
+    created_at?: string;
+    criado_em?: string;
+    cultura?: string;
+    cultura_nome?: string;
+    talhao_nome?: string;
+    quantidade_pes?: number;
+    produto?: string;
+    quantidade?: number;
+    cliente?: string;
+    valor?: number;
+    tipo?: string;
+    valor_total?: number;
+    item?: string;
+    nome_plano?: string;
+    tipo_aplicacao?: string;
+    status?: string;
+    area_local?: string;
+    observacao?: string;
+    observacao_usuario?: string;
 }
 
 export default function CadernoAgricolaScreen() {
@@ -51,8 +79,8 @@ export default function CadernoAgricolaScreen() {
                 supabase.from('vendas').select('*').eq('is_deleted', false),
                 supabase.from('custos').select('*').eq('is_deleted', false),
                 supabase.from('compras').select('*').eq('is_deleted', false),
-                supabase.from('plantio').select('*').eq('is_deleted', false),
-                supabase.from('caderno_notas').select('*').eq('is_deleted', false),
+                supabase.from('v2_plantios').select('*').or('is_deleted.is.null,is_deleted.eq.0'),
+                supabase.from('v2_monitoramentos').select('*').eq('status', 'ANOTACAO').or('is_deleted.is.null,is_deleted.eq.0'),
                 supabase.from('planos_adubacao').select('*').eq('is_deleted', false)
             ]);
 
@@ -60,11 +88,11 @@ export default function CadernoAgricolaScreen() {
 
             // Processar Colheitas
             if (resColheitas.status === 'fulfilled' && resColheitas.value.data) {
-                resColheitas.value.data.forEach((row: Record<string, any>) => {
+                (resColheitas.value.data as CadernoRow[]).forEach((row) => {
                     allItems.push({
                         id: row.uuid || Math.random().toString(),
                         tipo: 'COLHEITA',
-                        data: row.data,
+                        data: row.data || '',
                         descricao: `${row.cultura} - ${row.produto} (${row.quantidade}kg)`,
                         observacao: row.observacao,
                         icon: Leaf,
@@ -76,11 +104,11 @@ export default function CadernoAgricolaScreen() {
 
             // Processar Vendas
             if (resVendas.status === 'fulfilled' && resVendas.value.data) {
-                resVendas.value.data.forEach((row: Record<string, any>) => {
+                (resVendas.value.data as CadernoRow[]).forEach((row) => {
                     allItems.push({
                         id: row.uuid || Math.random().toString(),
                         tipo: 'VENDA',
-                        data: row.data,
+                        data: row.data || '',
                         descricao: `${row.cliente} - ${row.produto} (R$ ${row.valor})`,
                         observacao: row.observacao,
                         icon: DollarSign,
@@ -92,11 +120,11 @@ export default function CadernoAgricolaScreen() {
 
             // Processar Custos
             if (resCustos.status === 'fulfilled' && resCustos.value.data) {
-                resCustos.value.data.forEach((row: Record<string, any>) => {
+                (resCustos.value.data as CadernoRow[]).forEach((row) => {
                     allItems.push({
                         id: row.uuid || Math.random().toString(),
                         tipo: 'CUSTO',
-                        data: row.data,
+                        data: row.data || '',
                         descricao: `${row.tipo} - ${row.produto} (R$ ${row.valor_total})`,
                         observacao: row.observacao,
                         icon: TrendingDown,
@@ -108,11 +136,11 @@ export default function CadernoAgricolaScreen() {
 
             // Processar Compras
             if (resCompras.status === 'fulfilled' && resCompras.value.data) {
-                resCompras.value.data.forEach((row: Record<string, any>) => {
+                (resCompras.value.data as CadernoRow[]).forEach((row) => {
                     allItems.push({
                         id: row.uuid || Math.random().toString(),
                         tipo: 'COMPRA',
-                        data: row.data,
+                        data: row.data || '',
                         descricao: `${row.item} (R$ ${row.valor})`,
                         observacao: row.observacao,
                         icon: ShoppingCart,
@@ -124,12 +152,12 @@ export default function CadernoAgricolaScreen() {
 
             // Processar Plantio
             if (resPlantio.status === 'fulfilled' && resPlantio.value.data) {
-                resPlantio.value.data.forEach((row: Record<string, any>) => {
+                (resPlantio.value.data as CadernoRow[]).forEach((row) => {
                     allItems.push({
                         id: row.uuid || Math.random().toString(),
                         tipo: 'PLANTIO',
-                        data: row.data,
-                        descricao: `${row.cultura} (${row.quantidade_pes} mudas/sementes)`,
+                        data: row.data_plantio || row.data || row.created_at || new Date().toISOString(),
+                        descricao: `${row.cultura_nome || row.cultura || 'Plantio'}${row.talhao_nome ? ` — ${row.talhao_nome}` : ''} (${row.quantidade_pes || 0} mudas/sementes)`,
                         observacao: row.observacao,
                         icon: Activity,
                         colorClass: 'text-purple-500',
@@ -140,7 +168,7 @@ export default function CadernoAgricolaScreen() {
 
             // Processar Adubação / Aplicações
             if (resAdubacao.status === 'fulfilled' && resAdubacao.value.data) {
-                resAdubacao.value.data.forEach((row: Record<string, any>) => {
+                (resAdubacao.value.data as CadernoRow[]).forEach((row) => {
                     allItems.push({
                         id: row.uuid || Math.random().toString(),
                         tipo: 'ADUBAÇÃO',
@@ -157,13 +185,14 @@ export default function CadernoAgricolaScreen() {
 
             // Processar Anotações do Caderno
             if (resNotas.status === 'fulfilled' && resNotas.value.data) {
-                resNotas.value.data.forEach((row: Record<string, any>) => {
+                (resNotas.value.data as CadernoRow[]).forEach((row) => {
+                    const text = row.observacao_usuario || row.observacao || '';
                     let tipo: TimelineItem['tipo'] = 'ANOTAÇÃO';
                     let icon = FileText;
                     let colorClass = 'text-gray-400';
                     let bgClass = 'bg-gray-500/10';
 
-                    if (row.observacao?.toUpperCase().startsWith('[ADUBAÇÃO]')) {
+                    if (text.toUpperCase().startsWith('[ADUBAÇÃO]')) {
                         tipo = 'ADUBAÇÃO';
                         icon = Leaf;
                         colorClass = 'text-green-500';
@@ -173,9 +202,9 @@ export default function CadernoAgricolaScreen() {
                     allItems.push({
                         id: row.uuid || Math.random().toString(),
                         tipo,
-                        data: row.data || new Date().toISOString(),
+                        data: row.data || row.criado_em || new Date().toISOString(),
                         descricao: 'Nota do Produtor',
-                        observacao: row.observacao,
+                        observacao: text,
                         icon,
                         colorClass,
                         bgClass
@@ -202,25 +231,41 @@ export default function CadernoAgricolaScreen() {
 
     const handleSaveNota = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!novaNota.trim()) return alert('Escreva alguma anotação antes de salvar.');
+        if (!novaNota.trim()) {
+            toast.error('Escreva alguma anotação antes de salvar.');
+            return;
+        }
 
         setIsSaving(true);
         try {
             const { data: { user } } = await supabase.auth.getUser();
-            await supabase.from('caderno_notas').insert([{
+            if (!user?.id) {
+                toast.error('Sessão expirada. Faça login novamente.');
+                return;
+            }
+            const nowIso = new Date().toISOString();
+            const { error } = await supabase.from('v2_monitoramentos').insert([{
                 uuid: crypto.randomUUID(),
-                user_id: user?.id,
-                observacao: novaNota.trim(),
-                data: new Date().toISOString(),
-                is_deleted: false,
-                last_updated: new Date().toISOString()
+                user_id: user.id,
+                usuario_id: user.id,
+                observacao_usuario: novaNota.trim(),
+                status: 'ANOTACAO',
+                nivel_confianca: 'INFORMATIVO',
+                data: nowIso,
+                criado_em: nowIso,
+                is_deleted: 0,
+                last_updated: nowIso
             }]);
-            
+
+            if (error) throw error;
+
+            toast.success('Anotação salva no Caderno Agrícola!');
             setNovaNota('');
             setIsModalOpen(false);
             fetchTimeline();
         } catch (err) {
             console.error('Erro ao salvar nota', err);
+            toast.error('Não foi possível salvar a anotação.');
         } finally {
             setIsSaving(false);
         }

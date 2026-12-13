@@ -99,14 +99,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 .eq('user_id', userId);
             
             if (!error && rolesData) {
+                interface RolePermissionRow {
+                    permissions?: { name?: string | null } | null;
+                }
+                interface UserRoleRow {
+                    roles?: {
+                        name?: string | null;
+                        role_permissions?: RolePermissionRow[] | null;
+                    } | null;
+                }
                 const perms = new Set<string>();
-                rolesData.forEach((ur: any) => {
+                (rolesData as unknown as UserRoleRow[]).forEach((ur) => {
                     const roleNode = ur.roles;
                     if (roleNode?.name && String(roleNode.name).toUpperCase() === 'ADMIN') {
                         resolvedRole = 'ADMIN';
                     }
                     if (roleNode && roleNode.role_permissions) {
-                        roleNode.role_permissions.forEach((rp: any) => {
+                        roleNode.role_permissions.forEach((rp) => {
                             if (rp.permissions && rp.permissions.name) {
                                 perms.add(rp.permissions.name);
                             }
