@@ -39,3 +39,13 @@ apps/mobile/deprecated_v1_backup.zip
 apps/mobile/src/lint_report.json
 apps/mobile/keystore_base64.txt
 supabase/.temp/
+
+# Design, mockups e arquivos locais de trabalho (preservados localmente fora do Git)
+apps/mobile/assets/Velhos/
+apps/mobile/assets/mockups/
+apps/mobile/mockups_design/
+apps/mobile/assets/logo_agrogb_oficial.jpg
+apps/mobile/assets/logo_agrogb_oficial.svg
+apps/mobile/relatorio_validacao_*.txt
+.agents/agents/
+.agents/skills/
