@@ -7,6 +7,7 @@ export * from './tokens';
 export { AgroHeader } from './components/AgroHeader';
 export { AgroCard } from './components/AgroCard';
 export { AgroButton } from './components/AgroButton';
+export { AgroAddButton } from './components/AgroAddButton';
 export { AgroInput } from './components/AgroInput';
 export { AgroServiceTile } from './components/AgroServiceTile';
 export { AgroStateView } from './components/AgroStateView';

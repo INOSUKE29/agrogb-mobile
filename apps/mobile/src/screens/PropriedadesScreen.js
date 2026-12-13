@@ -25,11 +25,11 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroButton,
+    AgroAddButton,
     AgroInput,
     AgroStateView,
     AGRO_COLORS,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 export default function PropriedadesScreen({ navigation }) {
@@ -317,6 +317,15 @@ export default function PropriedadesScreen({ navigation }) {
                     data={propriedades}
                     renderItem={renderItem}
                     keyExtractor={(item) => item.uuid}
+                    ListHeaderComponent={
+                        propriedades.length > 0 ? (
+                            <AgroAddButton
+                                title="Nova propriedade"
+                                onPress={openNewModal}
+                                style={styles.topAddBtn}
+                            />
+                        ) : null
+                    }
                     contentContainerStyle={styles.listContent}
                     showsVerticalScrollIndicator={false}
                     ListEmptyComponent={
@@ -330,15 +339,6 @@ export default function PropriedadesScreen({ navigation }) {
                     }
                 />
             </BaseInternalScreen>
-
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Adicionar propriedade"
-                style={[styles.fab, AGRO_SHADOWS.floating]}
-                onPress={openNewModal}
-            >
-                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
-            </TouchableOpacity>
 
             <Modal
                 visible={modalVisible}
@@ -469,18 +469,8 @@ const styles = StyleSheet.create({
     itemName: { fontSize: 15.5, fontWeight: '800', color: AGRO_COLORS.textPrimary },
     itemSub: { fontSize: 13, color: AGRO_COLORS.textSecondary, marginTop: 2 },
     itemMeta: { fontSize: 11.5, color: AGRO_COLORS.textMuted, marginTop: 2 },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', padding: 20 },
+    topAddBtn: { marginBottom: 4 },
+    overlay: { flex: 1, backgroundColor: AGRO_COLORS.modalOverlay, padding: 20 },
     kbWrap: { flex: 1, justifyContent: 'center' },
     modal: {
         backgroundColor: AGRO_COLORS.surface,

@@ -2,9 +2,15 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAppSettings, updateAppSetting } from '../database/database';
+import { themeLight } from './themeLight';
 import { SolarLightTheme } from './SolarLightTheme';
 import { themeDark } from './themeDark';
-import { theme as legacyTheme } from './styles/theme';
+import {
+    BASE_METRICS,
+    BASE_SPACING,
+    BASE_TOUCH_TARGET,
+    INPUT_HIGH_CONTRAST_LOCK,
+} from './buildThemeContract';
 
 const ThemeContext = createContext(null);
 const FONT_SCALE_STORAGE_KEY = '@agrogb_font_scale';
@@ -23,9 +29,18 @@ export const FONT_SCALE_LABELS = {
     xlarge: 'Extra Grande',
 };
 
-const resolveEffectiveMode = (themeConfig, systemColorScheme) => {
+const THEME_BY_MODE = {
+    light: themeLight,
+    solar: SolarLightTheme,
+    dark: themeDark,
+};
+
+export const resolveEffectiveMode = (themeConfig, systemColorScheme) => {
     if (themeConfig === 'dark') {
         return 'dark';
+    }
+    if (themeConfig === 'solar') {
+        return 'solar';
     }
     if (themeConfig === 'system') {
         return systemColorScheme === 'dark' ? 'dark' : 'light';
@@ -34,63 +49,51 @@ const resolveEffectiveMode = (themeConfig, systemColorScheme) => {
 };
 
 const buildMergedTheme = (themeConfig, effectiveMode) => {
+    const activeTheme = THEME_BY_MODE[effectiveMode] || themeLight;
     const isDark = effectiveMode === 'dark';
-    const activeTheme = isDark ? themeDark : SolarLightTheme;
-    const baseModeTokens = isDark ? legacyTheme.dark : legacyTheme.light;
 
+    // Contrato fechado gerado por buildThemeContract — sem spread de SolarLightTheme no dark
     const mergedColors = {
-        ...SolarLightTheme.colors,
-        ...legacyTheme.colors,
-        ...baseModeTokens,
         ...activeTheme.colors,
-        // Regra de Ouro de Contraste em Inputs (sempre fundo #FFFFFF, texto #0F172A, placeholder #64748B)
-        inputBg: '#FFFFFF',
-        bgInput: '#FFFFFF',
-        inputBackground: '#FFFFFF',
-        inputText: '#0F172A',
-        textInput: '#0F172A',
-        placeholder: '#64748B',
-        textPlaceholder: '#64748B',
+        ...INPUT_HIGH_CONTRAST_LOCK,
     };
 
     const mergedMetrics = {
-        ...legacyTheme.metrics,
-        ...SolarLightTheme.metrics,
+        ...BASE_METRICS,
         ...(activeTheme.metrics || {}),
     };
 
     const mergedInputs = {
-        ...SolarLightTheme.inputs,
         ...(activeTheme.inputs || {}),
-    };
-
-    const mergedTypography = {
-        ...legacyTheme.typography,
-        ...SolarLightTheme.typography,
-        ...(activeTheme.typography || {}),
+        backgroundColor: INPUT_HIGH_CONTRAST_LOCK.inputBg,
+        color: INPUT_HIGH_CONTRAST_LOCK.inputText,
+        placeholderTextColor: INPUT_HIGH_CONTRAST_LOCK.placeholder,
+        fontSize: BASE_METRICS.inputFontSize,
+        minHeight: BASE_METRICS.minTouchTarget,
+        minWidth: BASE_METRICS.minTouchTarget,
     };
 
     return {
-        ...legacyTheme,
         ...activeTheme,
         id: themeConfig,
-        name: activeTheme.name || (isDark ? 'Escuro' : SolarLightTheme.name),
+        name: activeTheme.name,
         mode: effectiveMode,
         dark: isDark,
+        contrastLevel: activeTheme.contrastLevel ?? 0.0,
         theme_mode: themeConfig,
         resolved_theme_mode: effectiveMode,
         primary_color: mergedColors.primary,
         colors: mergedColors,
         metrics: mergedMetrics,
+        spacing: activeTheme.spacing || BASE_SPACING,
         inputs: mergedInputs,
-        touchTarget: SolarLightTheme.touchTarget,
-        typography: mergedTypography,
+        touchTarget: activeTheme.touchTarget || BASE_TOUCH_TARGET,
+        typography: activeTheme.typography,
     };
 };
 
 export const ThemeProvider = ({ children }) => {
     const systemColorScheme = useColorScheme();
-    // Padrão aprovado para leitura sob sol forte no campo (SolarLightTheme)
     const [themeConfig, setThemeConfig] = useState('light');
     const [fontScale, setFontScaleState] = useState('normal');
     const [loading, setLoading] = useState(true);
@@ -147,6 +150,8 @@ export const ThemeProvider = ({ children }) => {
         <ThemeContext.Provider
             value={{
                 theme: mergedTheme,
+                mode: effectiveMode,
+                contrastLevel: mergedTheme.contrastLevel,
                 themeMode: themeConfig,
                 effectiveTheme: effectiveMode,
                 colors: mergedTheme.colors,
@@ -172,29 +177,29 @@ export const AVAILABLE_THEMES = [
     {
         id: 'light',
         value: 'light',
-        name: 'Alto Contraste (Campo)',
-        label: 'Claro (Campo)',
+        name: 'Claro (Equilibrado)',
+        label: 'Claro',
         icon: 'sunny-outline',
-        primary: '#15803D',
-        colors: { primary: '#15803D' },
+        primary: themeLight.colors.primary,
+        colors: { primary: themeLight.colors.primary },
     },
     {
         id: 'solar',
         value: 'solar',
-        name: 'Solar (Campo)',
+        name: 'Solar (Alto Contraste)',
         label: 'Solar (Campo)',
         icon: 'partly-sunny-outline',
-        primary: '#15803D',
-        colors: { primary: '#15803D' },
+        primary: SolarLightTheme.colors.primary,
+        colors: { primary: SolarLightTheme.colors.primary },
     },
     {
         id: 'dark',
         value: 'dark',
-        name: 'Escuro',
+        name: 'Escuro (Noturno)',
         label: 'Escuro',
         icon: 'moon-outline',
-        primary: '#18B34A',
-        colors: { primary: '#18B34A' },
+        primary: themeDark.colors.primary,
+        colors: { primary: themeDark.colors.primary },
     },
     {
         id: 'system',
@@ -202,8 +207,8 @@ export const AVAILABLE_THEMES = [
         name: 'Sistema',
         label: 'Sistema',
         icon: 'settings-outline',
-        primary: '#15803D',
-        colors: { primary: '#15803D' },
+        primary: themeLight.colors.primary,
+        colors: { primary: themeLight.colors.primary },
     },
 ];
 
@@ -214,6 +219,8 @@ export const useTheme = () => {
         const noop = () => {};
         return {
             theme: fallbackTheme,
+            mode: 'light',
+            contrastLevel: fallbackTheme.contrastLevel,
             themeMode: 'light',
             effectiveTheme: 'light',
             colors: fallbackTheme.colors,
@@ -221,6 +228,9 @@ export const useTheme = () => {
             inputs: fallbackTheme.inputs,
             touchTarget: fallbackTheme.touchTarget,
             typography: fallbackTheme.typography,
+            fontScale: 'normal',
+            fontScaleMultiplier: 1,
+            setFontScale: noop,
             setTheme: noop,
             saveTheme: noop,
             isDark: false,

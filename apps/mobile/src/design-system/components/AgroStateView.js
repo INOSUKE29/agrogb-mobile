@@ -3,6 +3,7 @@ import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AGRO_COLORS, AGRO_RADIUS, AGRO_TYPOGRAPHY } from '../tokens';
 import { AgroButton } from './AgroButton';
+import { AgroAddButton } from './AgroAddButton';
 
 const STATE_CONFIG = {
   empty: {
@@ -57,12 +58,20 @@ export function AgroStateView({
       <Text style={styles.title}>{title || cfg.title}</Text>
       <Text style={styles.desc}>{description || cfg.description}</Text>
       {actionLabel && onAction ? (
-        <AgroButton
-          title={actionLabel}
-          onPress={onAction}
-          variant={state === 'error' ? 'primary' : 'ghost'}
-          style={styles.actionBtn}
-        />
+        state === 'empty' ? (
+          <AgroAddButton
+            title={actionLabel}
+            onPress={onAction}
+            style={styles.actionBtn}
+          />
+        ) : (
+          <AgroButton
+            title={actionLabel}
+            onPress={onAction}
+            variant={state === 'error' ? 'primary' : 'ghost'}
+            style={styles.actionBtn}
+          />
+        )
       ) : null}
     </View>
   );

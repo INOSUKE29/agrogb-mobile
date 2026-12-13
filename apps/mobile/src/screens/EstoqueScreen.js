@@ -10,11 +10,11 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroButton,
+    AgroAddButton,
     AgroInput,
     AgroStateView,
     AGRO_COLORS,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 const FILTROS = ['TODOS', 'BAIXO', 'ACABOU'];
@@ -185,6 +185,13 @@ export default function EstoqueScreen({ navigation }) {
                     );
                 })}
             </ScrollView>
+
+            {filteredItems.length > 0 ? (
+                <AgroAddButton
+                    title="Cadastrar produto"
+                    onPress={() => navigation.navigate('Cadastro')}
+                />
+            ) : null}
         </View>
     );
 
@@ -262,21 +269,12 @@ export default function EstoqueScreen({ navigation }) {
                             state="empty"
                             title="Estoque vazio"
                             description="Cadastre produtos ou registre uma entrada de compra para acompanhar o saldo."
-                            actionLabel="Ir para Cadastro"
+                            actionLabel="Cadastrar produto"
                             onAction={() => navigation.navigate('Cadastro')}
                         />
                     }
                 />
             </BaseInternalScreen>
-
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Cadastrar item"
-                style={[styles.fab, AGRO_SHADOWS.floating]}
-                onPress={() => navigation.navigate('Cadastro')}
-            >
-                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
-            </TouchableOpacity>
 
             <Modal visible={modalVisible} transparent animationType="slide">
                 <View style={styles.overlay}>
@@ -429,18 +427,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
     },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'flex-end' },
+    overlay: { flex: 1, backgroundColor: AGRO_COLORS.modalOverlay, justifyContent: 'flex-end' },
     modalContent: {
         backgroundColor: AGRO_COLORS.surface,
         borderTopLeftRadius: AGRO_RADIUS.sheet,

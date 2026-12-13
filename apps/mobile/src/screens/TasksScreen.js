@@ -7,9 +7,9 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroStateView,
+    AgroAddButton,
     AGRO_COLORS,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 const ALLOWED_CREATE_ROLES = new Set(['ADMIN', 'AGRONOMO', 'PRODUTOR', 'AGRICULTOR', 'CLIENTE']);
@@ -149,19 +149,27 @@ export default function TasksScreen({ navigation }) {
     };
 
     const listHeader = (
-        <View style={styles.tabs}>
-            <TouchableOpacity
-                style={[styles.tab, filter === 'PENDENTE' && styles.tabActive]}
-                onPress={() => setFilter('PENDENTE')}
-            >
-                <Text style={[styles.tabText, filter === 'PENDENTE' && styles.tabTextActive]}>Pendentes</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-                style={[styles.tab, filter === 'CONCLUIDO' && styles.tabActive]}
-                onPress={() => setFilter('CONCLUIDO')}
-            >
-                <Text style={[styles.tabText, filter === 'CONCLUIDO' && styles.tabTextActive]}>Concluídas</Text>
-            </TouchableOpacity>
+        <View style={styles.headerBlock}>
+            <View style={styles.tabs}>
+                <TouchableOpacity
+                    style={[styles.tab, filter === 'PENDENTE' && styles.tabActive]}
+                    onPress={() => setFilter('PENDENTE')}
+                >
+                    <Text style={[styles.tabText, filter === 'PENDENTE' && styles.tabTextActive]}>Pendentes</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    style={[styles.tab, filter === 'CONCLUIDO' && styles.tabActive]}
+                    onPress={() => setFilter('CONCLUIDO')}
+                >
+                    <Text style={[styles.tabText, filter === 'CONCLUIDO' && styles.tabTextActive]}>Concluídas</Text>
+                </TouchableOpacity>
+            </View>
+            {canCreate && tasks.length > 0 ? (
+                <AgroAddButton
+                    title="Nova tarefa"
+                    onPress={() => navigation.navigate('TaskForm')}
+                />
+            ) : null}
         </View>
     );
 
@@ -198,17 +206,6 @@ export default function TasksScreen({ navigation }) {
                     }
                 />
             </BaseInternalScreen>
-
-            {canCreate ? (
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Adicionar tarefa"
-                    style={[styles.fab, AGRO_SHADOWS.floating]}
-                    onPress={() => navigation.navigate('TaskForm')}
-                >
-                    <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
-                </TouchableOpacity>
-            ) : null}
         </View>
     );
 }
@@ -216,7 +213,8 @@ export default function TasksScreen({ navigation }) {
 const styles = StyleSheet.create({
     root: { flex: 1 },
     listWrap: { paddingTop: 10, paddingBottom: 0 },
-    listContent: { paddingBottom: 100, gap: 12 },
+    listContent: { paddingBottom: 40, gap: 12 },
+    headerBlock: { gap: 10 },
     tabs: {
         flexDirection: 'row',
         backgroundColor: AGRO_COLORS.surface,
@@ -269,15 +267,4 @@ const styles = StyleSheet.create({
     checkBtnDone: { backgroundColor: AGRO_COLORS.primarySoftBg },
     checkBtnText: { fontSize: 12.5, fontWeight: '700', color: AGRO_COLORS.textSecondary },
     checkBtnTextDone: { color: AGRO_COLORS.primary },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
 });

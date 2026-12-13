@@ -2,7 +2,6 @@ import React from 'react';
 import { View, StyleSheet, SafeAreaView, StatusBar, ScrollView, Platform } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../../theme/ThemeContext';
-import { colors } from '../../styles/globalStyles';
 import ScreenHeader from '../common/ScreenHeader';
 
 export default function ScreenLayout({
@@ -18,15 +17,8 @@ export default function ScreenLayout({
     headerContent,  // custom header children (e.g. tabs)
     noPadding = false,
 }) {
-    const { theme } = useTheme();
-    const isDark = theme?.dark || false;
-
-    // Premium V8 Defaults (Authentic Glassmorphism with deep blue/slate)
-    const defaultGradient = isDark 
-        ? ['#111827', '#0F172A'] 
-        : [theme?.colors?.primary || '#10B981', '#064E3B'];
-
-    const colorsToUse = gradientColors || defaultGradient;
+    const { colors } = useTheme();
+    const colorsToUse = gradientColors || colors.headerGradient;
 
     const ContentWrapper = scrollable ? ScrollView : View;
     const wrapperProps = scrollable 
@@ -39,7 +31,7 @@ export default function ScreenLayout({
           };
 
     return (
-        <View style={[styles.container, { backgroundColor: colors.bg }]}>
+        <View style={[styles.container, { backgroundColor: colors.background }]}>
             <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
             
             <LinearGradient colors={colorsToUse} style={styles.headerGradient}>

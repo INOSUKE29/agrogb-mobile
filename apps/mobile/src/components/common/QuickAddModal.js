@@ -1,12 +1,32 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { StyleSheet, View, Text, Modal, TouchableOpacity, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../styles/globalStyles';
-import Button from './Button';
+import { useTheme } from '../../theme/ThemeContext';
+import { AgroButton } from '../../design-system/components/AgroButton';
 
-export default function QuickAddModal({ visible, onClose, onSave, loading, title = 'NOVO CADASTRO', placeholder = 'Nome do item...', hideCategory = true }) {
-    const [name, setName] = useState('');
+export default function QuickAddModal({
+    visible,
+    onClose,
+    onSave,
+    loading,
+    title = 'NOVO CADASTRO',
+    placeholder = 'Nome do item...',
+    hideCategory = true,
+    initialValue = '',
+}) {
+    const { colors } = useTheme();
+    const [name, setName] = useState(initialValue || '');
     const [category, setCategory] = useState('');
+
+    useEffect(() => {
+        if (visible) {
+            setName(initialValue || '');
+            setCategory('');
+        } else {
+            setName('');
+            setCategory('');
+        }
+    }, [visible, initialValue]);
 
     const handleSave = () => {
         if (!name.trim()) return;
@@ -15,21 +35,24 @@ export default function QuickAddModal({ visible, onClose, onSave, loading, title
 
     return (
         <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.overlay}>
-                <View style={styles.card}>
+            <KeyboardAvoidingView
+                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                style={[styles.overlay, { backgroundColor: colors.modalOverlay }]}
+            >
+                <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, shadowColor: colors.shadow }]}>
                     <View style={styles.header}>
-                        <Text style={styles.title}>{title}</Text>
-                        <TouchableOpacity onPress={onClose} disabled={loading}>
-                            <Ionicons name="close" size={24} color={colors.textMuted} />
+                        <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+                        <TouchableOpacity onPress={onClose} disabled={loading} style={styles.closeBtn}>
+                            <Ionicons name="close" size={22} color={colors.textMuted} />
                         </TouchableOpacity>
                     </View>
 
-                    <Text style={styles.label}>NOME *</Text>
-                    <View style={styles.inputBox}>
+                    <Text style={[styles.label, { color: colors.textSecondary }]}>NOME *</Text>
+                    <View style={[styles.inputBox, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
                         <TextInput
-                            style={styles.input}
+                            style={[styles.input, { color: colors.inputText }]}
                             placeholder={placeholder}
-                            placeholderTextColor="#8E8E93"
+                            placeholderTextColor={colors.placeholder}
                             value={name}
                             onChangeText={setName}
                             autoFocus
@@ -40,12 +63,12 @@ export default function QuickAddModal({ visible, onClose, onSave, loading, title
 
                     {!hideCategory && (
                         <>
-                            <Text style={styles.label}>CATEGORIA (OPCIONAL)</Text>
-                            <View style={styles.inputBox}>
+                            <Text style={[styles.label, { color: colors.textSecondary }]}>CATEGORIA (OPCIONAL)</Text>
+                            <View style={[styles.inputBox, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
                                 <TextInput
-                                    style={styles.input}
+                                    style={[styles.input, { color: colors.inputText }]}
                                     placeholder="Ex: FERTILIZANTE, INSUMO..."
-                                    placeholderTextColor="#8E8E93"
+                                    placeholderTextColor={colors.placeholder}
                                     value={category}
                                     onChangeText={setCategory}
                                     editable={!loading}
@@ -55,13 +78,15 @@ export default function QuickAddModal({ visible, onClose, onSave, loading, title
                         </>
                     )}
 
-                    <Button 
-                        title={loading ? "SALVANDO..." : "SALVAR E SELECIONAR"} 
-                        icon={loading ? <ActivityIndicator size="small" color="#FFF" style={{marginRight: 8}}/> : <Ionicons name="checkmark-circle" size={18} color="#FFF" />}
+                    <AgroButton
+                        title={loading ? 'Salvando...' : 'Salvar e selecionar'}
+                        icon={loading ? undefined : 'checkmark-circle-outline'}
                         onPress={handleSave}
                         disabled={loading || !name.trim()}
-                        style={{ marginTop: 25, width: '100%' }}
+                        loading={loading}
+                        style={styles.saveBtn}
                     />
+                    {loading ? <ActivityIndicator size="small" color={colors.primary} style={styles.loaderHint} /> : null}
                 </View>
             </KeyboardAvoidingView>
         </Modal>
@@ -69,20 +94,29 @@ export default function QuickAddModal({ visible, onClose, onSave, loading, title
 }
 
 const styles = StyleSheet.create({
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: 20 },
-    card: { 
-        backgroundColor: '#FFFFFF', 
-        borderRadius: 24, 
-        padding: 24,
-        shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 12, elevation: 10
+    overlay: { flex: 1, justifyContent: 'center', padding: 20 },
+    card: {
+        borderRadius: 20,
+        borderWidth: 1,
+        padding: 22,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.15,
+        shadowRadius: 12,
+        elevation: 10,
     },
-    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-    title: { fontSize: 14, fontWeight: '900', letterSpacing: 1, color: '#111827' },
-    label: { fontSize: 10, fontWeight: '800', color: '#6B7280', marginBottom: 8, marginTop: 15 },
-    inputBox: { 
-        flexDirection: 'row', alignItems: 'center', height: 50, 
-        borderRadius: 12, borderWidth: 1, paddingHorizontal: 15,
-        backgroundColor: '#F9FAFB', borderColor: '#D1D5DB'
+    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+    title: { fontSize: 15, fontWeight: '800', letterSpacing: 0.5 },
+    closeBtn: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
+    label: { fontSize: 12, fontWeight: '700', marginBottom: 6, marginTop: 12 },
+    inputBox: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: 50,
+        borderRadius: 12,
+        borderWidth: 1.5,
+        paddingHorizontal: 14,
     },
-    input: { flex: 1, fontSize: 15, fontWeight: '600', color: '#111827' }
+    input: { flex: 1, fontSize: 16, fontWeight: '600' },
+    saveBtn: { marginTop: 22, width: '100%' },
+    loaderHint: { marginTop: 8 },
 });

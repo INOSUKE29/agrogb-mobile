@@ -1,22 +1,25 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, globalStyles } from '../../styles/globalStyles';
+import { useTheme } from '../../theme/ThemeContext';
+import { AgroAddButton } from '../../design-system/components/AgroAddButton';
 import EntitySelectorModal from './EntitySelectorModal';
 
 export default function SmartEntitySelector({
     label,
-    value, 
-    onSelect, 
-    service, // Service that implements searchLocal, searchGlobal, importEntity
+    value,
+    onSelect,
+    service,
     title = 'SELECIONAR',
     placeholder = 'Toque para selecionar...',
     filterType = null,
-    createRoute = null, 
-    createParams = {}, 
+    createRoute = null,
+    createParams = {},
+    entityLabel = null,
     style = {},
-    icon = 'search-outline'
+    icon = 'search-outline',
 }) {
+    const { colors } = useTheme();
     const [modalVisible, setModalVisible] = useState(false);
 
     const getDisplayName = () => {
@@ -27,55 +30,68 @@ export default function SmartEntitySelector({
 
     const displayName = getDisplayName();
     const isSelected = !!displayName;
+    const canQuickCreate = Boolean(createRoute || service?.quickAdd);
 
     return (
         <View style={[styles.container, style]}>
-            {!!label && <Text style={globalStyles.label}>{label}</Text>}
-            
-            <View style={[
-                globalStyles.input,
-                styles.wrapper,
-                isSelected && globalStyles.inputFocus
-            ]}>
-                <TouchableOpacity 
-                    style={styles.tapArea} 
-                    onPress={() => setModalVisible(true)}
-                    activeOpacity={0.7}
-                >
-                    <Ionicons 
-                        name={icon} 
-                        size={18} 
-                        color={isSelected ? colors.primary : colors.textMuted} 
-                        style={styles.icon} 
-                    />
-                    <Text 
-                        numberOfLines={1} 
-                        style={[
-                            styles.displayText, 
-                            { 
-                                color: isSelected ? colors.text : colors.textMuted,
-                                fontWeight: isSelected ? '800' : '500'
-                            }
-                        ]}
-                    >
-                        {isSelected ? displayName : placeholder}
-                    </Text>
-                </TouchableOpacity>
+            {!!label && <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text>}
 
-                {isSelected ? (
-                    <TouchableOpacity onPress={() => onSelect(null)} style={styles.actionBtn}>
-                        <Ionicons name="close-circle" size={20} color={colors.danger} />
-                    </TouchableOpacity>
-                ) : (
-                    createRoute && (
-                        <TouchableOpacity 
-                            style={[styles.actionBtn, { backgroundColor: colors.bgCard, borderRadius: 8 }]} 
-                            onPress={() => setModalVisible(true)}
+            <View style={styles.fieldRow}>
+                <View
+                    style={[
+                        styles.wrapper,
+                        {
+                            backgroundColor: colors.inputBg,
+                            borderColor: isSelected ? colors.borderFocus : colors.inputBorder,
+                        },
+                    ]}
+                >
+                    <TouchableOpacity
+                        style={styles.tapArea}
+                        onPress={() => setModalVisible(true)}
+                        activeOpacity={0.75}
+                        accessibilityRole="button"
+                        accessibilityLabel={label || placeholder}
+                    >
+                        <Ionicons
+                            name={icon}
+                            size={18}
+                            color={isSelected ? colors.primary : colors.textMuted}
+                            style={styles.icon}
+                        />
+                        <Text
+                            numberOfLines={1}
+                            style={[
+                                styles.displayText,
+                                {
+                                    color: isSelected ? colors.inputText : colors.placeholder,
+                                    fontWeight: isSelected ? '700' : '500',
+                                },
+                            ]}
                         >
-                            <Ionicons name="add" size={16} color={colors.primary} />
+                            {isSelected ? displayName : placeholder}
+                        </Text>
+                    </TouchableOpacity>
+
+                    {isSelected ? (
+                        <TouchableOpacity
+                            onPress={() => onSelect(null)}
+                            style={styles.clearBtn}
+                            accessibilityRole="button"
+                            accessibilityLabel="Limpar seleção"
+                        >
+                            <Ionicons name="close-circle" size={20} color={colors.danger} />
                         </TouchableOpacity>
-                    )
-                )}
+                    ) : null}
+                </View>
+
+                {!isSelected && canQuickCreate ? (
+                    <AgroAddButton
+                        compact
+                        onPress={() => setModalVisible(true)}
+                        accessibilityLabel={entityLabel || `Adicionar em ${title}`}
+                    />
+                ) : null}
             </View>
 
             <EntitySelectorModal
@@ -88,26 +104,32 @@ export default function SmartEntitySelector({
                 filterType={filterType}
                 createRoute={createRoute}
                 createParams={createParams}
+                entityLabel={entityLabel}
             />
         </View>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { marginBottom: 16 },
+    container: { marginBottom: 14 },
+    label: { fontSize: 12, fontWeight: '700', marginBottom: 6, letterSpacing: 0.3 },
+    fieldRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     wrapper: {
+        flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 12,
-        marginBottom: 0 // globalStyles.input tem marginBottom, aqui resetamos
+        minHeight: 52,
+        borderRadius: 12,
+        borderWidth: 1.5,
+        paddingHorizontal: 14,
     },
     tapArea: {
         flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
-        height: '100%'
+        minHeight: 48,
     },
-    icon: { marginRight: 12 },
-    displayText: { fontSize: 14, flex: 1 },
-    actionBtn: { padding: 8, justifyContent: 'center', alignItems: 'center' },
+    icon: { marginRight: 10 },
+    displayText: { fontSize: 16, flex: 1 },
+    clearBtn: { padding: 6, minWidth: 36, minHeight: 36, justifyContent: 'center', alignItems: 'center' },
 });

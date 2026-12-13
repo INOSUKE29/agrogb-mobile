@@ -25,11 +25,11 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroButton,
+    AgroAddButton,
     AgroInput,
     AgroStateView,
     AGRO_COLORS,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 const STATUS_OPCOES = ['SEMENTE', 'DESENVOLVIMENTO', 'PRODUÇÃO', 'FINALIZADO'];
@@ -228,6 +228,16 @@ export default function CulturasScreen({ navigation }) {
                     );
                 })}
             </ScrollView>
+
+            {filteredPlantings.length > 0 ? (
+                <AgroAddButton
+                    title="Nova cultura"
+                    onPress={() => {
+                        resetForm();
+                        setModalVisible(true);
+                    }}
+                />
+            ) : null}
         </View>
     );
 
@@ -299,7 +309,7 @@ export default function CulturasScreen({ navigation }) {
                             state="empty"
                             title="Nenhuma cultura cadastrada"
                             description="Cadastre sua primeira safra ou cultura para iniciar o ciclo de manejo."
-                            actionLabel="Novo plantio"
+                            actionLabel="Nova cultura"
                             onAction={() => {
                                 resetForm();
                                 setModalVisible(true);
@@ -309,23 +319,11 @@ export default function CulturasScreen({ navigation }) {
                 />
             </BaseInternalScreen>
 
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Adicionar cultura"
-                style={[styles.fab, AGRO_SHADOWS.floating]}
-                onPress={() => {
-                    resetForm();
-                    setModalVisible(true);
-                }}
-            >
-                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
-            </TouchableOpacity>
-
             <Modal visible={modalVisible} transparent animationType="slide">
                 <View style={styles.overlay}>
                     <View style={styles.modalContent}>
                         <View style={styles.modalHeader}>
-                            <Text style={styles.modalTitle}>{editingItem ? 'Editar Cultura' : 'Novo Plantio'}</Text>
+                            <Text style={styles.modalTitle}>{editingItem ? 'Editar Cultura' : 'Nova Cultura'}</Text>
                             <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.closeBtn}>
                                 <Ionicons name="close" size={22} color={AGRO_COLORS.textSecondary} />
                             </TouchableOpacity>
@@ -512,18 +510,7 @@ const styles = StyleSheet.create({
     footerText: { fontSize: 12, color: AGRO_COLORS.textSecondary },
     spacer: { flex: 1 },
     footerYield: { fontSize: 12.5, fontWeight: '800', color: AGRO_COLORS.primary },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'flex-end' },
+    overlay: { flex: 1, backgroundColor: AGRO_COLORS.modalOverlay, justifyContent: 'flex-end' },
     modalContent: {
         backgroundColor: AGRO_COLORS.surface,
         borderTopLeftRadius: AGRO_RADIUS.sheet,

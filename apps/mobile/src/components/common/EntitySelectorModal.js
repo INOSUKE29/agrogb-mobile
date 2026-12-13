@@ -1,17 +1,46 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet,  View, Text, Modal, TouchableOpacity, 
-    TextInput, FlatList, ActivityIndicator, KeyboardAvoidingView, 
-    Platform  } from 'react-native';
+import {
+    StyleSheet,
+    View,
+    Text,
+    Modal,
+    TouchableOpacity,
+    TextInput,
+    FlatList,
+    ActivityIndicator,
+    KeyboardAvoidingView,
+    Platform,
+    Alert,
+} from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { colors } from '../../styles/globalStyles';
-import Button from './Button';
+import { useTheme } from '../../theme/ThemeContext';
+import { AgroAddButton } from '../../design-system/components/AgroAddButton';
 import QuickAddModal from './QuickAddModal';
 
+const inferEntityAddLabel = (title = '', placeholder = '', explicitLabel = null) => {
+    if (explicitLabel) return explicitLabel;
+    const text = `${title} ${placeholder}`.toLowerCase();
+    if (text.includes('cliente') || text.includes('parceiro')) return 'Novo cliente';
+    if (text.includes('produto') || text.includes('carga') || text.includes('insumo')) return 'Novo produto';
+    if (text.includes('área') || text.includes('area') || text.includes('talhão') || text.includes('talhao')) return 'Nova área';
+    if (text.includes('cultura') || text.includes('variedade')) return 'Nova cultura';
+    if (text.includes('plantio')) return 'Novo plantio';
+    return 'Novo cadastro';
+};
+
 export default function EntitySelectorModal({
-    visible, onClose, onSelect, service,
-    title = 'SELECIONAR', placeholder = 'Digite para pesquisar...',
-    filterType = null, createRoute = null, createParams = {}
+    visible,
+    onClose,
+    onSelect,
+    service,
+    title = 'SELECIONAR',
+    placeholder = 'Digite para pesquisar...',
+    filterType = null,
+    createRoute = null,
+    createParams = {},
+    entityLabel = null,
 }) {
+    const { colors } = useTheme();
     const [searchQuery, setSearchQuery] = useState('');
     const [results, setResults] = useState([]);
     const [globalResults, setGlobalResults] = useState([]);
@@ -20,6 +49,8 @@ export default function EntitySelectorModal({
     const [importing, setImporting] = useState(null);
     const [quickAddVisible, setQuickAddVisible] = useState(false);
     const [quickAddLoading, setQuickAddLoading] = useState(false);
+
+    const addLabel = inferEntityAddLabel(title, placeholder, entityLabel);
 
     useEffect(() => {
         if (visible) {
@@ -33,8 +64,6 @@ export default function EntitySelectorModal({
         if (!service) return;
         setLoading(true);
         try {
-            // Assume service.searchLocal e service.searchGlobal existem
-            // Se service não for atualizado ainda, cai para o search normal
             const searchFn = service.searchLocal || service.search;
             const list = await searchFn(text, filterType);
             setResults(list || []);
@@ -80,10 +109,16 @@ export default function EntitySelectorModal({
         onClose();
     };
 
-    
+    const handleOpenQuickAdd = () => {
+        if (service?.quickAdd) {
+            setQuickAddVisible(true);
+        } else {
+            handleCreateNew();
+        }
+    };
+
     const handleQuickAddSave = async (name, category) => {
         if (!service || !service.quickAdd) {
-            // Fallback to old behavior if no quickAdd is defined
             handleCreateNew();
             return;
         }
@@ -95,7 +130,7 @@ export default function EntitySelectorModal({
             onClose();
         } catch (e) {
             console.error('Erro no quick add:', e);
-            alert('Não foi possível realizar o cadastro rápido.');
+            Alert.alert('Erro', 'Não foi possível realizar o cadastro rápido.');
         } finally {
             setQuickAddLoading(false);
         }
@@ -104,36 +139,40 @@ export default function EntitySelectorModal({
     const handleCreateNew = () => {
         if (createRoute && service && service.navigation) {
             onClose();
-            service.navigation.navigate(createRoute, { 
+            service.navigation.navigate(createRoute, {
                 ...createParams,
-                initialSearch: searchQuery, 
-                returnToScreen: service.route.name 
+                initialSearch: searchQuery,
+                returnToScreen: service.route?.name,
             });
         }
     };
 
     const renderItemRow = ({ item }) => {
         const name = item.nome || item.name || item.produto || item.item || 'NÃO IDENTIFICADO';
-        const sub = item.telefone || item.contato || item.area_ha ? `${item.area_ha} ha` : item.tipo || item.cargo || '';
-        
+        const sub = item.telefone || item.contato || (item.area_ha ? `${item.area_ha} ha` : item.tipo || item.cargo || '');
+
         return (
-            <TouchableOpacity 
-                style={styles.itemRow} 
-                onPress={() => searchMode === 'global' ? handleImport(item) : handleSelectItem(item)}
+            <TouchableOpacity
+                style={[styles.itemRow, { borderBottomColor: colors.border }]}
+                onPress={() => (searchMode === 'global' ? handleImport(item) : handleSelectItem(item))}
             >
-                <View style={[styles.avatarBox, { backgroundColor: colors.bgCard }]}>
-                    <Ionicons name={searchMode === 'global' ? "cloud-download-outline" : "bookmark-outline"} size={16} color={colors.primary} />
+                <View style={[styles.avatarBox, { backgroundColor: colors.mintSoft || colors.primaryContainer }]}>
+                    <Ionicons
+                        name={searchMode === 'global' ? 'cloud-download-outline' : 'bookmark-outline'}
+                        size={18}
+                        color={colors.primary}
+                    />
                 </View>
-                <View style={{ flex: 1 }}>
-                    <Text style={styles.itemText}>{name.toUpperCase()}</Text>
-                    {!!sub && <Text style={styles.itemSubText}>{sub.toUpperCase()}</Text>}
+                <View style={styles.itemTextCol}>
+                    <Text style={[styles.itemText, { color: colors.textPrimary }]}>{String(name).toUpperCase()}</Text>
+                    {!!sub && <Text style={[styles.itemSubText, { color: colors.textMuted }]}>{String(sub).toUpperCase()}</Text>}
                 </View>
                 {searchMode === 'global' && (
-                    <View style={styles.importBtn}>
+                    <View style={[styles.importBtn, { backgroundColor: colors.mintSoft, borderColor: colors.mintBorder }]}>
                         {importing === (item.uuid || item.id) ? (
                             <ActivityIndicator size="small" color={colors.primary} />
                         ) : (
-                            <Text style={styles.importText}>IMPORTAR</Text>
+                            <Text style={[styles.importText, { color: colors.primary }]}>IMPORTAR</Text>
                         )}
                     </View>
                 )}
@@ -143,26 +182,34 @@ export default function EntitySelectorModal({
 
     return (
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.overlay}>
+            <KeyboardAvoidingView
+                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                style={[styles.overlay, { backgroundColor: colors.modalOverlay }]}
+            >
                 <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
-                
-                <View style={styles.sheet}>
-                    <View style={styles.indicator} />
-                    
+
+                <View style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                    <View style={[styles.indicator, { backgroundColor: colors.border }]} />
+
                     <View style={styles.header}>
-                        <Text style={styles.title}>{title.toUpperCase()}</Text>
-                        <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
-                            <Ionicons name="close" size={20} color={colors.textMuted} />
+                        <Text style={[styles.title, { color: colors.textPrimary }]}>{title.toUpperCase()}</Text>
+                        <TouchableOpacity
+                            style={[styles.closeBtn, { backgroundColor: colors.surfaceContainer }]}
+                            onPress={onClose}
+                            accessibilityRole="button"
+                            accessibilityLabel="Fechar"
+                        >
+                            <Ionicons name="close" size={20} color={colors.textSecondary} />
                         </TouchableOpacity>
                     </View>
 
                     <View style={styles.searchWrapper}>
-                        <View style={styles.searchBox}>
+                        <View style={[styles.searchBox, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
                             <Ionicons name="search" size={20} color={colors.textMuted} style={styles.searchIcon} />
                             <TextInput
-                                style={[styles.searchInput, { color: '#1C1C1E', backgroundColor: '#FFFFFF' }]}
+                                style={[styles.searchInput, { color: colors.inputText }]}
                                 placeholder={placeholder}
-                                placeholderTextColor="#6B7280"
+                                placeholderTextColor={colors.placeholder}
                                 value={searchQuery}
                                 onChangeText={handleSearch}
                                 autoCapitalize="none"
@@ -173,13 +220,12 @@ export default function EntitySelectorModal({
                                 </TouchableOpacity>
                             )}
                         </View>
-                        
-                        
-                        <TouchableOpacity style={styles.quickAddSwitch} onPress={() => setQuickAddVisible(true)}>
-                            <Ionicons name="add" size={18} color="#FFF" />
-                            <Text style={[styles.quickAddText, {color: '#FFF'}]}>NOVO CADASTRO</Text>
-                        </TouchableOpacity>
-    
+
+                        <AgroAddButton
+                            compact
+                            onPress={handleOpenQuickAdd}
+                            accessibilityLabel={addLabel}
+                        />
                     </View>
 
                     {loading && !importing ? (
@@ -194,46 +240,57 @@ export default function EntitySelectorModal({
                             contentContainerStyle={styles.listContainer}
                             ListEmptyComponent={
                                 <View style={styles.emptyState}>
-                                    <MaterialCommunityIcons 
-                                        name={searchMode === 'global' ? "cloud-off-outline" : "folder-search-outline"} 
-                                        size={48} 
-                                        color={colors.border} 
+                                    <MaterialCommunityIcons
+                                        name={searchMode === 'global' ? 'cloud-off-outline' : 'folder-search-outline'}
+                                        size={48}
+                                        color={colors.textMuted}
                                     />
-                                    <Text style={styles.emptyStateTitle}>
+                                    <Text style={[styles.emptyStateTitle, { color: colors.textPrimary }]}>
                                         {searchMode === 'global' ? 'Não encontrado na Nuvem' : 'Não encontrado localmente'}
                                     </Text>
-                                    <Text style={styles.emptyStateSub}>
-                                        {searchMode === 'global' 
-                                            ? 'Este item não existe na biblioteca global. Você precisará realizar um cadastro completo.' 
-                                            : 'Se o item não apareceu na biblioteca local da sua fazenda, busque na Biblioteca Global ou cadastre um novo.'}
+                                    <Text style={[styles.emptyStateSub, { color: colors.textSecondary }]}>
+                                        {searchMode === 'global'
+                                            ? 'Este item não existe na biblioteca global. Cadastre um novo para continuar.'
+                                            : 'Se o item não apareceu na biblioteca local da sua fazenda, cadastre agora ou busque na Biblioteca Global.'}
                                     </Text>
-                                    
-                                    {searchMode === 'local' ? (
-                                        <Button 
-                                            title="BUSCAR NA BIBLIOTECA GLOBAL" 
-                                            icon={<Ionicons name="cloud-search" size={16} color="#FFF" />}
-                                            onPress={handleGlobalSearch} 
-                                            style={{ marginTop: 20, width: '100%' }}
-                                        />
-                                    ) : (
-                                        <Button 
-                                            title="CRIAR NOVO CADASTRO" 
-                                            icon={<Ionicons name="add" size={16} color="#FFF" />}
-                                            onPress={handleCreateNew} 
-                                            style={{ marginTop: 20, width: '100%' }}
-                                        />
-                                    )}
+
+                                    <AgroAddButton
+                                        title={addLabel}
+                                        onPress={handleOpenQuickAdd}
+                                        style={styles.emptyPrimaryAction}
+                                    />
+
+                                    {searchMode === 'local' && service?.searchGlobal ? (
+                                        <TouchableOpacity
+                                            style={[
+                                                styles.globalSearchBtn,
+                                                {
+                                                    backgroundColor: colors.surfaceContainer,
+                                                    borderColor: colors.border,
+                                                },
+                                            ]}
+                                            onPress={handleGlobalSearch}
+                                            activeOpacity={0.8}
+                                        >
+                                            <Ionicons name="cloud-download-outline" size={18} color={colors.primary} />
+                                            <Text style={[styles.globalSearchText, { color: colors.textPrimary }]}>
+                                                Buscar na Biblioteca Global
+                                            </Text>
+                                        </TouchableOpacity>
+                                    ) : null}
                                 </View>
                             }
                         />
                     )}
                 </View>
-            
+
                 <QuickAddModal
                     visible={quickAddVisible}
                     onClose={() => setQuickAddVisible(false)}
                     onSave={handleQuickAddSave}
                     loading={quickAddLoading}
+                    title={addLabel.toUpperCase()}
+                    initialValue={searchQuery}
                     hideCategory={!(service && service.name === 'ProductLibraryService')}
                 />
             </KeyboardAvoidingView>
@@ -242,56 +299,71 @@ export default function EntitySelectorModal({
 }
 
 const styles = StyleSheet.create({
-    overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
-    sheet: { 
-        backgroundColor: colors.bg,
-        borderTopLeftRadius: 30, 
-        borderTopRightRadius: 30, 
-        paddingHorizontal: 20, 
-        paddingBottom: Platform.OS === 'ios' ? 40 : 25, 
-        maxHeight: '85%', 
+    overlay: { flex: 1, justifyContent: 'flex-end' },
+    sheet: {
+        borderTopLeftRadius: 28,
+        borderTopRightRadius: 28,
+        borderTopWidth: 1,
+        paddingHorizontal: 20,
+        paddingBottom: Platform.OS === 'ios' ? 40 : 25,
+        maxHeight: '85%',
         minHeight: '60%',
     },
-    indicator: { width: 45, height: 5, borderRadius: 10, alignSelf: 'center', marginTop: 12, marginBottom: 15, backgroundColor: colors.border },
-    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-    title: { fontSize: 13, fontWeight: '900', letterSpacing: 1, color: colors.text },
-    closeBtn: { width: 34, height: 34, borderRadius: 17, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bgCard },
-    
-    searchWrapper: { flexDirection: 'row', gap: 10, marginBottom: 18, alignItems: 'center' },
-    searchBox: { 
-        flex: 1, flexDirection: 'row', alignItems: 'center', height: 52, 
-        borderRadius: 16, borderWidth: 1, paddingHorizontal: 15,
-        backgroundColor: '#FFFFFF', borderColor: '#D1D1D6'
+    indicator: { width: 44, height: 5, borderRadius: 10, alignSelf: 'center', marginTop: 12, marginBottom: 14 },
+    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+    title: { fontSize: 15, fontWeight: '800', letterSpacing: 0.6 },
+    closeBtn: { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center' },
+
+    searchWrapper: { flexDirection: 'row', gap: 10, marginBottom: 16, alignItems: 'center' },
+    searchBox: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: 50,
+        borderRadius: 12,
+        borderWidth: 1.5,
+        paddingHorizontal: 14,
     },
     searchIcon: { marginRight: 10 },
-    searchInput: { flex: 1, fontSize: 14, fontWeight: '700', color: '#1C1C1E' },
-    
-    quickAddSwitch: { 
-        flexDirection: 'row', alignItems: 'center', gap: 4, height: 52, 
-        paddingHorizontal: 15, borderRadius: 16, borderWidth: 1,
-        backgroundColor: colors.primary, borderColor: colors.primaryDark
-    },
-    quickAddText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.5, color: colors.text },
+    searchInput: { flex: 1, fontSize: 15, fontWeight: '600' },
 
     loader: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 50 },
-    listContainer: { paddingBottom: 50 },
-    
-    itemRow: { 
-        flexDirection: 'row', alignItems: 'center', paddingVertical: 14, 
-        borderBottomWidth: 1, borderBottomColor: colors.border
-    },
-    avatarBox: { width: 34, height: 34, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 15 },
-    itemText: { fontSize: 13, fontWeight: '800', color: colors.text },
-    itemSubText: { fontSize: 10, color: colors.textMuted, fontWeight: 'bold', marginTop: 3 },
-    
-    importBtn: {
-        backgroundColor: colors.bgInput,
-        paddingHorizontal: 12, paddingVertical: 6,
-        borderRadius: 8, borderWidth: 1, borderColor: colors.primary
-    },
-    importText: { fontSize: 10, fontWeight: 'bold', color: colors.primary },
+    listContainer: { paddingBottom: 40 },
 
-    emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60, paddingHorizontal: 20 },
-    emptyStateTitle: { fontSize: 16, fontWeight: '800', marginTop: 15, marginBottom: 8, color: colors.text },
-    emptyStateSub: { fontSize: 12, color: colors.textMuted, textAlign: 'center', lineHeight: 18 },
+    itemRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 14,
+        borderBottomWidth: 1,
+    },
+    avatarBox: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 14 },
+    itemTextCol: { flex: 1 },
+    itemText: { fontSize: 14, fontWeight: '700' },
+    itemSubText: { fontSize: 12, fontWeight: '600', marginTop: 2 },
+
+    importBtn: {
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 8,
+        borderWidth: 1,
+    },
+    importText: { fontSize: 11, fontWeight: '800' },
+
+    emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 36, paddingHorizontal: 16 },
+    emptyStateTitle: { fontSize: 16, fontWeight: '800', marginTop: 14, marginBottom: 6, textAlign: 'center' },
+    emptyStateSub: { fontSize: 13, textAlign: 'center', lineHeight: 19 },
+    emptyPrimaryAction: { marginTop: 18, width: '100%' },
+    globalSearchBtn: {
+        marginTop: 12,
+        width: '100%',
+        minHeight: 48,
+        borderRadius: 12,
+        borderWidth: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        paddingHorizontal: 16,
+    },
+    globalSearchText: { fontSize: 14, fontWeight: '700' },
 });

@@ -98,7 +98,9 @@ export default function PlantioScreen({ navigation }) {
                     value={talhao}
                     onSelect={(val) => setTalhao(val ? val.nome : '')}
                     service={TalhaoLibraryService}
+                    title="SELECIONAR ÁREA"
                     placeholder="Selecionar área..."
+                    entityLabel="Nova área"
                     icon="map-outline"
                     createRoute="TalhoesScreen"
                 />
@@ -111,7 +113,9 @@ export default function PlantioScreen({ navigation }) {
                         if (val?.unidade) setSelectedUnit(val.unidade);
                     }}
                     service={CropLibraryService}
+                    title="SELECIONAR CULTURA"
                     placeholder="Selecionar cultura..."
+                    entityLabel="Nova cultura"
                     icon="leaf-outline"
                     createRoute="CulturasScreen"
                 />

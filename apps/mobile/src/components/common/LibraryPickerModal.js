@@ -1,18 +1,34 @@
-// LibraryPickerModal.js - Frosted Glassmorphism Bottom Sheet for Smart Selection, Recents, Favorites, and Quick Adds
+// LibraryPickerModal.js - Light-surface Bottom Sheet for Smart Selection, Recents, Favorites, and Quick Adds
 import React, { useState, useEffect } from 'react';
-import { StyleSheet,  View, 
-    Text, 
-    Modal, 
-    TouchableOpacity, 
-    TextInput, 
-    FlatList, 
-    ActivityIndicator, 
-    KeyboardAvoidingView, 
+import {
+    StyleSheet,
+    View,
+    Text,
+    Modal,
+    TouchableOpacity,
+    TextInput,
+    FlatList,
+    ActivityIndicator,
+    KeyboardAvoidingView,
     Platform,
-    ScrollView  } from 'react-native';
+    ScrollView,
+    Alert,
+} from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../theme/ThemeContext';
-import { BlurView } from 'expo-blur';
+import { AgroAddButton } from '../../design-system/components/AgroAddButton';
+import QuickAddModal from './QuickAddModal';
+
+const inferEntityAddLabel = (title = '', placeholder = '', explicitLabel = null) => {
+    if (explicitLabel) return explicitLabel;
+    const text = `${title} ${placeholder}`.toLowerCase();
+    if (text.includes('cliente') || text.includes('parceiro')) return 'Novo cliente';
+    if (text.includes('produto') || text.includes('carga') || text.includes('insumo')) return 'Novo produto';
+    if (text.includes('área') || text.includes('area') || text.includes('talhão') || text.includes('talhao')) return 'Nova área';
+    if (text.includes('cultura') || text.includes('variedade')) return 'Nova cultura';
+    if (text.includes('plantio')) return 'Novo plantio';
+    return 'Novo cadastro';
+};
 
 export default function LibraryPickerModal({
     visible,
@@ -22,20 +38,22 @@ export default function LibraryPickerModal({
     title = 'SELECIONAR',
     placeholder = 'Digite para pesquisar...',
     filterType = null,
-    createRoute = null, // Nome da rota para cadastro completo, ex: 'ProdutoFormScreen'
-    createParams = {}, // Parâmetros adicionais para a rota
+    createRoute = null,
+    createParams = {},
+    entityLabel = null,
 }) {
-    const { theme } = useTheme();
-    const isDark = false; // Forçado para UX no Sol (Branco/Cinza claro)
+    const { colors } = useTheme();
 
-    // Search and data state
     const [searchQuery, setSearchQuery] = useState('');
     const [results, setResults] = useState([]);
     const [recents, setRecents] = useState([]);
     const [favorites, setFavorites] = useState([]);
     const [loading, setLoading] = useState(false);
+    const [quickAddVisible, setQuickAddVisible] = useState(false);
+    const [quickAddLoading, setQuickAddLoading] = useState(false);
 
-    // Removidos os estados de QuickAdd (Auditoria v2.0 exige tela completa)
+    const addLabel = inferEntityAddLabel(title, placeholder, entityLabel);
+    const canCreate = Boolean(service?.quickAdd || createRoute);
 
     useEffect(() => {
         if (visible) {
@@ -71,68 +89,97 @@ export default function LibraryPickerModal({
     };
 
     const handleSelectItem = async (item) => {
-        if (!service) return;
-        try {
-            await service.addRecent(item);
-        } catch (e) {
-            console.log('Error logging recent item:', e);
+        if (service?.addRecent) {
+            try {
+                await service.addRecent(item);
+            } catch (e) {
+                console.log('Error logging recent item:', e);
+            }
         }
         onSelect(item);
         onClose();
     };
 
     const handleToggleFavorite = async (item, event) => {
-        event.stopPropagation(); // Avoid selecting item when toggling star
-        if (!service) return;
+        event.stopPropagation();
+        if (!service?.toggleFavorite) return;
         try {
             const newFavs = await service.toggleFavorite(item);
             setFavorites(newFavs || []);
-            // Refresh recents list to sync favorited icons
             loadRecentsAndFavorites();
         } catch (e) {
             console.error('Error toggling favorite:', e);
         }
     };
 
-    // A integração com a Navegação Completa será passada via props ou callback
     const handleCreateNew = () => {
         if (createRoute && service && service.navigation) {
-            onClose(); // Fecha o modal
-            // Navega para a tela completa passando o termo pesquisado
-            service.navigation.navigate(createRoute, { 
+            onClose();
+            service.navigation.navigate(createRoute, {
                 ...createParams,
-                initialSearch: searchQuery, 
-                returnToScreen: service.route.name // Usa o nome da rota atual para voltar
+                initialSearch: searchQuery,
+                returnToScreen: service.route?.name,
             });
         }
     };
 
-    const isFavorite = (item) => {
-        return favorites.some(f => f.uuid === item.uuid || (f.id && f.id === item.id) || (f.name && f.name === item.name));
+    const handleOpenCreate = () => {
+        if (service?.quickAdd) {
+            setQuickAddVisible(true);
+        } else {
+            handleCreateNew();
+        }
     };
+
+    const handleQuickAddSave = async (name, category) => {
+        if (!service?.quickAdd) {
+            handleCreateNew();
+            return;
+        }
+        setQuickAddLoading(true);
+        try {
+            const newItem = await service.quickAdd(name, category || filterType);
+            if (service.addRecent) {
+                await service.addRecent(newItem).catch(() => {});
+            }
+            onSelect(newItem);
+            setQuickAddVisible(false);
+            onClose();
+        } catch (e) {
+            console.error('Erro no cadastro rápido:', e);
+            Alert.alert('Erro', 'Não foi possível concluir o cadastro rápido.');
+        } finally {
+            setQuickAddLoading(false);
+        }
+    };
+
+    const isFavorite = (item) =>
+        favorites.some(
+            (f) => f.uuid === item.uuid || (f.id && f.id === item.id) || (f.name && f.name === item.name)
+        );
 
     const renderItemRow = ({ item }) => {
         const name = item.nome || item.name || item.produto || item.item || 'NÃO IDENTIFICADO';
-        const sub = item.telefone || item.contato || item.area_ha ? `${item.area_ha} ha` : item.tipo || item.cargo || '';
+        const sub = item.telefone || item.contato || (item.area_ha ? `${item.area_ha} ha` : item.tipo || item.cargo || '');
         const starred = isFavorite(item);
 
         return (
-            <TouchableOpacity 
-                style={[styles.itemRow, { borderBottomColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }]} 
+            <TouchableOpacity
+                style={[styles.itemRow, { borderBottomColor: colors.border }]}
                 onPress={() => handleSelectItem(item)}
             >
-                <View style={[styles.avatarBox, { backgroundColor: theme?.colors?.primary + '15' }]}>
-                    <Ionicons name="bookmark-outline" size={16} color={theme?.colors?.primary || '#10B981'} />
+                <View style={[styles.avatarBox, { backgroundColor: colors.mintSoft || colors.primaryContainer }]}>
+                    <Ionicons name="bookmark-outline" size={16} color={colors.primary} />
                 </View>
-                <View style={{ flex: 1 }}>
-                    <Text style={[styles.itemText, { color: isDark ? '#FFF' : '#1F2937' }]}>{name.toUpperCase()}</Text>
-                    {!!sub && <Text style={styles.itemSubText}>{sub.toUpperCase()}</Text>}
+                <View style={styles.itemBody}>
+                    <Text style={[styles.itemText, { color: colors.textPrimary }]}>{String(name).toUpperCase()}</Text>
+                    {!!sub && <Text style={[styles.itemSubText, { color: colors.textMuted }]}>{String(sub).toUpperCase()}</Text>}
                 </View>
                 <TouchableOpacity onPress={(e) => handleToggleFavorite(item, e)} style={styles.favoriteButton}>
-                    <Ionicons 
-                        name={starred ? "star" : "star-outline"} 
-                        size={20} 
-                        color={starred ? "#FBBF24" : (isDark ? "#4B5563" : "#9CA3AF")} 
+                    <Ionicons
+                        name={starred ? 'star' : 'star-outline'}
+                        size={20}
+                        color={starred ? colors.warning : colors.textMuted}
                     />
                 </TouchableOpacity>
             </TouchableOpacity>
@@ -141,68 +188,59 @@ export default function LibraryPickerModal({
 
     return (
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <KeyboardAvoidingView 
-                behavior={Platform.OS === 'ios' ? 'padding' : 'height'} 
-                style={styles.overlay}
+            <KeyboardAvoidingView
+                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                style={[styles.overlay, { backgroundColor: colors.modalOverlay }]}
             >
                 <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
-                
-                <BlurView intensity={Platform.OS === 'ios' ? 70 : 100} tint={isDark ? 'dark' : 'light'} style={[styles.sheet, { backgroundColor: isDark ? 'rgba(17,24,39,0.85)' : 'rgba(255,255,255,0.92)' }]}>
-                    
-                    {/* Header bar indicator */}
-                    <View style={[styles.indicator, { backgroundColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.1)' }]} />
-                    
+
+                <View style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.border, shadowColor: colors.shadow }]}>
+                    <View style={[styles.indicator, { backgroundColor: colors.border }]} />
+
                     <View style={styles.header}>
-                        <Text style={[styles.title, { color: isDark ? '#FFF' : '#1F2937' }]}>{title.toUpperCase()}</Text>
-                        <TouchableOpacity style={[styles.closeBtn, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' }]} onPress={onClose}>
-                            <Ionicons name="close" size={20} color={isDark ? '#FFF' : '#4B5563'} />
+                        <Text style={[styles.title, { color: colors.textPrimary }]}>{title.toUpperCase()}</Text>
+                        <TouchableOpacity
+                            style={[styles.closeBtn, { backgroundColor: colors.surfaceContainer }]}
+                            onPress={onClose}
+                            accessibilityRole="button"
+                            accessibilityLabel="Fechar"
+                        >
+                            <Ionicons name="close" size={20} color={colors.textSecondary} />
                         </TouchableOpacity>
                     </View>
 
-                    {/* SEARCH INPUT & QUICK ADD SWITCH */}
                     <View style={styles.searchWrapper}>
-                        <View style={[styles.searchBox, { backgroundColor: '#FFFFFF', borderColor: '#E5E7EB' }]}>
-                            <Ionicons name="search" size={20} color={isDark ? '#9CA3AF' : '#6B7280'} style={styles.searchIcon} />
+                        <View style={[styles.searchBox, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+                            <Ionicons name="search" size={20} color={colors.textMuted} style={styles.searchIcon} />
                             <TextInput
-                                    style={[styles.searchInput, { color: '#1C1C1E', backgroundColor: '#FFFFFF' }]}
-                                    placeholder={placeholder}
-                                    placeholderTextColor="#6B7280"
+                                style={[styles.searchInput, { color: colors.inputText }]}
+                                placeholder={placeholder}
+                                placeholderTextColor={colors.placeholder}
                                 value={searchQuery}
                                 onChangeText={handleSearch}
                                 autoCapitalize="none"
                             />
                             {searchQuery.length > 0 && (
                                 <TouchableOpacity onPress={() => handleSearch('')}>
-                                    <Ionicons name="close-circle" size={18} color="#9CA3AF" />
+                                    <Ionicons name="close-circle" size={18} color={colors.textMuted} />
                                 </TouchableOpacity>
                             )}
                         </View>
-                        
-                        {/* Navigation Switch to Full Registration */}
-                        {createRoute && (
-                            <TouchableOpacity 
-                                style={[styles.quickAddSwitch, { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#FFF', borderColor: isDark ? 'rgba(255,255,255,0.1)' : '#E5E7EB' }]}
-                                onPress={handleCreateNew}
-                            >
-                                <Ionicons 
-                                    name="add" 
-                                    size={18} 
-                                    color={isDark ? '#FFF' : '#10B981'} 
-                                />
-                                <Text style={[styles.quickAddText, { color: isDark ? '#FFF' : '#10B981' }]}>
-                                    NOVO
-                                </Text>
-                            </TouchableOpacity>
-                        )}
+
+                        {canCreate ? (
+                            <AgroAddButton
+                                compact
+                                onPress={handleOpenCreate}
+                                accessibilityLabel={addLabel}
+                            />
+                        ) : null}
                     </View>
 
-                    {/* MAIN SCROLL - SUGGESTIONS OR RECENTS/FAVORITES */}
                     {loading ? (
                         <View style={styles.loader}>
-                            <ActivityIndicator size="large" color={theme?.colors?.primary || '#10B981'} />
+                            <ActivityIndicator size="large" color={colors.primary} />
                         </View>
                     ) : searchQuery.length > 0 ? (
-                        /* SEARCH RESULTS */
                         <FlatList
                             data={results}
                             renderItem={renderItemRow}
@@ -210,38 +248,47 @@ export default function LibraryPickerModal({
                             contentContainerStyle={styles.listContainer}
                             ListEmptyComponent={
                                 <View style={styles.emptyState}>
-                                    <MaterialCommunityIcons name="cloud-search-outline" size={48} color={isDark ? '#374151' : '#9CA3AF'} />
-                                    <Text style={[styles.emptyStateTitle, { color: isDark ? '#4B5563' : '#6B7280' }]}>Não encontrado localmente</Text>
-                                    <Text style={styles.emptyStateSub}>Se o item não apareceu na pesquisa da fazenda, faça uma Busca Global ou cadastre um novo preenchendo os dados completos.</Text>
-                                    
-                                    <TouchableOpacity style={[styles.quickAddBtn, { backgroundColor: theme?.colors?.primary || '#10B981', marginTop: 20, width: '100%' }]} onPress={() => handleSearch(searchQuery + ' --global')}>
-                                        <Text style={styles.quickAddBtnText}>BUSCAR NA BASE GLOBAL</Text>
-                                    </TouchableOpacity>
+                                    <MaterialCommunityIcons name="folder-search-outline" size={48} color={colors.textMuted} />
+                                    <Text style={[styles.emptyStateTitle, { color: colors.textPrimary }]}>
+                                        Não encontrado localmente
+                                    </Text>
+                                    <Text style={[styles.emptyStateSub, { color: colors.textSecondary }]}>
+                                        Cadastre agora sem sair desta tela e o item já entra selecionado.
+                                    </Text>
+
+                                    {canCreate ? (
+                                        <AgroAddButton
+                                            title={addLabel}
+                                            onPress={handleOpenCreate}
+                                            style={styles.emptyAddBtn}
+                                        />
+                                    ) : null}
                                 </View>
                             }
                         />
                     ) : (
-                        /* HOME DEFAULT STATE: FAVORITES & RECENTS */
                         <ScrollView contentContainerStyle={styles.defaultScroll} showsVerticalScrollIndicator={false}>
-                            {/* FAVORITES (HORIZONTAL GRID) */}
                             {favorites.length > 0 && (
                                 <View style={styles.section}>
                                     <View style={styles.sectionHeader}>
-                                        <Ionicons name="star" size={14} color="#FBBF24" />
-                                        <Text style={[styles.sectionLabel, { color: isDark ? '#9CA3AF' : '#4B5563' }]}>MEUS FAVORITOS</Text>
+                                        <Ionicons name="star" size={14} color={colors.warning} />
+                                        <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>MEUS FAVORITOS</Text>
                                     </View>
                                     <View style={styles.favoritesGrid}>
                                         {favorites.map((item) => {
                                             const name = item.nome || item.name || item.produto || item.item || 'NÃO IDENTIFICADO';
                                             return (
-                                                <TouchableOpacity 
-                                                    key={item.uuid} 
-                                                    style={[styles.favoriteCard, { backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#FFF', borderColor: isDark ? 'rgba(255,255,255,0.06)' : '#E5E7EB' }]}
+                                                <TouchableOpacity
+                                                    key={item.uuid || name}
+                                                    style={[
+                                                        styles.favoriteCard,
+                                                        { backgroundColor: colors.surfaceContainerLow, borderColor: colors.border },
+                                                    ]}
                                                     onPress={() => handleSelectItem(item)}
                                                 >
-                                                    <Ionicons name="star" size={16} color="#FBBF24" style={styles.starBadge} />
-                                                    <Text numberOfLines={1} style={[styles.favCardText, { color: isDark ? '#FFF' : '#374151' }]}>
-                                                        {name.toUpperCase()}
+                                                    <Ionicons name="star" size={16} color={colors.warning} style={styles.starBadge} />
+                                                    <Text numberOfLines={1} style={[styles.favCardText, { color: colors.textPrimary }]}>
+                                                        {String(name).toUpperCase()}
                                                     </Text>
                                                 </TouchableOpacity>
                                             );
@@ -250,40 +297,41 @@ export default function LibraryPickerModal({
                                 </View>
                             )}
 
-                            {/* RECENTS (VERTICAL LIST) */}
                             <View style={styles.section}>
                                 <View style={styles.sectionHeader}>
-                                    <Ionicons name="time" size={14} color={isDark ? '#9CA3AF' : '#6B7280'} />
-                                    <Text style={[styles.sectionLabel, { color: isDark ? '#9CA3AF' : '#4B5563' }]}>SELEÇÕES RECENTES</Text>
+                                    <Ionicons name="time" size={14} color={colors.textMuted} />
+                                    <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>SELEÇÕES RECENTES</Text>
                                 </View>
                                 {recents.length === 0 ? (
-                                    <View style={[styles.emptyRecents, { backgroundColor: isDark ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)' }]}>
-                                        <Ionicons name="timer-outline" size={24} color="#9CA3AF" />
-                                        <Text style={styles.emptyRecentsText}>Nenhum registro selecionado recentemente.</Text>
+                                    <View style={[styles.emptyRecents, { backgroundColor: colors.surfaceContainerLow, borderColor: colors.border }]}>
+                                        <Ionicons name="timer-outline" size={22} color={colors.textMuted} />
+                                        <Text style={[styles.emptyRecentsText, { color: colors.textMuted }]}>
+                                            Nenhum registro selecionado recentemente.
+                                        </Text>
                                     </View>
                                 ) : (
                                     recents.map((item) => {
                                         const name = item.nome || item.name || item.produto || item.item || 'NÃO IDENTIFICADO';
-                                        const sub = item.telefone || item.contato || item.area_ha ? `${item.area_ha} ha` : item.tipo || item.cargo || '';
+                                        const sub = item.telefone || item.contato || (item.area_ha ? `${item.area_ha} ha` : item.tipo || item.cargo || '');
                                         const starred = isFavorite(item);
                                         return (
-                                            <TouchableOpacity 
-                                                key={item.uuid} 
-                                                style={[styles.itemRow, { borderBottomColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }]} 
+                                            <TouchableOpacity
+                                                key={item.uuid || name}
+                                                style={[styles.itemRow, { borderBottomColor: colors.border }]}
                                                 onPress={() => handleSelectItem(item)}
                                             >
-                                                <View style={[styles.avatarBox, { backgroundColor: 'rgba(107,114,128,0.1)' }]}>
-                                                    <Ionicons name="time-outline" size={16} color={isDark ? '#9CA3AF' : '#6B7280'} />
+                                                <View style={[styles.avatarBox, { backgroundColor: colors.surfaceContainer }]}>
+                                                    <Ionicons name="time-outline" size={16} color={colors.textMuted} />
                                                 </View>
-                                                <View style={{ flex: 1 }}>
-                                                    <Text style={[styles.itemText, { color: isDark ? '#FFF' : '#1F2937' }]}>{name.toUpperCase()}</Text>
-                                                    {!!sub && <Text style={styles.itemSubText}>{sub.toUpperCase()}</Text>}
+                                                <View style={styles.itemBody}>
+                                                    <Text style={[styles.itemText, { color: colors.textPrimary }]}>{String(name).toUpperCase()}</Text>
+                                                    {!!sub && <Text style={[styles.itemSubText, { color: colors.textMuted }]}>{String(sub).toUpperCase()}</Text>}
                                                 </View>
                                                 <TouchableOpacity onPress={(e) => handleToggleFavorite(item, e)} style={styles.favoriteButton}>
-                                                    <Ionicons 
-                                                        name={starred ? "star" : "star-outline"} 
-                                                        size={20} 
-                                                        color={starred ? "#FBBF24" : (isDark ? "#4B5563" : "#9CA3AF")} 
+                                                    <Ionicons
+                                                        name={starred ? 'star' : 'star-outline'}
+                                                        size={20}
+                                                        color={starred ? colors.warning : colors.textMuted}
                                                     />
                                                 </TouchableOpacity>
                                             </TouchableOpacity>
@@ -292,145 +340,143 @@ export default function LibraryPickerModal({
                                 )}
                             </View>
 
-                            {/* FULL CATALOG FALLBACK LINK */}
-                            {searchQuery.length === 0 && results.length > 0 && (
-                                <View style={{ marginTop: 10 }}>
+                            {results.length > 0 ? (
+                                <View style={styles.catalogBlock}>
                                     <View style={styles.sectionHeader}>
-                                        <Ionicons name="list" size={14} color="#9CA3AF" />
-                                        <Text style={[styles.sectionLabel, { color: isDark ? '#9CA3AF' : '#4B5563' }]}>RESTANTE DO CADASTRO</Text>
+                                        <Ionicons name="list" size={14} color={colors.textMuted} />
+                                        <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>RESTANTE DO CADASTRO</Text>
                                     </View>
                                     {results.slice(0, 10).map((item) => {
                                         const name = item.nome || item.name || item.produto || item.item || 'NÃO IDENTIFICADO';
-                                        // Ignore if already in recents or favorites
-                                        if (recents.some(r => r.uuid === item.uuid) || favorites.some(f => f.uuid === item.uuid)) return null;
-                                        const sub = item.telefone || item.contato || item.area_ha ? `${item.area_ha} ha` : item.tipo || item.cargo || '';
+                                        if (recents.some((r) => r.uuid === item.uuid) || favorites.some((f) => f.uuid === item.uuid)) return null;
+                                        const sub = item.telefone || item.contato || (item.area_ha ? `${item.area_ha} ha` : item.tipo || item.cargo || '');
                                         const starred = isFavorite(item);
                                         return (
-                                            <TouchableOpacity 
-                                                key={item.uuid} 
-                                                style={[styles.itemRow, { borderBottomColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }]} 
+                                            <TouchableOpacity
+                                                key={item.uuid || name}
+                                                style={[styles.itemRow, { borderBottomColor: colors.border }]}
                                                 onPress={() => handleSelectItem(item)}
                                             >
-                                                <View style={[styles.avatarBox, { backgroundColor: theme?.colors?.primary + '10' }]}>
-                                                    <Ionicons name="chevron-forward-outline" size={16} color={theme?.colors?.primary || '#10B981'} />
+                                                <View style={[styles.avatarBox, { backgroundColor: colors.mintSoft || colors.primaryContainer }]}>
+                                                    <Ionicons name="chevron-forward-outline" size={16} color={colors.primary} />
                                                 </View>
-                                                <View style={{ flex: 1 }}>
-                                                    <Text style={[styles.itemText, { color: isDark ? '#FFF' : '#1F2937' }]}>{name.toUpperCase()}</Text>
-                                                    {!!sub && <Text style={styles.itemSubText}>{sub.toUpperCase()}</Text>}
+                                                <View style={styles.itemBody}>
+                                                    <Text style={[styles.itemText, { color: colors.textPrimary }]}>{String(name).toUpperCase()}</Text>
+                                                    {!!sub && <Text style={[styles.itemSubText, { color: colors.textMuted }]}>{String(sub).toUpperCase()}</Text>}
                                                 </View>
                                                 <TouchableOpacity onPress={(e) => handleToggleFavorite(item, e)} style={styles.favoriteButton}>
-                                                    <Ionicons 
-                                                        name={starred ? "star" : "star-outline"} 
-                                                        size={20} 
-                                                        color={starred ? "#FBBF24" : (isDark ? "#4B5563" : "#9CA3AF")} 
+                                                    <Ionicons
+                                                        name={starred ? 'star' : 'star-outline'}
+                                                        size={20}
+                                                        color={starred ? colors.warning : colors.textMuted}
                                                     />
                                                 </TouchableOpacity>
                                             </TouchableOpacity>
                                         );
                                     })}
                                 </View>
-                            )}
+                            ) : null}
+
+                            {canCreate ? (
+                                <View style={styles.bottomCreateWrap}>
+                                    <AgroAddButton
+                                        title={addLabel}
+                                        onPress={handleOpenCreate}
+                                        style={styles.bottomCreateBtn}
+                                    />
+                                </View>
+                            ) : null}
                         </ScrollView>
                     )}
-                </BlurView>
+                </View>
+
+                <QuickAddModal
+                    visible={quickAddVisible}
+                    onClose={() => setQuickAddVisible(false)}
+                    onSave={handleQuickAddSave}
+                    loading={quickAddLoading}
+                    title={addLabel.toUpperCase()}
+                    initialValue={searchQuery}
+                    hideCategory={!(title.toUpperCase().includes('PRODUTO') || placeholder.toLowerCase().includes('produto'))}
+                />
             </KeyboardAvoidingView>
         </Modal>
     );
 }
 
 const styles = StyleSheet.create({
-    overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' },
-    sheet: { 
-        borderTopLeftRadius: 35, 
-        borderTopRightRadius: 35, 
-        paddingHorizontal: 20, 
-        paddingBottom: Platform.OS === 'ios' ? 40 : 25, 
-        maxHeight: '85%', 
+    overlay: { flex: 1, justifyContent: 'flex-end' },
+    sheet: {
+        borderTopLeftRadius: 28,
+        borderTopRightRadius: 28,
+        borderTopWidth: 1,
+        paddingHorizontal: 20,
+        paddingBottom: Platform.OS === 'ios' ? 40 : 25,
+        maxHeight: '85%',
         minHeight: '60%',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: -10 },
-        shadowOpacity: 0.15,
-        shadowRadius: 15,
-        elevation: 10
+        shadowOffset: { width: 0, height: -8 },
+        shadowOpacity: 0.14,
+        shadowRadius: 14,
+        elevation: 10,
     },
-    indicator: { width: 45, height: 5, borderRadius: 10, alignSelf: 'center', marginTop: 12, marginBottom: 15 },
-    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-    title: { fontSize: 13, fontWeight: '900', letterSpacing: 1 },
-    closeBtn: { width: 34, height: 34, borderRadius: 17, justifyContent: 'center', alignItems: 'center' },
-    
-    // Search Box
-    searchWrapper: { flexDirection: 'row', gap: 10, marginBottom: 18, alignItems: 'center' },
-    searchBox: { 
-        flex: 1, 
-        flexDirection: 'row', 
-        alignItems: 'center', 
-        height: 52, 
-        borderRadius: 16, 
-        borderWidth: 1, 
-        paddingHorizontal: 15 
+    indicator: { width: 44, height: 5, borderRadius: 10, alignSelf: 'center', marginTop: 12, marginBottom: 14 },
+    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+    title: { fontSize: 15, fontWeight: '800', letterSpacing: 0.6 },
+    closeBtn: { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center' },
+
+    searchWrapper: { flexDirection: 'row', gap: 10, marginBottom: 16, alignItems: 'center' },
+    searchBox: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: 50,
+        borderRadius: 12,
+        borderWidth: 1.5,
+        paddingHorizontal: 14,
     },
     searchIcon: { marginRight: 10 },
-    searchInput: { flex: 1, fontSize: 14, fontWeight: '700' },
-    
-    // Quick Add Switch
-    quickAddSwitch: { 
-        flexDirection: 'row', 
-        alignItems: 'center', 
-        gap: 4, 
-        height: 52, 
-        paddingHorizontal: 15, 
-        borderRadius: 16, 
-        borderWidth: 1,
-        shadowColor: '#000',
-        shadowOpacity: 0.05,
-        shadowRadius: 5,
-        elevation: 2
-    },
-    quickAddText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
-    
-    quickAddBtn: { height: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginTop: 15 },
-    quickAddBtnText: { color: '#FFF', fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+    searchInput: { flex: 1, fontSize: 15, fontWeight: '600' },
 
     loader: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 50 },
-    listContainer: { paddingBottom: 50 },
-    
-    // Item row inside lists
-    itemRow: { 
-        flexDirection: 'row', 
-        alignItems: 'center', 
-        paddingVertical: 14, 
-        borderBottomWidth: 1
+    listContainer: { paddingBottom: 40 },
+
+    itemRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 14,
+        borderBottomWidth: 1,
     },
-    avatarBox: { width: 34, height: 34, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 15 },
-    itemText: { fontSize: 13, fontWeight: '800' },
-    itemSubText: { fontSize: 10, color: '#6B7280', fontWeight: 'bold', marginTop: 3 },
-    favoriteButton: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center' },
+    avatarBox: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 14 },
+    itemBody: { flex: 1 },
+    itemText: { fontSize: 14, fontWeight: '700' },
+    itemSubText: { fontSize: 12, fontWeight: '600', marginTop: 2 },
+    favoriteButton: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
 
-    // Empty States
-    emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60, paddingHorizontal: 20 },
-    emptyStateTitle: { fontSize: 14, fontWeight: '800', marginTop: 15, marginBottom: 8 },
-    emptyStateSub: { fontSize: 11, color: '#9CA3AF', textAlign: 'center', lineHeight: 16 },
+    emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40, paddingHorizontal: 16 },
+    emptyStateTitle: { fontSize: 16, fontWeight: '800', marginTop: 14, marginBottom: 6, textAlign: 'center' },
+    emptyStateSub: { fontSize: 13, textAlign: 'center', lineHeight: 19 },
+    emptyAddBtn: { marginTop: 18, width: '100%' },
 
-    // Home Default Style
-    defaultScroll: { paddingBottom: 40 },
-    section: { marginBottom: 25 },
-    sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
-    sectionLabel: { fontSize: 10, fontWeight: '900', letterSpacing: 1 },
-    
-    // Favorites Grid
+    defaultScroll: { paddingBottom: 32 },
+    section: { marginBottom: 20 },
+    sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
+    sectionLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 0.7 },
+
     favoritesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-    favoriteCard: { 
-        flexDirection: 'row', 
-        alignItems: 'center', 
-        paddingVertical: 10, 
-        paddingHorizontal: 14, 
-        borderRadius: 12, 
-        borderWidth: 1, 
-        position: 'relative' 
+    favoriteCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 10,
+        paddingHorizontal: 14,
+        borderRadius: 12,
+        borderWidth: 1,
     },
     starBadge: { marginRight: 6 },
-    favCardText: { fontSize: 11, fontWeight: '900', maxWidth: 120 },
+    favCardText: { fontSize: 12, fontWeight: '800', maxWidth: 140 },
 
-    emptyRecents: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16, borderRadius: 15, justifyContent: 'center' },
-    emptyRecentsText: { fontSize: 11, color: '#9CA3AF', fontWeight: '600' }
+    emptyRecents: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16, borderRadius: 14, borderWidth: 1, justifyContent: 'center' },
+    emptyRecentsText: { fontSize: 13, fontWeight: '600' },
+    catalogBlock: { marginTop: 8 },
+    bottomCreateWrap: { marginTop: 16 },
+    bottomCreateBtn: { width: '100%' },
 });

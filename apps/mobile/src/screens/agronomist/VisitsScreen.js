@@ -5,9 +5,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TechnicalVisitService } from '../../services/TechnicalVisitService';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../theme/ThemeContext';
+import { AgroAddButton, AgroStateView } from '../../design-system';
 
 export default function VisitsScreen({ navigation }) {
     const { user } = useAuth();
+    const { colors } = useTheme();
     const [visits, setVisits] = useState([]);
     const [activeTab, setActiveTab] = useState('futuras');
 
@@ -68,7 +71,7 @@ export default function VisitsScreen({ navigation }) {
     };
 
     return (
-        <SafeAreaView style={styles.container}>
+        <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
             <LinearGradient colors={['#1565C0', '#0D47A1']} style={styles.header}>
                 <View style={styles.headerRow}>
                     <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
@@ -96,13 +99,26 @@ export default function VisitsScreen({ navigation }) {
                     windowSize={5}
                     removeClippedSubviews={true}
                 renderItem={renderVisit}
+                ListHeaderComponent={
+                    filteredVisits.length > 0 ? (
+                        <AgroAddButton
+                            title="Nova visita"
+                            onPress={() => navigation.navigate('AgronomistClients')}
+                            style={{ marginBottom: 14 }}
+                        />
+                    ) : null
+                }
                 contentContainerStyle={styles.listContent}
-                ListEmptyComponent={<Text style={styles.emptyText}>Nenhuma visita encontrada.</Text>}
+                ListEmptyComponent={
+                    <AgroStateView
+                        state="empty"
+                        title="Nenhuma visita encontrada"
+                        description="Selecione um produtor para agendar sua próxima visita técnica."
+                        actionLabel="Nova visita"
+                        onAction={() => navigation.navigate('AgronomistClients')}
+                    />
+                }
             />
-
-            <TouchableOpacity style={styles.fab} onPress={() => navigation.navigate('AgronomistClients')}>
-                <Ionicons name="add" size={30} color="#FFF" />
-            </TouchableOpacity>
         </SafeAreaView>
     );
 }
@@ -130,7 +146,4 @@ const styles = StyleSheet.create({
     farmName: { fontSize: 13, color: '#64748B', fontWeight: '500' },
     cardRight: { justifyContent: 'center', alignItems: 'center', paddingLeft: 10 },
     checkBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#E8F5E9', justifyContent: 'center', alignItems: 'center' },
-    emptyText: { textAlign: 'center', marginTop: 50, color: '#94A3B8', fontSize: 16 },
-    
-    fab: { position: 'absolute', bottom: 30, right: 25, width: 60, height: 60, borderRadius: 30, backgroundColor: '#FF8F00', justifyContent: 'center', alignItems: 'center', elevation: 8, shadowColor: '#FF8F00', shadowOpacity: 0.4, shadowRadius: 10 }
 });

@@ -10,7 +10,7 @@ import Card from '../components/common/Card';
 import AgroButton from '../components/common/AgroButton';
 import AgroInput from '../components/common/AgroInput';
 import AgroOptionsModal from '../components/common/AgroOptionsModal';
-import { BaseInternalScreen, AGRO_COLORS } from '../design-system';
+import { BaseInternalScreen, AgroAddButton, AgroStateView, AGRO_COLORS } from '../design-system';
 
 const { width } = Dimensions.get('window');
 
@@ -278,6 +278,15 @@ export default function CadastroScreen({ navigation }) {
                     keyExtractor={item => item.id.toString()}
                     stickySectionHeadersEnabled={false}
                     contentContainerStyle={styles.listContent}
+                    ListHeaderComponent={
+                        items.length > 0 ? (
+                            <AgroAddButton
+                                title="Novo cadastro"
+                                onPress={() => { resetForm(); setModalVisible(true); }}
+                                style={styles.topAddBtn}
+                            />
+                        ) : null
+                    }
                     renderSectionHeader={({ section: { title } }) => {
                         const cfg = CATEGORIES[title] || CATEGORIES.INSUMO;
                         return (
@@ -307,13 +316,17 @@ export default function CadastroScreen({ navigation }) {
                             </View>
                         </TouchableOpacity>
                     )}
-                    ListEmptyComponent={<Text style={styles.empty}>Nenhum item cadastrado no cadastro.</Text>}
+                    ListEmptyComponent={
+                        <AgroStateView
+                            state="empty"
+                            title="Nenhum item cadastrado"
+                            description="Cadastre insumos, bioestimulantes, defensivos ou produtos finais da fazenda."
+                            actionLabel="Novo cadastro"
+                            onAction={() => { resetForm(); setModalVisible(true); }}
+                        />
+                    }
                 />
                 </BaseInternalScreen>
-
-            <TouchableOpacity style={[styles.fab, { backgroundColor: AGRO_COLORS.primary }]} onPress={() => { resetForm(); setModalVisible(true); }}>
-                <Ionicons name="add" size={32} color="#FFF" />
-            </TouchableOpacity>
 
             {/* MODAL EDITOR PRINCIPAL */}
             <Modal visible={modalVisible} transparent animationType="slide">
@@ -687,9 +700,8 @@ const styles = StyleSheet.create({
     compactTag: { paddingHorizontal: 4, paddingVertical: 2, borderRadius: 4 },
     compactTagText: { fontSize: 8, fontWeight: '900' },
     deleteBtn: { padding: 10 },
-    empty: { textAlign: 'center', marginTop: 50, color: '#9CA3AF', fontWeight: 'bold' },
-    fab: { position: 'absolute', bottom: 30, right: 30, width: 64, height: 64, borderRadius: 32, justifyContent: 'center', alignItems: 'center', elevation: 10 },
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+    topAddBtn: { marginBottom: 4 },
+    overlay: { flex: 1, backgroundColor: AGRO_COLORS.modalOverlay, justifyContent: 'flex-end' },
     modalContent: { backgroundColor: '#FFF', borderTopLeftRadius: 30, borderTopRightRadius: 30, flex: 1, maxHeight: '90%', padding: 25 },
     modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
     modalTitle: { fontSize: 16, fontWeight: '900', color: '#1F2937', letterSpacing: 1 },
