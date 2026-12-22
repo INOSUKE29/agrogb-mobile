@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { StyleSheet, View, Text, ScrollView, Alert, TouchableOpacity, Image, Switch, Modal } from 'react-native';
+import { StyleSheet, View, Text, ScrollView, Alert, TouchableOpacity, Image, Switch, Modal, Linking } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -17,6 +17,8 @@ import { StorageHelper } from '../services/storageHelper';
 import { useAuth } from '../context/AuthContext';
 import { ExportService } from '../services/ExportService';
 import { SUPABASE_URL } from '../config/env';
+import { getCreaTransparencyBadge } from '../utils/formStandard';
+import { PRIVACY_POLICY_TEXT, TERMS_OF_USE_TEXT } from '../constants/legalDocuments';
 
 import {
     BaseInternalScreen,
@@ -39,11 +41,14 @@ export default function SettingsScreen({ navigation }) {
         switchMode,
         activateSecondProfile,
         linkOwnFarmAsSelf,
+        isOfflineFallbackSession = false,
     } = useAuth();
     const [loading, setLoading] = useState(false);
     const [creaNumeroInput, setCreaNumeroInput] = useState('');
     const [creaUfInput, setCreaUfInput] = useState('');
     const [especialidadeInput, setEspecialidadeInput] = useState('');
+    const [creaTermSecondProfile, setCreaTermSecondProfile] = useState(false);
+    const [deleteConfirmWord, setDeleteConfirmWord] = useState('');
     const [propCidadeInput, setPropCidadeInput] = useState('');
     const [propUfInput, setPropUfInput] = useState('');
     const [user, setUser] = useState({
@@ -452,9 +457,16 @@ export default function SettingsScreen({ navigation }) {
 
     const handleSubmitSecondProfile = async (targetProfile) => {
         if (typeof activateSecondProfile !== 'function') return;
+        if (targetProfile === 'AGRONOMO' && !creaTermSecondProfile) {
+            Alert.alert(
+                'Declaração obrigatória',
+                'Marque a declaração legal de responsabilidade sobre a regularidade do seu registro CREA.'
+            );
+            return;
+        }
         setLoading(true);
         try {
-            const result = await activateSecondProfile({
+            await activateSecondProfile({
                 targetProfile,
                 crea_numero: creaNumeroInput,
                 crea_uf: creaUfInput,
@@ -464,16 +476,27 @@ export default function SettingsScreen({ navigation }) {
                 uf: propUfInput,
             });
             setActiveModal(null);
-            if (result?.pendingReview) {
-                Alert.alert(
-                    'Solicitação enviada',
-                    'Seu CREA foi registrado e aguarda aprovação do administrador para liberar o Modo Agrônomo.'
-                );
-            } else {
-                showToast('Segundo perfil ativado com sucesso!');
-            }
+            showToast('Segundo perfil ativado com sucesso!');
         } catch (e) {
             Alert.alert('Erro ao ativar perfil', e?.message || 'Verifique os dados informados.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleDeleteOwnAccount = async () => {
+        if (String(deleteConfirmWord || '').trim().toUpperCase() !== 'EXCLUIR') {
+            Alert.alert('Confirmação necessária', 'Digite a palavra EXCLUIR para confirmar a remoção permanente.');
+            return;
+        }
+        setLoading(true);
+        try {
+            await AuthService.deleteOwnAccount('EXCLUIR');
+            setActiveModal(null);
+            setDeleteConfirmWord('');
+            await logout();
+        } catch (e) {
+            Alert.alert('Erro ao excluir conta', e?.message || 'Conecte-se à internet e tente novamente.');
         } finally {
             setLoading(false);
         }
@@ -585,6 +608,9 @@ export default function SettingsScreen({ navigation }) {
     };
 
     const security = getSecurityScore();
+    const creaBadge = authUser?.is_agronomist
+        ? getCreaTransparencyBadge(authUser?.crea_status, authUser?.crea_numero, authUser?.crea_uf)
+        : null;
 
     return (
         <BaseInternalScreen
@@ -619,7 +645,7 @@ export default function SettingsScreen({ navigation }) {
                 </View>
             </AgroCard>
 
-            {/* BLOCO 0: PERFIS & MODO DE USO (FATIA 2) */}
+            {/* BLOCO 0: PERFIS & MODO DE USO (FATIA 2 + CREA AUTODECLARADO) */}
             <SettingsGroup icon="swap-horizontal-outline" title="Perfis & Modo de Uso">
                 <SettingsItem
                     icon="person-circle-outline"
@@ -627,6 +653,15 @@ export default function SettingsScreen({ navigation }) {
                     value={activeMode === 'AGRONOMO' ? 'Agrônomo' : 'Agricultor'}
                     iconColor={AGRO_COLORS.primary}
                 />
+                {creaBadge ? (
+                    <SettingsItem
+                        icon="ribbon-outline"
+                        label={creaBadge.badgeLabel}
+                        value="Consultar CONFEA"
+                        onPress={() => Linking.openURL(creaBadge.publicLookupUrl).catch(() => {})}
+                        iconColor="#0284C7"
+                    />
+                ) : null}
                 {canSwitchMode ? (
                     <>
                         <SettingsItem
@@ -694,6 +729,15 @@ export default function SettingsScreen({ navigation }) {
             {/* BLOCO 3: FERRAMENTAS & SEGURANÇA */}
             <SettingsGroup icon="construct-outline" title="Ferramentas & Segurança">
                 <SettingsItem icon="finger-print-outline" label="Login por Biometria" type="switch" value={biometryInfo.enrolled} onPress={handleToggleBiometry} />
+                {isOfflineFallbackSession && !biometryInfo.enrolled ? (
+                    <SettingsItem
+                        icon="alert-circle-outline"
+                        label="Modo Offline Ativo"
+                        value="Ative a Biometria"
+                        onPress={handleToggleBiometry}
+                        iconColor={AGRO_COLORS.warning}
+                    />
+                ) : null}
                 <SettingsItem icon="lock-closed-outline" label="Alterar Senha" onPress={() => setActiveModal('senha')} iconColor="#7C3AED" />
                 <SettingsItem icon="shield-checkmark-outline" label="Nível de Segurança" value={security.label} iconColor={security.color} />
                 <SettingsItem icon="pie-chart-outline" label="Uso de Armazenamento" value={storageSize} iconColor="#0891B2" />
@@ -706,6 +750,35 @@ export default function SettingsScreen({ navigation }) {
                     iconColor={AGRO_COLORS.warning}
                     isLast
                     onPress={() => navigation.navigate('AuditScreen')}
+                />
+            </SettingsGroup>
+
+            {/* BLOCO 4: PRIVACIDADE, TERMOS & EXCLUSÃO DE CONTA (LGPD / GOOGLE PLAY) */}
+            <SettingsGroup icon="shield-outline" title="Privacidade & Conta (LGPD)">
+                <SettingsItem
+                    icon="document-lock-outline"
+                    label="Política de Privacidade"
+                    value="Ler v1.0"
+                    onPress={() => setActiveModal('lgpd_privacy')}
+                    iconColor={AGRO_COLORS.primary}
+                />
+                <SettingsItem
+                    icon="reader-outline"
+                    label="Termos de Uso & CREA"
+                    value="Ler v1.0"
+                    onPress={() => setActiveModal('lgpd_terms')}
+                    iconColor="#0284C7"
+                />
+                <SettingsItem
+                    icon="person-remove-outline"
+                    label="Excluir Minha Conta e Dados"
+                    value="Permanente"
+                    danger
+                    isLast
+                    onPress={() => {
+                        setDeleteConfirmWord('');
+                        setActiveModal('excluir_conta');
+                    }}
                 />
             </SettingsGroup>
 
@@ -877,10 +950,10 @@ export default function SettingsScreen({ navigation }) {
                     </View>
                 </View>
             </Modal>
-            {/* MODAL 8: ATIVAR PERFIL AGRÔNOMO */}
+            {/* MODAL 8: ATIVAR PERFIL AGRÔNOMO (100% AUTODECLARADO) */}
             <Modal visible={activeModal === 'ativar_agronomo'} animationType="slide" transparent onRequestClose={() => setActiveModal(null)}>
                 <View style={styles.overlay}>
-                    <View style={[styles.modalContent, { height: '62%' }]}>
+                    <View style={[styles.modalContent, { height: '74%' }]}>
                         <View style={styles.modalHeader}>
                             <Text style={styles.modalTitle}>Ativar Perfil Agrônomo</Text>
                             <TouchableOpacity onPress={() => setActiveModal(null)} style={styles.closeBtn}>
@@ -889,12 +962,78 @@ export default function SettingsScreen({ navigation }) {
                         </View>
                         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalForm}>
                             <Text style={styles.modalDesc}>
-                                Informe seu CREA e especialidade. Seu acesso como Agrônomo será liberado após conferência administrativa.
+                                Informe seu CREA Regional ou RNP (10 dígitos). Seu perfil será exibido aos produtores como CREA Autodeclarado sob sua responsabilidade legal.
                             </Text>
-                            <AgroInput label="Número do CREA" value={creaNumeroInput} onChangeText={setCreaNumeroInput} placeholder="Ex.: 5069123456" />
-                            <AgroInput label="UF do CREA" value={creaUfInput} onChangeText={setCreaUfInput} placeholder="Ex.: SP" maxLength={2} autoCapitalize="characters" />
-                            <AgroInput label="Especialidade" value={especialidadeInput} onChangeText={setEspecialidadeInput} placeholder="Ex.: Fruticultura, Grandes Culturas" />
-                            <AgroButton title="Enviar Solicitação" onPress={() => handleSubmitSecondProfile('AGRONOMO')} loading={loading} />
+                            <AgroInput label="Número do CREA ou RNP" value={creaNumeroInput} onChangeText={setCreaNumeroInput} placeholder="Ex.: 145892-D ou 0511311788" />
+                            <AgroInput label="UF do CREA" value={creaUfInput} onChangeText={setCreaUfInput} placeholder="Ex.: MG" maxLength={2} autoCapitalize="characters" />
+                            <AgroInput label="Especialidade" value={especialidadeInput} onChangeText={setEspecialidadeInput} placeholder="Ex.: Morango, Flores e Ornamentais" />
+                            <TouchableOpacity
+                                onPress={() => setCreaTermSecondProfile((v) => !v)}
+                                style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, minHeight: 48, marginVertical: 8 }}
+                            >
+                                <Ionicons
+                                    name={creaTermSecondProfile ? 'checkbox' : 'square-outline'}
+                                    size={24}
+                                    color={AGRO_COLORS.primary}
+                                />
+                                <Text style={{ flex: 1, fontSize: 13, color: AGRO_COLORS.textPrimary, lineHeight: 19 }}>
+                                    Declaro, sob as penas da lei, que meu registro CREA está ativo e regular, assumindo total responsabilidade técnica pelas orientações registradas no AgroGB.
+                                </Text>
+                            </TouchableOpacity>
+                            <AgroButton title="Ativar Modo Agrônomo" onPress={() => handleSubmitSecondProfile('AGRONOMO')} loading={loading} />
+                        </ScrollView>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* MODAL 10: DOCUMENTOS LEGAIS LGPD */}
+            <Modal visible={activeModal === 'lgpd_privacy' || activeModal === 'lgpd_terms'} animationType="slide" transparent onRequestClose={() => setActiveModal(null)}>
+                <View style={styles.overlay}>
+                    <View style={[styles.modalContent, { height: '82%' }]}>
+                        <View style={styles.modalHeader}>
+                            <Text style={styles.modalTitle}>
+                                {activeModal === 'lgpd_terms' ? 'Termos de Uso (v1.0)' : 'Política de Privacidade (v1.0)'}
+                            </Text>
+                            <TouchableOpacity onPress={() => setActiveModal(null)} style={styles.closeBtn}>
+                                <Ionicons name="close" size={22} color={AGRO_COLORS.textPrimary} />
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalForm}>
+                            <Text style={{ fontSize: 15, color: AGRO_COLORS.textPrimary, lineHeight: 22 }}>
+                                {activeModal === 'lgpd_terms' ? TERMS_OF_USE_TEXT : PRIVACY_POLICY_TEXT}
+                            </Text>
+                        </ScrollView>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* MODAL 11: EXCLUIR CONTA E DADOS (ART. 18 LGPD / GOOGLE PLAY) */}
+            <Modal visible={activeModal === 'excluir_conta'} animationType="slide" transparent onRequestClose={() => setActiveModal(null)}>
+                <View style={styles.overlay}>
+                    <View style={[styles.modalContent, { height: '62%' }]}>
+                        <View style={styles.modalHeader}>
+                            <Text style={[styles.modalTitle, { color: AGRO_COLORS.danger }]}>Excluir Minha Conta</Text>
+                            <TouchableOpacity onPress={() => setActiveModal(null)} style={styles.closeBtn}>
+                                <Ionicons name="close" size={22} color={AGRO_COLORS.textPrimary} />
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalForm}>
+                            <Text style={styles.modalDesc}>
+                                Esta ação é irreversível: remove sua conta de acesso, registros sincronizados e fotos privadas na nuvem, além de limpar os dados locais deste aparelho. Para confirmar, digite EXCLUIR abaixo:
+                            </Text>
+                            <AgroInput
+                                label="Confirmação de Exclusão"
+                                value={deleteConfirmWord}
+                                onChangeText={setDeleteConfirmWord}
+                                placeholder="Digite EXCLUIR"
+                                autoCapitalize="characters"
+                            />
+                            <AgroButton
+                                title="Confirmar Exclusão Permanente"
+                                variant="danger"
+                                onPress={handleDeleteOwnAccount}
+                                loading={loading}
+                            />
                         </ScrollView>
                     </View>
                 </View>

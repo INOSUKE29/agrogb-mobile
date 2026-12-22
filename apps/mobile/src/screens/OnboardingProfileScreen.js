@@ -290,6 +290,12 @@ export default function OnboardingProfileScreen({ navigation }) {
                 propriedade_nome: normalizedAddress.propriedade_nome,
                 crea_numero: creaData.creaNumero || null,
                 crea_uf: creaData.creaUf || null,
+                is_producer: actualRole === 'AGRICULTOR',
+                is_agronomist: actualRole === 'AGRONOMO',
+                active_mode: actualRole === 'AGRONOMO' ? 'AGRONOMO' : 'PRODUTOR',
+                crea_status: actualRole === 'AGRONOMO' ? 'SELF_DECLARED' : 'PENDING',
+                crea_termo_aceito_em: actualRole === 'AGRONOMO' ? nowIso : null,
+                crea_termo_versao: actualRole === 'AGRONOMO' ? 'v1.0-2026-12-20' : null,
                 updated_at: nowIso,
             };
 
@@ -407,6 +413,12 @@ export default function OnboardingProfileScreen({ navigation }) {
                 nome_completo: finalNome,
                 nivel: nivelLocal,
                 role: actualRole,
+                is_producer: actualRole === 'AGRICULTOR',
+                is_agronomist: actualRole === 'AGRONOMO',
+                active_mode: actualRole === 'AGRONOMO' ? 'AGRONOMO' : 'PRODUTOR',
+                crea_status: actualRole === 'AGRONOMO' ? 'SELF_DECLARED' : 'PENDING',
+                crea_numero: creaData.creaNumero || null,
+                crea_uf: creaData.creaUf || null,
                 timestamp: Date.now(),
             });
 

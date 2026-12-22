@@ -217,18 +217,76 @@ export function validateCityAndUf(cidade?: string | null, uf?: string | null) {
     };
 }
 
+export const CONFEA_PUBLIC_SEARCH_URL = 'https://consultaprofissional.confea.org.br/';
+export const ACTIVE_CREA_STATUSES = ['SELF_DECLARED', 'VERIFIED'] as const;
+
+export function isActiveAgronomistStatus(creaStatus?: string | null): boolean {
+    return (ACTIVE_CREA_STATUSES as readonly string[]).includes(
+        String(creaStatus || '').toUpperCase().trim()
+    );
+}
+
 export function formatCreaNumber(value?: string | null): string {
-    return String(value ?? '')
+    let raw = String(value ?? '')
+        .trim()
         .toUpperCase()
-        .replace(/^CREA[\s:-]*/i, '')
+        .replace(/^(CREA|RNP)[\s:/-]*/i, '');
+
+    const prefixUf = raw.match(/^([A-Z]{2})[\s/-]+([0-9].*)$/);
+    if (prefixUf && (BR_UFS as readonly string[]).includes(prefixUf[1])) {
+        raw = prefixUf[2];
+    }
+
+    return raw
+        .replace(/\//g, '-')
         .replace(/[^A-Z0-9-]/g, '')
+        .replace(/-+/g, '-')
+        .replace(/^-|-$/g, '')
         .slice(0, 20);
 }
 
 export function isValidCreaNumber(value?: string | null): boolean {
     const clean = formatCreaNumber(value);
-    const digitCount = onlyDigits(clean).length;
-    return clean.length >= 4 && digitCount >= 3;
+    if (clean.length < 4 || clean.length > 20) return false;
+    const digits = onlyDigits(clean);
+    if (digits.length < 4 || digits.length > 12) return false;
+    if (/^(\d)\1+$/.test(digits)) return false;
+    return /^\d{4,12}(-[DPVSA])?$/.test(clean);
+}
+
+export function getCreaTransparencyBadge(
+    creaStatus?: string | null,
+    creaNumero?: string | null,
+    creaUf?: string | null
+) {
+    const status = String(creaStatus || 'PENDING').toUpperCase().trim();
+    const formattedCode =
+        creaNumero && creaUf ? `CREA-${formatUfInput(creaUf)} ${formatCreaNumber(creaNumero)}` : 'CREA não informado';
+
+    if (status === 'VERIFIED') {
+        return {
+            badgeLabel: 'CREA Conferido',
+            disclaimer: `${formattedCode} — Registro conferido administrativamente.`,
+            publicLookupUrl: CONFEA_PUBLIC_SEARCH_URL,
+            isActiveAgronomist: true,
+        };
+    }
+
+    if (status === 'SELF_DECLARED') {
+        return {
+            badgeLabel: 'CREA Autodeclarado',
+            disclaimer: `${formattedCode} — Registro autodeclarado sob responsabilidade exclusiva do profissional.`,
+            publicLookupUrl: CONFEA_PUBLIC_SEARCH_URL,
+            isActiveAgronomist: true,
+        };
+    }
+
+    return {
+        badgeLabel: status === 'REJECTED' ? 'CREA Recusado' : 'CREA Pendente',
+        disclaimer: 'Perfil agrônomo ainda não habilitado para atendimento.',
+        publicLookupUrl: CONFEA_PUBLIC_SEARCH_URL,
+        isActiveAgronomist: false,
+    };
 }
 
 export function splitLegacyCrea(value?: string | null): { creaNumero: string; creaUf: string } {

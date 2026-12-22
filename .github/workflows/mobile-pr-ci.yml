@@ -40,7 +40,8 @@ jobs:
         working-directory: .
         run: |
           set -euo pipefail
-          LEAKED=$(git ls-files '*.keystore' '*.jks' '*keystore_base64*' '**/.env' '**/.env.local' | tr '\n' ' ')
+          LEAKED=$(git ls-files '*.keystore' '*.jks' '*keystore_base64*' '**/.env' '**/.env.*' '.env' '.env.*' | grep -Ev '(^|/)\.env\.example$' || true)
+          LEAKED=$(echo "$LEAKED" | tr '\n' ' ')
           if [ -n "${LEAKED// }" ]; then
             echo "❌ Arquivos sensíveis rastreados no Git: $LEAKED"
             exit 1

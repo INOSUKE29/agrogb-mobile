@@ -63,7 +63,33 @@ export default function MonitoramentoScreen() {
                 console.log('Tabela v2_monitoramentos pode não existir ainda:', error);
                 setRegistros([]);
             } else {
-                setRegistros(data || []);
+                const rows = (data || []) as Monitoramento[];
+                const extractPrivatePath = (rawPath: string) => {
+                    const trimmed = String(rawPath || '').trim();
+                    const prefix = 'storage://midias_monitoramento/';
+                    if (trimmed.startsWith(prefix)) return trimmed.slice(prefix.length);
+                    const legacyMarker = '/object/public/midias_monitoramento/';
+                    const idx = trimmed.indexOf(legacyMarker);
+                    return idx !== -1 ? trimmed.slice(idx + legacyMarker.length) : null;
+                };
+
+                const hydrated = await Promise.all(
+                    rows.map(async (reg) => {
+                        if (!reg.v2_monitoramentos_midia?.length) return reg;
+                        const resolvedMedia = await Promise.all(
+                            reg.v2_monitoramentos_midia.map(async (m) => {
+                                const storagePath = extractPrivatePath(m.caminho_arquivo);
+                                if (!storagePath) return m;
+                                const { data: signed } = await supabase.storage
+                                    .from('midias_monitoramento')
+                                    .createSignedUrl(storagePath, 3600);
+                                return signed?.signedUrl ? { ...m, caminho_arquivo: signed.signedUrl } : m;
+                            })
+                        );
+                        return { ...reg, v2_monitoramentos_midia: resolvedMedia };
+                    })
+                );
+                setRegistros(hydrated);
             }
         } catch (error) {
             console.error('Erro:', error);

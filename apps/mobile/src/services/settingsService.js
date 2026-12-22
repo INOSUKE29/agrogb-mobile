@@ -40,7 +40,7 @@ const DEFAULTS = {
     notify_harvest: true,
     google_auth: false,
     biometric_auth: false,
-    weather_api_key: '5a6875971488c5d20775d7b8764b85c8',
+    weather_api_key: '',
     weather_city: '',
     weather_use_gps: true
 };

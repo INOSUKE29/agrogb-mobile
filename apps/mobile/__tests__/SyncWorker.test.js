@@ -236,7 +236,7 @@ describe('SyncWorker Real Connector', () => {
     expect(mockUpsert).toHaveBeenCalledWith(
       expect.objectContaining({
         uuid: 'midia-1',
-        caminho_arquivo: 'https://example.supabase.co/storage/v1/object/public/midias_monitoramento/user-123/midia-1.jpg',
+        caminho_arquivo: 'storage://midias_monitoramento/user-123/midia-1.jpg',
       }),
       { onConflict: 'uuid' }
     );

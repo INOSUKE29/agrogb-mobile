@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image } from 'react
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { executeQuery } from '../database/database';
+import { resolvePrivateMediaUri } from '../services/privateMedia';
 import {
     BaseInternalScreen,
     AgroCard,
@@ -43,7 +44,11 @@ export default function DiagnosticosScreen() {
             const res = await executeQuery(sql);
             const results = [];
             for (let i = 0; i < res.rows.length; i++) {
-                results.push(res.rows.item(i));
+                const row = res.rows.item(i);
+                if (row.imagem_capa) {
+                    row.imagem_capa = await resolvePrivateMediaUri(row.imagem_capa);
+                }
+                results.push(row);
             }
             setItems(results);
         } catch (e) {

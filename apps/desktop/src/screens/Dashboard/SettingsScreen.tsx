@@ -33,6 +33,7 @@ import {
     formatCreaNumber,
     formatUfInput,
     formatUpperInput,
+    getCreaTransparencyBadge,
     isValidCep,
     isValidCpfCnpj,
     isValidPhone,
@@ -72,7 +73,7 @@ const FONT_SCALE_OPTIONS: Array<{ value: FontScale; label: string; desc: string;
 export default function SettingsScreen() {
     const [activeTab, setActiveTab] = useState<'conta' | 'aparencia' | 'seguranca' | 'sistema'>('conta');
     const { theme, setTheme, fontScale, setFontScale } = useTheme();
-    const { user, role } = useAuth();
+    const { user, role, creaStatus, signOut } = useAuth();
 
     // Perfil
     const [fullName, setFullName] = useState('');
@@ -97,6 +98,8 @@ export default function SettingsScreen() {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [savingPassword, setSavingPassword] = useState(false);
     const [closingSessions, setClosingSessions] = useState(false);
+    const [deleteConfirmWord, setDeleteConfirmWord] = useState('');
+    const [deletingAccount, setDeletingAccount] = useState(false);
 
     // Preferências do Sistema
     const [prefs, setPrefs] = useState<DesktopPrefs>(() => {
@@ -502,8 +505,8 @@ export default function SettingsScreen() {
                                 {isAgronomist && (
                                     <>
                                         <Input
-                                            label="Número do CREA"
-                                            placeholder="EX.: 123456-D"
+                                            label="Número do CREA ou RNP"
+                                            placeholder="EX.: 145892-D ou 0511311788"
                                             maxLength={20}
                                             value={creaNumero}
                                             onChange={(e) => setCreaNumero(formatCreaNumber(e.target.value))}
@@ -515,6 +518,24 @@ export default function SettingsScreen() {
                                             value={creaUf}
                                             onChange={(e) => setCreaUf(formatUfInput(e.target.value))}
                                         />
+                                        <div className="md:col-span-2 p-3 rounded-xl border border-sky-500/30 bg-sky-500/10 flex items-center justify-between gap-3 flex-wrap">
+                                            <div>
+                                                <p className="text-xs font-bold text-sky-400">
+                                                    {getCreaTransparencyBadge(creaStatus, creaNumero, creaUf).badgeLabel}
+                                                </p>
+                                                <p className="text-xs text-gray-600 dark:text-slate-300 mt-0.5">
+                                                    {getCreaTransparencyBadge(creaStatus, creaNumero, creaUf).disclaimer}
+                                                </p>
+                                            </div>
+                                            <a
+                                                href={getCreaTransparencyBadge(creaStatus, creaNumero, creaUf).publicLookupUrl}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="text-xs font-bold text-emerald-400 underline"
+                                            >
+                                                Consultar no portal CONFEA ↗
+                                            </a>
+                                        </div>
                                     </>
                                 )}
                                 <Input
@@ -744,6 +765,44 @@ export default function SettingsScreen() {
                                     disabled={closingSessions}
                                 >
                                     {closingSessions ? 'Encerrando...' : 'Encerrar todas as outras sessões'}
+                                </Button>
+                            </div>
+
+                            <div className="border-t border-[var(--color-border)] pt-5 max-w-md space-y-3">
+                                <h3 className="text-sm font-bold text-red-500">
+                                    Excluir Minha Conta e Dados (Art. 18 LGPD)
+                                </h3>
+                                <p className="text-xs text-gray-600 dark:text-[var(--color-muted)]">
+                                    Ação permanente e irreversível: remove sua conta de autenticação, mídias privadas no Storage e registros vinculados. Digite <strong>EXCLUIR</strong> para habilitar:
+                                </p>
+                                <Input
+                                    label="Confirmação"
+                                    placeholder="Digite EXCLUIR"
+                                    value={deleteConfirmWord}
+                                    onChange={(e) => setDeleteConfirmWord(formatUpperInput(e.target.value))}
+                                />
+                                <Button
+                                    variant="danger"
+                                    size="sm"
+                                    disabled={deletingAccount || deleteConfirmWord.trim() !== 'EXCLUIR'}
+                                    onClick={async () => {
+                                        setDeletingAccount(true);
+                                        try {
+                                            const { error } = await supabase.rpc('delete_own_account', {
+                                                p_confirmation: 'EXCLUIR',
+                                            });
+                                            if (error) throw error;
+                                            localStorage.removeItem(DESKTOP_PREFS_KEY);
+                                            toast.success('Conta e dados excluídos permanentemente.');
+                                            await signOut();
+                                        } catch (err: unknown) {
+                                            toast.error(translateFriendlyError(err));
+                                        } finally {
+                                            setDeletingAccount(false);
+                                        }
+                                    }}
+                                >
+                                    {deletingAccount ? 'Excluindo conta...' : 'Excluir Minha Conta Permanentemente'}
                                 </Button>
                             </div>
                         </div>

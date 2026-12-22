@@ -51,22 +51,30 @@ export const AuthService = {
     },
 
     /**
-     * Registra um novo usuário no Supabase Auth e no Banco Local
+     * Registra um novo usuário no Supabase Auth e no Banco Local (persistindo aceite LGPD v1.0)
      */
-    registerWithEmail: async (email, password) => {
+    registerWithEmail: async (email, password, consentMeta = {}) => {
         try {
             const cleanedEmail = email.trim().toLowerCase();
             const supabase = getSupabase();
 
             if (!supabase) throw new Error("Supabase não configurado.");
 
-            // 1. Cria apenas a conta no Auth. 
-            // A Trigger on_auth_user_created (no Supabase) fará o INSERT automático na tabela profiles.
+            const nowIso = consentMeta.acceptedAt || new Date().toISOString();
+            const docVersion = consentMeta.version || 'v1.0-2026-12-20';
+
+            // 1. Cria a conta no Auth enviando timestamp e versão do consentimento LGPD para a Trigger handle_new_user()
             const { data, error } = await supabase.auth.signUp({
                 email: cleanedEmail,
                 password: password,
                 options: {
-                    data: { role: 'PENDENTE' }
+                    data: {
+                        role: 'PENDENTE',
+                        terms_accepted_at: nowIso,
+                        terms_version: docVersion,
+                        privacy_accepted_at: nowIso,
+                        privacy_version: docVersion,
+                    }
                 }
             });
 
@@ -259,5 +267,39 @@ export const AuthService = {
             console.error('[AuthService] Erro ao atualizar senha:', error);
             throw error;
         }
+    },
+
+    /**
+     * Exclui permanentemente a própria conta e mídias em nuvem (Art. 18 LGPD e Google Play Data Safety)
+     */
+    deleteOwnAccount: async (confirmationWord) => {
+        const cleaned = String(confirmationWord || '').trim().toUpperCase();
+        if (cleaned !== 'EXCLUIR') {
+            throw new Error('Digite EXCLUIR para confirmar a remoção permanente da conta.');
+        }
+
+        const supabase = getSupabase();
+        if (!supabase) {
+            throw new Error('Conexão com o servidor indisponível. Conecte-se à internet para excluir a conta.');
+        }
+
+        const { error } = await supabase.rpc('delete_own_account', {
+            p_confirmation: 'EXCLUIR',
+        });
+
+        if (error) {
+            throw new Error(error.message || 'Não foi possível concluir a exclusão da conta no servidor.');
+        }
+
+        const { clearLocalDatabaseForLogout } = require('../database/database');
+        if (typeof clearLocalDatabaseForLogout === 'function') {
+            await clearLocalDatabaseForLogout().catch(() => {});
+        }
+        await AsyncStorage.removeItem('user_session').catch(() => {});
+        await SecureStore.deleteItemAsync('agrogb_biometric_credentials').catch(() => {});
+        await SecureStore.deleteItemAsync('@user_session').catch(() => {});
+        await supabase.auth.signOut().catch(() => {});
+
+        return { deleted: true };
     }
 };

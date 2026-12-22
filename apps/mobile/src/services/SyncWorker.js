@@ -2,13 +2,19 @@ import { executeQuery } from '../database/database';
 import * as FileSystem from 'expo-file-system';
 import { supabase } from './supabaseClient';
 import {
+    STORAGE_BUCKET_MIDIAS,
+    buildPrivateMediaReference,
+    extractPrivateMediaStoragePath,
+    resolvePrivateMediaUri,
+} from './privateMedia';
+import {
     BOOLEAN_IS_DELETED_TABLES as SHARED_BOOLEAN_IS_DELETED_TABLES,
     SYNC_PULL_TABLES,
     TABLE_NAMES,
     isFinancialTable,
 } from '@agrogb/types';
 
-const STORAGE_BUCKET_MIDIAS = 'midias_monitoramento';
+export { extractPrivateMediaStoragePath, resolvePrivateMediaUri };
 const MAX_SYNC_ATTEMPTS = 5;
 // Fatia 2: backoff exponencial em segundos (30s, 2m, 5m, 15m)
 const RETRY_BACKOFF_SECONDS = [30, 120, 300, 900];
@@ -268,15 +274,8 @@ class SyncWorkerService {
                 throw new Error(`Erro no upload de mídia para Storage: ${uploadError.message}`);
             }
 
-            const { data: publicUrlData } = supabase.storage
-                .from(STORAGE_BUCKET_MIDIAS)
-                .getPublicUrl(storagePath);
-
-            if (!publicUrlData?.publicUrl) {
-                throw new Error('Não foi possível obter a URL pública da mídia após upload.');
-            }
-
-            cloudUrl = publicUrlData.publicUrl;
+            // [C3] Armazena referência privada em vez de URL pública aberta; exibição usa createSignedUrl sob demanda
+            cloudUrl = buildPrivateMediaReference(storagePath);
         }
 
         const mediaRecord = {
@@ -557,6 +556,36 @@ class SyncWorkerService {
                 throw new Error(`Erro no SOFT_DELETE (${normalizedTable}): ${error.message}`);
             }
         } else {
+            // [H7] Auditoria não-bloqueante de conflito: se o payload informar base_last_updated e o servidor
+            // já possuir last_updated mais recente, registra evidência em v2_sync_conflicts antes do upsert.
+            const baseLastUpdated = recordPayload.base_last_updated;
+            if ('base_last_updated' in recordPayload) {
+                delete recordPayload.base_last_updated;
+            }
+            if (baseLastUpdated && recordKey && normalizedTable !== 'v2_sync_conflicts') {
+                try {
+                    const { data: remoteRow } = await supabase
+                        .from(normalizedTable)
+                        .select('last_updated')
+                        .eq(pkCol, recordKey)
+                        .maybeSingle();
+                    const remoteTs = remoteRow?.last_updated ? Date.parse(remoteRow.last_updated) : NaN;
+                    const baseTs = Date.parse(baseLastUpdated);
+                    if (Number.isFinite(remoteTs) && Number.isFinite(baseTs) && remoteTs > baseTs) {
+                        await supabase.from('v2_sync_conflicts').insert({
+                            user_id: authContext?.userId || recordPayload.user_id || null,
+                            table_name: normalizedTable,
+                            record_id: String(recordKey),
+                            local_data: recordPayload,
+                            remote_last_updated: remoteRow.last_updated,
+                            resolved: false,
+                        });
+                    }
+                } catch (_) {
+                    // Nunca bloqueia o sync de campo caso a tabela de log de conflitos não possua colunas opcionais
+                }
+            }
+
             const { error } = await supabase
                 .from(normalizedTable)
                 .upsert(recordPayload, { onConflict: pkCol });

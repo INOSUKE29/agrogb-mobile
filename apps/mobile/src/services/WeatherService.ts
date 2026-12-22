@@ -23,7 +23,9 @@ export interface Recomendacao {
 }
 
 export interface AgronomicMetrics {
-    et0: number; // Evapotranspiração (mm/dia)
+    et0: number; // ET0 Estimada — Evapotranspiração aproximada (mm/dia)
+    et0IsEstimated: boolean;
+    et0Label: string;
     hmf: number; // Horas de Molhamento Foliar (horas)
     janelaPulverizacao: 'IDEAL' | 'RISCO' | 'PROIBIDO';
     janelaIrrigacao: 'IDEAL' | 'DESNECESSARIA' | 'SUSPENSA';
@@ -119,6 +121,8 @@ export const WeatherService = {
 
         return {
             et0: Number(et0.toFixed(2)),
+            et0IsEstimated: true,
+            et0Label: 'ET0 Estimada (aproximação empírica)',
             hmf,
             janelaPulverizacao,
             janelaIrrigacao

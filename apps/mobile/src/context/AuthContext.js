@@ -38,14 +38,19 @@ const resolveUserRole = (currentUser) => {
     return normalizeAuthRole(currentUser.role || currentUser.nivel);
 };
 
-// Alinha a role ativa com o active_mode persistido quando a conta possui perfil duplo verificado (exceto ADMIN)
+const ACTIVE_CREA_STATUSES = ['SELF_DECLARED', 'VERIFIED'];
+
+export const isActiveAgronomistCreaStatus = (creaStatus) =>
+    ACTIVE_CREA_STATUSES.includes(String(creaStatus || '').toUpperCase().trim());
+
+// Alinha a role ativa com o active_mode persistido quando a conta possui perfil duplo ativo (SELF_DECLARED ou VERIFIED, exceto ADMIN)
 export const resolveEffectiveDualProfileRole = (baseRole, flags = {}) => {
     const normalizedBase = normalizeAuthRole(baseRole);
     if (normalizedBase === 'ADMIN') return 'ADMIN';
     const hasVerifiedDual = Boolean(
         flags.is_producer &&
         flags.is_agronomist &&
-        String(flags.crea_status || '').toUpperCase() === 'VERIFIED'
+        isActiveAgronomistCreaStatus(flags.crea_status)
     );
     if (!hasVerifiedDual) return normalizedBase;
     const mode = String(flags.active_mode || '').toUpperCase().trim();
@@ -71,6 +76,7 @@ export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
     const [isBiometricLocked, setIsBiometricLocked] = useState(false);
+    const [isOfflineFallbackSession, setIsOfflineFallbackSession] = useState(false);
 
     const userRef = useRef(null);
     const loadSessionPromiseRef = useRef(null);
@@ -234,7 +240,7 @@ export function AuthProvider({ children }) {
                     const creaStatus =
                         profileData?.crea_status ||
                         cachedUser?.crea_status ||
-                        (normalizedRole === 'AGRONOMO' ? 'VERIFIED' : 'PENDING');
+                        (normalizedRole === 'AGRONOMO' ? 'SELF_DECLARED' : 'PENDING');
                     const resolvedActiveMode =
                         profileData?.active_mode ||
                         cachedUser?.active_mode ||
@@ -283,6 +289,7 @@ export function AuthProvider({ children }) {
                     );
                     userRef.current = validatedSession;
                     setUser(validatedSession);
+                    setIsOfflineFallbackSession(isOffline);
 
                     if (checkBiometric) {
                         const bioEnabled = await BiometricService.isBiometricEnabled();
@@ -346,7 +353,7 @@ export function AuthProvider({ children }) {
                 sanitized.is_agronomist ?? (baseRole === 'AGRONOMO')
             );
             const creaStatus = String(
-                sanitized.crea_status || (isAgronomist ? 'VERIFIED' : 'PENDING')
+                sanitized.crea_status || (isAgronomist ? 'SELF_DECLARED' : 'PENDING')
             ).toUpperCase();
             const activeMode =
                 sanitized.active_mode ||
@@ -410,8 +417,8 @@ export function AuthProvider({ children }) {
         if (!current?.id || !['PRODUTOR', 'AGRONOMO'].includes(normalizedTarget)) {
             throw new Error('Modo inválido para alternância.');
         }
-        if (normalizedTarget === 'AGRONOMO' && !(current.is_agronomist && current.crea_status === 'VERIFIED')) {
-            throw new Error('O Modo Agrônomo exige perfil agrônomo verificado.');
+        if (normalizedTarget === 'AGRONOMO' && !(current.is_agronomist && isActiveAgronomistCreaStatus(current.crea_status))) {
+            throw new Error('O Modo Agrônomo exige registro CREA autodeclarado ou conferido.');
         }
         if (normalizedTarget === 'PRODUTOR' && !current.is_producer) {
             throw new Error('O Modo Agricultor exige perfil produtor ativo.');
@@ -477,27 +484,33 @@ export function AuthProvider({ children }) {
                 throw new Error('Informe a UF do CREA com 2 letras (ex.: SP, MG, PR).');
             }
 
+            const nowIso = new Date().toISOString();
             const { error } = await supabase
                 .from('profiles')
                 .update({
+                    is_agronomist: true,
                     crea_numero: creaNumero,
                     crea_uf: creaUf,
                     especialidade: especialidade || null,
+                    crea_status: 'SELF_DECLARED',
+                    crea_termo_aceito_em: nowIso,
+                    crea_termo_versao: 'v1.0-2026-12-20',
                 })
                 .eq('id', current.id);
-            if (error) throw new Error(error.message || 'Erro ao enviar solicitação de perfil Agrônomo.');
+            if (error) throw new Error(error.message || 'Erro ao ativar perfil Agrônomo.');
 
             const updatedUser = {
                 ...current,
+                is_agronomist: true,
                 crea_numero: creaNumero,
                 crea_uf: creaUf,
                 especialidade: especialidade || null,
-                crea_status: 'PENDING',
+                crea_status: 'SELF_DECLARED',
             };
             userRef.current = updatedUser;
             setUser(updatedUser);
             await AsyncStorage.setItem(USER_SESSION_STORAGE_KEY, JSON.stringify(sanitizeForUiCache(updatedUser)));
-            return { activated: false, pendingReview: true };
+            return { activated: true, pendingReview: false };
         }
 
         throw new Error('Perfil alvo não suportado.');
@@ -506,8 +519,8 @@ export function AuthProvider({ children }) {
     // Fatia 2: Marcação explícita de atendimento à própria fazenda (link_type = 'SELF')
     const linkOwnFarmAsSelf = useCallback(async () => {
         const current = userRef.current;
-        if (!current?.id || !(current.is_producer && current.is_agronomist && current.crea_status === 'VERIFIED')) {
-            throw new Error('Requer perfil duplo (Agricultor + Agrônomo verificado) para vincular a própria fazenda.');
+        if (!current?.id || !(current.is_producer && current.is_agronomist && isActiveAgronomistCreaStatus(current.crea_status))) {
+            throw new Error('Requer perfil duplo (Agricultor + Agrônomo ativo) para vincular a própria fazenda.');
         }
         const supabase = getSupabase();
         if (!supabase) throw new Error('Supabase indisponível.');
@@ -530,7 +543,7 @@ export function AuthProvider({ children }) {
     const role = resolveUserRole(user);
     const activeMode = user?.active_mode || (role === 'AGRONOMO' ? 'AGRONOMO' : 'PRODUTOR');
     const canSwitchMode = Boolean(
-        user?.is_producer && user?.is_agronomist && user?.crea_status === 'VERIFIED'
+        user?.is_producer && user?.is_agronomist && isActiveAgronomistCreaStatus(user?.crea_status)
     );
 
     return (
@@ -548,6 +561,7 @@ export function AuthProvider({ children }) {
                 linkOwnFarmAsSelf,
                 loadSession,
                 isBiometricLocked,
+                isOfflineFallbackSession,
                 unlockWithBiometrics,
                 lockWithBiometrics,
             }}

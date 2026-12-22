@@ -10,6 +10,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { executeQuery, getCadastro } from '../database/database';
 import { analyzeContent } from '../services/AIService';
 import { MenuConfigService } from '../services/MenuConfigService';
+import { resolvePrivateMediaUri } from '../services/privateMedia';
 import { useTheme } from '../theme/ThemeContext';
 
 // Design System
@@ -151,11 +152,15 @@ export default function MonitoramentoScreen({ navigation }) {
             const today = new Date().toLocaleDateString('pt-BR');
             const dateStr = new Date(item.data).toLocaleDateString('pt-BR');
             
-            // Fetch media path for photos
+            // Fetch media path for photos (resolvendo URL assinada caso a mídia já esteja no bucket privado)
             const mediaRes = await executeQuery(`SELECT * FROM v2_monitoramentos_midia WHERE monitoramento_uuid = ? AND tipo = 'IMAGEM'`, [item.uuid]);
             const photos = [];
             for (let i = 0; i < mediaRes.rows.length; i++) {
-                photos.push(mediaRes.rows.item(i));
+                const row = mediaRes.rows.item(i);
+                const resolvedUri = await resolvePrivateMediaUri(row.caminho_arquivo);
+                if (resolvedUri) {
+                    photos.push({ ...row, caminho_arquivo: resolvedUri });
+                }
             }
             
             // Build photo HTML elements if any exist
@@ -281,9 +286,14 @@ export default function MonitoramentoScreen({ navigation }) {
 
     const handleOpenPDF = async (pdfUri) => {
         try {
+            const resolvedUri = await resolvePrivateMediaUri(pdfUri);
+            if (!resolvedUri) {
+                Alert.alert('Indisponível offline', 'Conecte-se à internet para acessar este PDF armazenado na nuvem.');
+                return;
+            }
             const Sharing = require('expo-sharing');
             if (await Sharing.isAvailableAsync()) {
-                await Sharing.shareAsync(pdfUri);
+                await Sharing.shareAsync(resolvedUri);
             } else {
                 Alert.alert('Atenção', 'Compartilhamento não disponível neste dispositivo.');
             }

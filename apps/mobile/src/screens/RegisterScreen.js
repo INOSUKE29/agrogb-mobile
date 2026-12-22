@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions, Modal } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { validateRegisterExpress, getPasswordStrength } from '../utils/validation';
 import { translateAuthError } from '../utils/errorHelpers';
+import {
+    LEGAL_DOCUMENTS_VERSION,
+    PRIVACY_POLICY_TEXT,
+    TERMS_OF_USE_TEXT,
+} from '../constants/legalDocuments';
 import AgroInput from '../components/common/AgroInput';
 import AgroButton from '../components/common/AgroButton';
 import FriendlyModal from '../components/common/FriendlyModal';
@@ -18,6 +23,7 @@ export default function RegisterScreen({ navigation }) {
         acceptTerms: false
     });
     const [loading, setLoading] = useState(false);
+    const [legalDocModal, setLegalDocModal] = useState(null); // 'TERMS' | 'PRIVACY' | null
     const [alertConfig, setAlertConfig] = useState({
         visible: false,
         emoji: '🧐',
@@ -52,7 +58,10 @@ export default function RegisterScreen({ navigation }) {
             // Usa o AuthService para criar a conta. 
             // O perfil será criado automaticamente no backend pela Trigger do Supabase.
             const { AuthService } = require('../services/authService');
-            await AuthService.registerWithEmail(cleanedEmail, cleanedForm.password);
+            await AuthService.registerWithEmail(cleanedEmail, cleanedForm.password, {
+                acceptedAt: new Date().toISOString(),
+                version: LEGAL_DOCUMENTS_VERSION,
+            });
 
             showAlert('🎉', 'Sucesso!', 'Sua conta foi criada com sucesso! Agora, insira seu e-mail e senha na tela de login para completar o cadastro da sua fazenda ou CREA. 😉', 'Fazer Login ➔');
         } catch (error) {
@@ -116,17 +125,37 @@ export default function RegisterScreen({ navigation }) {
                         icon="shield-checkmark-outline" 
                     />
 
-                    <TouchableOpacity 
-                        style={styles.termsRow} 
-                        onPress={() => setForm({...form, acceptTerms: !form.acceptTerms})}
-                    >
-                        <Ionicons 
-                            name={form.acceptTerms ? "checkbox" : "square-outline"} 
-                            size={22} 
-                            color="#10B981" 
-                        />
-                        <Text style={styles.termsText}>Li e aceito os <Text style={{ color: '#10B981' }}>Termos de Uso</Text> e <Text style={{ color: '#10B981' }}>Política de Privacidade</Text>.</Text>
-                    </TouchableOpacity>
+                    <View style={styles.termsRow}>
+                        <TouchableOpacity
+                            onPress={() => setForm({ ...form, acceptTerms: !form.acceptTerms })}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: form.acceptTerms }}
+                        >
+                            <Ionicons
+                                name={form.acceptTerms ? 'checkbox' : 'square-outline'}
+                                size={24}
+                                color="#10B981"
+                            />
+                        </TouchableOpacity>
+                        <Text style={styles.termsText}>
+                            Li e aceito os{' '}
+                            <Text
+                                style={styles.legalLink}
+                                onPress={() => setLegalDocModal('TERMS')}
+                            >
+                                Termos de Uso
+                            </Text>{' '}
+                            e a{' '}
+                            <Text
+                                style={styles.legalLink}
+                                onPress={() => setLegalDocModal('PRIVACY')}
+                            >
+                                Política de Privacidade
+                            </Text>
+                            .
+                        </Text>
+                    </View>
 
                     <AgroButton 
                         title="CRIAR CONTA EXPRESSA 🚀" 
@@ -139,6 +168,41 @@ export default function RegisterScreen({ navigation }) {
                     </TouchableOpacity>
                 </LinearGradient>
             </ScrollView>
+
+            <Modal
+                visible={Boolean(legalDocModal)}
+                animationType="slide"
+                transparent={true}
+                onRequestClose={() => setLegalDocModal(null)}
+            >
+                <View style={styles.legalOverlay}>
+                    <View style={styles.legalSheet}>
+                        <View style={styles.legalHeader}>
+                            <Text style={styles.legalTitle}>
+                                {legalDocModal === 'TERMS' ? 'Termos de Uso' : 'Política de Privacidade'}
+                            </Text>
+                            <TouchableOpacity
+                                onPress={() => setLegalDocModal(null)}
+                                style={styles.legalCloseBtn}
+                            >
+                                <Ionicons name="close" size={24} color="#0F172A" />
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView style={styles.legalBodyScroll}>
+                            <Text style={styles.legalBodyText}>
+                                {legalDocModal === 'TERMS' ? TERMS_OF_USE_TEXT : PRIVACY_POLICY_TEXT}
+                            </Text>
+                        </ScrollView>
+                        <AgroButton
+                            title="LI E CONCORDO"
+                            onPress={() => {
+                                setForm((prev) => ({ ...prev, acceptTerms: true }));
+                                setLegalDocModal(null);
+                            }}
+                        />
+                    </View>
+                </View>
+            </Modal>
 
             <FriendlyModal
                 visible={alertConfig.visible}
@@ -170,8 +234,16 @@ const styles = StyleSheet.create({
     strengthContainer: { height: 4, backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 2, marginBottom: 5, marginTop: -10 },
     strengthBar: { height: '100%', borderRadius: 2 },
     passwordHint: { fontSize: 10, color: '#6B7280', marginBottom: 15, fontStyle: 'italic' },
-    termsRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 25 },
-    termsText: { marginLeft: 10, fontSize: 12, color: '#9CA3AF', fontWeight: '600', flex: 1 },
+    termsRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 25, minHeight: 48 },
+    termsText: { marginLeft: 10, fontSize: 13, color: '#CBD5E1', fontWeight: '600', flex: 1, lineHeight: 20 },
+    legalLink: { color: '#10B981', fontWeight: '800', textDecorationLine: 'underline' },
+    legalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.75)', justifyContent: 'flex-end' },
+    legalSheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '85%' },
+    legalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+    legalTitle: { fontSize: 18, fontWeight: '900', color: '#0F172A' },
+    legalCloseBtn: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+    legalBodyScroll: { marginBottom: 16 },
+    legalBodyText: { fontSize: 15, color: '#0F172A', lineHeight: 22 },
     loginLink: { alignSelf: 'center', marginTop: 20, padding: 10 },
     loginLinkText: { fontSize: 14, color: '#9CA3AF', fontWeight: '600' }
 });

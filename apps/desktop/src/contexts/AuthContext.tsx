@@ -126,8 +126,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
 
             if (resolvedRole) {
+                const isActiveCrea = ['SELF_DECLARED', 'VERIFIED'].includes(resolvedCreaStatus);
                 const isVerifiedDual = Boolean(
-                    resolvedProducer && resolvedAgronomist && resolvedCreaStatus === 'VERIFIED'
+                    resolvedProducer && resolvedAgronomist && isActiveCrea
                 );
                 if (isVerifiedDual && resolvedRole.toUpperCase() !== 'ADMIN') {
                     setRole(resolvedMode === 'AGRONOMO' ? 'AGRONOMO' : 'CLIENTE');
@@ -169,12 +170,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return () => subscription.unsubscribe();
     }, []);
 
-    const canSwitchMode = Boolean(isProducer && isAgronomist && creaStatus === 'VERIFIED');
+    const isActiveCrea = ['SELF_DECLARED', 'VERIFIED'].includes(creaStatus);
+    const canSwitchMode = Boolean(isProducer && isAgronomist && isActiveCrea);
 
     const switchMode = async (nextMode: ActiveMode) => {
         if (!user?.id) throw new Error('Usuário não autenticado.');
-        if (nextMode === 'AGRONOMO' && !(isAgronomist && creaStatus === 'VERIFIED')) {
-            throw new Error('Modo Agrônomo requer perfil agrônomo verificado.');
+        if (nextMode === 'AGRONOMO' && !(isAgronomist && isActiveCrea)) {
+            throw new Error('Modo Agrônomo requer registro CREA autodeclarado ou conferido.');
         }
         if (nextMode === 'PRODUTOR' && !isProducer) {
             throw new Error('Modo Produtor requer perfil produtor ativo.');

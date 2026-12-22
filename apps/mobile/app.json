@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "AgroGB Mobile",
-    "version": "1.0.0",
+    "version": "1.2.1",
     "slug": "agrogb-mobile",
     "scheme": "agrogb",
     "orientation": "portrait",
@@ -25,18 +25,21 @@
       }
     },
     "android": {
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#10B981"
       },
       "allowBackup": false,
       "package": "com.agrogb.mobile",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
+      ],
       "permissions": [
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.DETECT_SCREEN_CAPTURE",
@@ -62,8 +65,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Permitir acesso à câmera para fotos do plano de adubação.",
-          "microphonePermission": "Permitir acesso ao microfone para vídeos."
+          "cameraPermission": "Permitir acesso à câmera para fotos de monitoramento, rótulos e leitura de códigos.",
+          "recordAudioAndroid": false
         }
       ],
       [
@@ -92,7 +95,8 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Permitir que o AgroGB acesse sua localização para previsão do clima nas fazendas."
+          "locationWhenInUsePermission": "Permitir que o AgroGB acesse sua localização durante o uso para previsão do clima nas fazendas.",
+          "isAndroidBackgroundLocationEnabled": false
         }
       ]
     ],

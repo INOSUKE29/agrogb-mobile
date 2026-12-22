@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, shell } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
@@ -50,11 +50,31 @@ function createWindow() {
     }
   }
 
-  // Intercepta clique no botão "Tentar Recarregar" da tela de erro do Electron
+  // Hardening H4: bloqueia navegação externa dentro da janela do Electron e abre links https no navegador do sistema
+  const isAllowedInternalUrl = (targetUrl: string) => {
+    if (targetUrl.startsWith('file://') || targetUrl.startsWith('data:text/html')) return true
+    if (VITE_DEV_SERVER_URL && targetUrl.startsWith(VITE_DEV_SERVER_URL)) return true
+    return false
+  }
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//i.test(url)) {
+      void shell.openExternal(url)
+    }
+    return { action: 'deny' }
+  })
+
   win.webContents.on('will-navigate', (event, url) => {
     if (url === 'agrogb://reload') {
       event.preventDefault()
       loadApp()
+      return
+    }
+    if (!isAllowedInternalUrl(url)) {
+      event.preventDefault()
+      if (/^https:\/\//i.test(url)) {
+        void shell.openExternal(url)
+      }
     }
   })
 
