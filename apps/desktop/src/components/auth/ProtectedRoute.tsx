@@ -9,6 +9,8 @@ type ProtectedRouteProps = {
   blockFinancialForAgronomo?: boolean;
 };
 
+const PRODUCER_ROLES = new Set(['PRODUTOR', 'AGRICULTOR', 'CLIENTE']);
+
 export function ProtectedRoute({
   children,
   allowedRoles,
@@ -42,7 +44,11 @@ export function ProtectedRoute({
 
   if (allowedRoles && allowedRoles.length > 0 && !isAdmin) {
     const allowedSet = new Set(allowedRoles.map((r) => r.toUpperCase()));
-    if (!allowedSet.has(normalizedRole)) {
+    const allowsProducer = Array.from(PRODUCER_ROLES).some((r) => allowedSet.has(r));
+    const isAllowed =
+      allowedSet.has(normalizedRole) ||
+      (PRODUCER_ROLES.has(normalizedRole) && allowsProducer);
+    if (!isAllowed) {
       return <Navigate to="/dashboard" replace />;
     }
   }

@@ -119,7 +119,7 @@ export default function AgroDashboard() {
                 const { data: clientesData } = await supabase
                     .from('profiles')
                     .select('id, full_name, farm_name')
-                    .eq('role', 'CLIENTE')
+                    .in('role', ['CLIENTE', 'AGRICULTOR', 'PRODUTOR'])
                     .limit(5);
 
                 if (clientesData) {

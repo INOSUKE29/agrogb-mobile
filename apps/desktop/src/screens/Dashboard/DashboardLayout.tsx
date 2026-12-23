@@ -114,7 +114,7 @@ export default function DashboardLayout() {
             } else if (contextRole) {
                 // Fallback para role do profile caso as permissões granulares não estejam configuradas
                 const upperRole = contextRole.toUpperCase();
-                if (upperRole === 'CLIENTE' || upperRole === 'AGRICULTOR') {
+                if (upperRole === 'CLIENTE' || upperRole === 'AGRICULTOR' || upperRole === 'PRODUTOR') {
                     setRealRole('CLIENTE');
                     setSimulatedRole('CLIENTE');
                     if (location.pathname === '/dashboard') navigate('/dashboard/cliente');

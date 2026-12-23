@@ -26,7 +26,7 @@ import {
 import logo from '../../assets/logo.png';
 import logoOficial from '../../assets/logo_oficial.png';
 
-const ALLOWED_ROLES = new Set(['ADMIN', 'AGRONOMO', 'CLIENTE', 'AGRICULTOR']);
+const ALLOWED_ROLES = new Set(['ADMIN', 'AGRONOMO', 'CLIENTE', 'AGRICULTOR', 'PRODUTOR']);
 const REMEMBER_EMAIL_KEY = 'agrogb_remembered_email';
 
 type AuthMode = 'login' | 'signup' | 'forgot';

@@ -63,6 +63,7 @@ const roleStyle: Record<string, string> = {
     ADMIN:    'bg-purple-500/20 text-purple-400 border-purple-500/30',
     AGRONOMO: 'bg-green-500/20  text-green-400  border-green-500/30',
     AGRICULTOR:'bg-yellow-500/20 text-yellow-400 border-yellow-500/30',
+    PRODUTOR: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30',
     CLIENTE:  'bg-blue-500/20 text-blue-400 border-blue-500/30',
 };
 
@@ -186,7 +187,13 @@ export default function UsersScreen() {
         }
 
         // Filtros avançados
-        if (filterRole) result = result.filter(p => p.role?.toUpperCase() === filterRole);
+        if (filterRole) {
+            result = result.filter((p) => {
+                const r = p.role?.toUpperCase() || '';
+                if (filterRole === 'CLIENTE') return ['CLIENTE', 'AGRICULTOR', 'PRODUTOR'].includes(r);
+                return r === filterRole;
+            });
+        }
         if (filterStatus) result = result.filter(p => p.status === filterStatus);
         if (filterPlan) result = result.filter(p => p.plan_type === filterPlan);
 
@@ -755,6 +762,7 @@ export default function UsersScreen() {
                                                 onChange={val => updateRole(selectedUser.id, val)}
                                                 options={[
                                                     { label: 'Agricultor / Cliente', value: 'CLIENTE' },
+                                                    { label: 'Produtor', value: 'PRODUTOR' },
                                                     { label: 'Agrônomo', value: 'AGRONOMO' },
                                                     { label: 'Administrador', value: 'ADMIN' }
                                                 ]}
