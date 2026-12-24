@@ -67,67 +67,124 @@ export default function BibliotecaFormScreen({ navigation }) {
             }
 
             const uuid = uuidv4();
+            const submissionId = uuidv4();
             const now = new Date().toISOString();
             const cleanCategoria = formData.tipo.trim().toUpperCase();
             const cleanFabricante = formData.fabricante.trim().toUpperCase();
             const cleanPrincipio = formData.principio_ativo.trim().toUpperCase();
+            const cleanDose = formData.dose_padrao.trim();
 
-            // 2. Tenta enviar imediatamente para a fila de aprovação do Admin no Supabase
-            let syncedOnline = false;
+            let userId = null;
             if (supabase) {
                 try {
-                    const { error: supaErr } = await supabase.from('v2_produtos').insert([{
-                        id: uuid,
-                        nome: cleanNome,
-                        categoria: cleanCategoria,
-                        fabricante: cleanFabricante,
-                        dose_padrao: formData.dose_padrao.trim(),
-                        principio_ativo: cleanPrincipio,
-                        status_aprovacao: 'PENDENTE_GLOBAL',
-                        is_global: false,
-                    }]);
-                    if (!supaErr) syncedOnline = true;
+                    const { data: authData } = await supabase.auth.getUser();
+                    userId = authData?.user?.id || null;
                 } catch {
-                    syncedOnline = false;
+                    userId = null;
                 }
             }
 
-            // 3. Persistência Offline-First no SQLite local
+            // 2. Decisão #1/#2: caderno local fica em v2_produtos (LOCAL) e fila vai para global_library_submissions
+            let syncedLocalOnline = false;
+            let syncedSubmissionOnline = false;
+            if (supabase && userId) {
+                try {
+                    const { error: prodErr } = await supabase.from('v2_produtos').insert([{
+                        id: uuid,
+                        user_id: userId,
+                        nome: cleanNome,
+                        categoria: cleanCategoria,
+                        unidade_medida: 'UN',
+                        fabricante: cleanFabricante || null,
+                        dose_recomendada: cleanDose || null,
+                        principio_ativo: cleanPrincipio || null,
+                        status_aprovacao: 'LOCAL',
+                        is_global: false,
+                    }]);
+                    if (!prodErr) {
+                        syncedLocalOnline = true;
+                        const { error: subErr } = await supabase.from('global_library_submissions').insert([{
+                            id: submissionId,
+                            user_id: userId,
+                            produto_id: uuid,
+                            nome: cleanNome,
+                            categoria: cleanCategoria,
+                            unidade_medida: 'UN',
+                            fabricante: cleanFabricante || null,
+                            dose_recomendada: cleanDose || null,
+                            principio_ativo: cleanPrincipio || null,
+                            status: 'PENDENTE_GLOBAL',
+                        }]);
+                        if (!subErr) syncedSubmissionOnline = true;
+                    }
+                } catch {
+                    syncedLocalOnline = false;
+                    syncedSubmissionOnline = false;
+                }
+            }
+
+            // 3. Persistência Offline-First no SQLite local com colunas reais de database.js
             await executeQuery(
                 `INSERT INTO v2_produtos (
-                    id, nome, categoria, fabricante, dose_padrao, principio_ativo,
-                    status_curadoria, created_at, sync_status, is_deleted
-                ) VALUES (?, ?, ?, ?, ?, ?, 'PENDENTE_GLOBAL', ?, ?, 0)`,
+                    id, nome, categoria, unidade_medida, fabricante, dose_recomendada, principio_ativo,
+                    user_id, is_global, status_aprovacao, created_at, last_updated, sync_status, is_deleted
+                ) VALUES (?, ?, ?, 'UN', ?, ?, ?, ?, 0, 'LOCAL', ?, ?, ?, 0)`,
                 [
                     uuid,
                     cleanNome,
                     cleanCategoria,
                     cleanFabricante,
-                    formData.dose_padrao.trim(),
+                    cleanDose,
                     cleanPrincipio,
+                    userId,
                     now,
-                    syncedOnline ? 'synced' : 'pending',
+                    now,
+                    syncedLocalOnline ? 1 : 0,
                 ]
             );
 
-            // 4. Se estava offline, enfileira no sync_outbox para enviar assim que voltar a internet
-            if (!syncedOnline) {
-                const payload = JSON.stringify({
+            // 4. Se offline, enfileira produto local e submissão na fila global_library_submissions
+            if (!syncedLocalOnline) {
+                const localPayload = JSON.stringify({
                     id: uuid,
+                    user_id: userId,
                     nome: cleanNome,
                     categoria: cleanCategoria,
-                    fabricante: cleanFabricante,
-                    dose_padrao: formData.dose_padrao.trim(),
-                    principio_ativo: cleanPrincipio,
-                    status_aprovacao: 'PENDENTE_GLOBAL',
+                    unidade_medida: 'UN',
+                    fabricante: cleanFabricante || null,
+                    dose_recomendada: cleanDose || null,
+                    principio_ativo: cleanPrincipio || null,
+                    status_aprovacao: 'LOCAL',
                     is_global: false,
                 });
 
                 await executeQuery(
                     `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)`,
-                    [uuidv4(), 'v2_produtos', uuid, 'INSERT', payload, now]
+                    [uuidv4(), 'v2_produtos', uuid, 'INSERT', localPayload, now]
                 );
             }
+
+            if (!syncedSubmissionOnline) {
+                const subPayload = JSON.stringify({
+                    id: submissionId,
+                    user_id: userId,
+                    produto_id: uuid,
+                    nome: cleanNome,
+                    categoria: cleanCategoria,
+                    unidade_medida: 'UN',
+                    fabricante: cleanFabricante || null,
+                    dose_recomendada: cleanDose || null,
+                    principio_ativo: cleanPrincipio || null,
+                    status: 'PENDENTE_GLOBAL',
+                });
+
+                await executeQuery(
+                    `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)`,
+                    [uuidv4(), 'global_library_submissions', submissionId, 'INSERT', subPayload, now]
+                );
+            }
+
+            const syncedOnline = syncedLocalOnline && syncedSubmissionOnline;
 
             Alert.alert(
                 'Enviado para Aprovação',

@@ -459,6 +459,7 @@ const createTables = async () => {
                 dose_recomendada TEXT,
                 observacao TEXT,
                 user_id TEXT,
+                kb_product_id TEXT,
                 is_global INTEGER DEFAULT 0,
                 fator_conversao REAL DEFAULT 1,
                 status_aprovacao TEXT DEFAULT 'LOCAL',
@@ -876,6 +877,8 @@ const createTables = async () => {
         try { await executeQuery('ALTER TABLE cadastro ADD COLUMN vendavel INTEGER DEFAULT 1'); } catch(e) {}
         try { await executeQuery('ALTER TABLE cadastro ADD COLUMN fator_conversao REAL DEFAULT 1'); } catch(e) {}
         try { await executeQuery('ALTER TABLE cadastro ADD COLUMN status_curadoria TEXT DEFAULT "APROVADO"'); } catch(e) {}
+        // MIGRATION: v2_produtos -> kb_products (Fatia 7 Decisão #1)
+        try { await executeQuery('ALTER TABLE v2_produtos ADD COLUMN kb_product_id TEXT'); } catch(e) {}
 
         // MIGRATION: Compras (v4.0 e v7.1)
         try { await executeQuery('ALTER TABLE compras ADD COLUMN fornecedor_uuid TEXT'); } catch(e) {}

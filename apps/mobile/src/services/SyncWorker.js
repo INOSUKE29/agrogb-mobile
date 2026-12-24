@@ -26,6 +26,7 @@ const BOOLEAN_IS_DELETED_TABLES = new Set(SHARED_BOOLEAN_IS_DELETED_TABLES);
 // Tabelas V2/Financeiras cuja chave primária no Supabase e no SQLite é `id` em vez de `uuid`
 export const ID_PRIMARY_KEY_TABLES = new Set([
     'v2_produtos',
+    'global_library_submissions',
     'v2_custos',
     'financial_accounts',
     'financial_installments',
@@ -48,6 +49,7 @@ export const USER_ID_OWNER_TABLES = new Set([
     'v2_notifications',
     'v2_plantios',
     'v2_produtos',
+    'global_library_submissions',
     'v2_talhoes',
     'v2_vendas',
     'vendas',

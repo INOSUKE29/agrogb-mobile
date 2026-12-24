@@ -10,12 +10,16 @@ import SearchableSelect from '../../components/common/SearchableSelect';
 
 interface ApprovalItem {
     id: string;
+    user_id?: string | null;
+    produto_id?: string | null;
     nome?: string | null;
     categoria?: string | null;
+    unidade_medida?: string | null;
     fabricante?: string | null;
     principio_ativo?: string | null;
+    dose_recomendada?: string | null;
     observacao?: string | null;
-    produto_id?: string | null;
+    status?: string | null;
 }
 
 interface KbCropItem {
@@ -101,8 +105,12 @@ export default function AdminCatalogScreen() {
     const fetchDados = useCallback(async () => {
         setLoading(true);
         try {
-            // SEMPRE busca aprovações pendentes para exibir o contador corretamente na aba
-            const { data: approvalsData, error: appError } = await supabase.from('v2_produtos').select('*').eq('status_aprovacao', 'PENDENTE_GLOBAL').order('created_at', { ascending: false });
+            // SEMPRE busca aprovações pendentes em global_library_submissions (Decisão #2)
+            const { data: approvalsData, error: appError } = await supabase
+                .from('global_library_submissions')
+                .select('*')
+                .eq('status', 'PENDENTE_GLOBAL')
+                .order('created_at', { ascending: false });
             if (appError) {
                 console.error('Erro na query de pendentes:', appError);
                 toast.error('Erro ao carregar aprovações pendentes: ' + appError.message);
@@ -124,12 +132,12 @@ export default function AdminCatalogScreen() {
                 if (dData) setDiseases(dData as KbDiseaseItem[]);
             } 
             else if (activeTab === 'RESULTADOS') {
-                // Traz os resultados e os nomes dos tratamentos e problemas via Foreign Key
+                // Traz os resultados e os nomes dos tratamentos e problemas via Foreign Keys explícitas (Decisão #6)
                 const { data, error } = await supabase.from('kb_outcomes').select(`
                     id, control_percentage, evaluation_days,
                     treatment:kb_products!treatment_id(name),
-                    problem_pest:kb_pests!problem_id(common_name),
-                    problem_disease:kb_diseases!problem_id(name)
+                    problem_pest:kb_pests!problem_pest_id(common_name),
+                    problem_disease:kb_diseases!problem_disease_id(name)
                 `).order('created_at', { ascending: false });
                 if (!error && data) setOutcomes(data as unknown as KbOutcomeItem[]);
 
@@ -217,19 +225,15 @@ export default function AdminCatalogScreen() {
                     return toast.error(`"${existingKb[0].name}" já existe na Biblioteca Global.`);
                 }
 
-                await supabase.from('v2_produtos').insert([{
-                    nome: cleanName.toUpperCase(),
-                    categoria: (newItemCategory || 'INSUMO').toUpperCase(),
-                    fabricante: newItemFabricante.trim().toUpperCase(),
-                    principio_ativo: newItemPrincipio.trim().toUpperCase(),
-                    is_global: true,
-                    status_aprovacao: 'APROVADO'
-                }]).select();
-
+                // Decisão #1: kb_products é a fonte canônica para itens GLOBAL (não duplicar em v2_produtos)
                 const { error: error2 } = await supabase.from('kb_products').insert([{
                     name: cleanName.toUpperCase(),
                     category: (newItemCategory || 'INSUMO').toUpperCase(),
-                    scope: 'GLOBAL'
+                    manufacturer: newItemFabricante.trim().toUpperCase() || null,
+                    principio_ativo: newItemPrincipio.trim().toUpperCase() || null,
+                    status_verificacao: 'APROVADO_MANUAL',
+                    fonte: 'CADASTRO_ADMIN',
+                    scope: 'GLOBAL',
                 }]);
                 if (error2) throw error2;
 
@@ -248,9 +252,13 @@ export default function AdminCatalogScreen() {
             } 
             else if (activeTab === 'RESULTADOS') {
                 if (!selectedProductA || !selectedProblem || !controlPercentage) return toast.error('Preencha os campos!');
+                const isPest = pests.some((p) => p.id === selectedProblem);
                 const { error } = await supabase.from('kb_outcomes').insert([{ 
                     treatment_id: selectedProductA,
                     problem_id: selectedProblem,
+                    problem_entity: isPest ? 'PEST' : 'DISEASE',
+                    problem_pest_id: isPest ? selectedProblem : null,
+                    problem_disease_id: isPest ? null : selectedProblem,
                     control_percentage: Number(controlPercentage),
                     owner_id: user?.id,
                     scope: 'GLOBAL' // Global como teste, mas poderia ser AGRONOMO
@@ -309,24 +317,57 @@ export default function AdminCatalogScreen() {
     const handleApprove = async (item: ApprovalItem) => {
         try {
             const cleanName = String(item.nome || '').trim().toUpperCase();
-            await supabase
-                .from('v2_produtos')
-                .update({ nome: cleanName, status_aprovacao: 'APROVADO', is_global: true })
-                .eq('id', item.id);
+            const now = new Date().toISOString();
 
-            // Verifica se já existe na Biblioteca Global kb_products para evitar duplicatas
+            // Decisão #1: kb_products é a única fonte canônica GLOBAL
             const { data: existingKb } = await supabase
                 .from('kb_products')
                 .select('id')
+                .eq('scope', 'GLOBAL')
                 .ilike('name', cleanName)
                 .limit(1);
 
-            if (!existingKb || existingKb.length === 0) {
-                await supabase.from('kb_products').insert([{
-                    name: cleanName,
-                    category: item.categoria || 'INSUMO',
-                    scope: 'GLOBAL'
-                }]);
+            let kbProductId: string | null = existingKb && existingKb.length > 0 ? String(existingKb[0].id) : null;
+
+            if (!kbProductId) {
+                const { data: insertedKb, error: kbErr } = await supabase
+                    .from('kb_products')
+                    .insert([{
+                        name: cleanName,
+                        category: String(item.categoria || 'INSUMO').toUpperCase(),
+                        manufacturer: item.fabricante || null,
+                        principio_ativo: item.principio_ativo || null,
+                        recommended_dose: item.dose_recomendada || null,
+                        notes: item.observacao || null,
+                        status_verificacao: 'APROVADO_MANUAL',
+                        fonte: 'APROVACAO_ADMIN',
+                        scope: 'GLOBAL',
+                        atualizado_em: now,
+                    }])
+                    .select('id')
+                    .single();
+                if (kbErr) throw kbErr;
+                kbProductId = insertedKb?.id ? String(insertedKb.id) : null;
+            }
+
+            // Decisão #2: status da aprovação vive em global_library_submissions
+            const { error: subErr } = await supabase
+                .from('global_library_submissions')
+                .update({
+                    status: 'APROVADO',
+                    reviewed_by: user?.id || null,
+                    review_date: now,
+                    updated_at: now,
+                })
+                .eq('id', item.id);
+            if (subErr) throw subErr;
+
+            // Apenas vincula FK opcional kb_product_id sem sobrescrever o caderno local do usuário
+            if (item.produto_id && kbProductId) {
+                await supabase
+                    .from('v2_produtos')
+                    .update({ kb_product_id: kbProductId })
+                    .eq('id', item.produto_id);
             }
 
             toast.success('Produto aprovado e liberado na Biblioteca Global para todos!');
@@ -338,8 +379,18 @@ export default function AdminCatalogScreen() {
 
     const handleReject = async (item: ApprovalItem) => {
         try {
-            await supabase.from('v2_produtos').update({ status_aprovacao: 'LOCAL', is_global: false }).eq('id', item.id);
-            toast.success('Produto rejeitado e retornado para uso apenas local.');
+            const now = new Date().toISOString();
+            const { error } = await supabase
+                .from('global_library_submissions')
+                .update({
+                    status: 'REJEITADO',
+                    reviewed_by: user?.id || null,
+                    review_date: now,
+                    updated_at: now,
+                })
+                .eq('id', item.id);
+            if (error) throw error;
+            toast.success('Submissão rejeitada. O caderno local do usuário não foi alterado.');
             fetchDados();
         } catch {
             toast.error('Erro ao rejeitar produto.');
@@ -884,25 +935,17 @@ export default function AdminCatalogScreen() {
                                 <button 
                                     onClick={async () => {
                                         try {
-                                            await supabase.from('global_library_submissions').update({
+                                            const { error } = await supabase.from('global_library_submissions').update({
                                                 nome: editingApproval.nome,
                                                 categoria: editingApproval.categoria,
                                                 fabricante: editingApproval.fabricante,
                                                 principio_ativo: editingApproval.principio_ativo,
-                                                observacao: editingApproval.observacao
+                                                observacao: editingApproval.observacao,
+                                                updated_at: new Date().toISOString(),
                                             }).eq('id', editingApproval.id);
+                                            if (error) throw error;
                                             
-                                            if (editingApproval.produto_id) {
-                                                await supabase.from('v2_produtos').update({
-                                                    nome: editingApproval.nome,
-                                                    categoria: editingApproval.categoria,
-                                                    fabricante: editingApproval.fabricante,
-                                                    principio_ativo: editingApproval.principio_ativo,
-                                                    observacao: editingApproval.observacao
-                                                }).eq('id', editingApproval.produto_id);
-                                            }
-                                            
-                                            toast.success('Sugestão ajustada! Você já pode aprová-la.');
+                                            toast.success('Sugestão ajustada na fila! O caderno local não foi alterado.');
                                             setEditingApproval(null);
                                             fetchDados();
                                         } catch {

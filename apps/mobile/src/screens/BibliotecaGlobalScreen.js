@@ -45,21 +45,24 @@ export default function BibliotecaGlobalScreen({ navigation }) {
             try {
                 await executeQuery(
                     `INSERT OR REPLACE INTO v2_produtos (
-                        id, nome, categoria, fabricante, dose_padrao, principio_ativo,
-                        status_curadoria, created_at, sync_status, is_deleted
-                    ) VALUES (?, ?, ?, ?, ?, ?, 'APROVADO', ?, 'synced', 0)`,
+                        id, nome, categoria, unidade_medida, fabricante, dose_recomendada, principio_ativo,
+                        kb_product_id, is_global, status_aprovacao, created_at, last_updated, sync_status, is_deleted
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'APROVADO', ?, ?, 1, 0)`,
                     [
                         item.id,
                         item.nome,
                         item.categoria || 'INSUMO',
+                        item.unidade_medida || 'UN',
                         item.fabricante || '',
-                        item.dose_padrao || '',
+                        item.dose_recomendada || item.dose_padrao || '',
                         item.principio_ativo || '',
+                        item.kb_product_id || null,
                         item.created_at || now,
+                        now,
                     ]
                 );
             } catch {
-                // Silencioso caso alguma coluna opcional divirja em versões antigas do SQLite
+                // Fallback seguro caso o banco local ainda não possua kb_product_id
             }
         }
     };
@@ -71,45 +74,17 @@ export default function BibliotecaGlobalScreen({ navigation }) {
 
             const byKey = new Map();
 
-            // 1. Busca itens globais aprovados no Supabase (v2_produtos + kb_products)
+            // 1. Busca fonte canônica GLOBAL (kb_products — Decisão #1)
             try {
                 const supabase = getSupabase();
                 if (supabase) {
-                    const [v2Res, kbRes] = await Promise.all([
-                        supabase
-                            .from('v2_produtos')
-                            .select('id, nome, categoria, fabricante, dose_padrao, principio_ativo, status_aprovacao, is_global, created_at')
-                            .or('is_global.eq.true,status_aprovacao.eq.APROVADO')
-                            .order('nome', { ascending: true }),
-                        supabase
-                            .from('kb_products')
-                            .select('id, name, category, created_at')
-                            .eq('scope', 'GLOBAL')
-                            .order('name', { ascending: true }),
-                    ]);
+                    const kbRes = await supabase
+                        .from('kb_products')
+                        .select('id, name, category, manufacturer, principio_ativo, recommended_dose, nr_registro, status_verificacao, fonte, created_at')
+                        .eq('scope', 'GLOBAL')
+                        .order('name', { ascending: true });
 
                     const remoteApproved = [];
-
-                    if (!v2Res.error && Array.isArray(v2Res.data)) {
-                        for (const row of v2Res.data) {
-                            const key = normalizeName(row.nome);
-                            if (!key) continue;
-                            const mapped = {
-                                id: String(row.id),
-                                uuid: String(row.id),
-                                nome: String(row.nome).trim(),
-                                tipo: row.categoria || 'INSUMO',
-                                categoria: row.categoria || 'INSUMO',
-                                fabricante: row.fabricante || '',
-                                principio_ativo: row.principio_ativo || '',
-                                dose_padrao: row.dose_padrao || '',
-                                status_curadoria: 'APROVADO',
-                                created_at: row.created_at,
-                            };
-                            byKey.set(key, mapped);
-                            remoteApproved.push(mapped);
-                        }
-                    }
 
                     if (!kbRes.error && Array.isArray(kbRes.data)) {
                         for (const row of kbRes.data) {
@@ -118,12 +93,18 @@ export default function BibliotecaGlobalScreen({ navigation }) {
                             const mapped = {
                                 id: String(row.id),
                                 uuid: String(row.id),
+                                kb_product_id: String(row.id),
                                 nome: String(row.name).trim(),
                                 tipo: row.category || 'INSUMO',
                                 categoria: row.category || 'INSUMO',
-                                fabricante: '',
-                                principio_ativo: '',
-                                dose_padrao: '',
+                                unidade_medida: 'UN',
+                                fabricante: row.manufacturer || '',
+                                principio_ativo: row.principio_ativo || '',
+                                dose_recomendada: row.recommended_dose || '',
+                                dose_padrao: row.recommended_dose || '',
+                                nr_registro: row.nr_registro || '',
+                                fonte: row.fonte || '',
+                                status_verificacao: row.status_verificacao || 'APROVADO',
                                 status_curadoria: 'APROVADO',
                                 created_at: row.created_at,
                             };
@@ -157,8 +138,9 @@ export default function BibliotecaGlobalScreen({ navigation }) {
                         categoria: row.categoria || row.tipo || 'INSUMO',
                         fabricante: row.fabricante || '',
                         principio_ativo: row.principio_ativo || '',
-                        dose_padrao: row.dose_padrao || '',
-                        status_curadoria: row.status_curadoria || 'APROVADO',
+                        dose_recomendada: row.dose_recomendada || row.dose_padrao || '',
+                        dose_padrao: row.dose_padrao || row.dose_recomendada || '',
+                        status_curadoria: row.status_curadoria || row.status_aprovacao || 'APROVADO',
                     });
                 }
             } catch {

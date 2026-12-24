@@ -207,7 +207,7 @@ export default function CadastroBasicoScreen() {
             user_id: userId,
             is_global: false,
             fator_conversao: parseFloat(fatorConversao) || 1,
-            status_aprovacao: sugerirGlobal ? 'PENDENTE_GLOBAL' : 'LOCAL'
+            status_aprovacao: 'LOCAL'
         };
 
         try {
@@ -232,8 +232,25 @@ export default function CadastroBasicoScreen() {
             }
             
             if (sugerirGlobal && produtoId && !editingId) {
-                // Ao sugerir, envia para a fila de aprovação (status_aprovacao = 'PENDENTE_GLOBAL')
-                // A inserção em v2_produtos com esse status já cuida disso.
+                // Decisão #2: fila de aprovação padronizada em global_library_submissions
+                const { error: subErr } = await supabase.from('global_library_submissions').insert([{
+                    user_id: userId,
+                    produto_id: produtoId,
+                    nome: payload.nome,
+                    categoria: payload.categoria,
+                    unidade_medida: payload.unidade_medida,
+                    fabricante: payload.fabricante || null,
+                    modo_aplicacao: payload.modo_aplicacao || null,
+                    composicao_npk: payload.composicao_npk || null,
+                    principio_ativo: payload.principio_ativo || null,
+                    dose_recomendada: payload.dose_recomendada || null,
+                    observacao: payload.observacao || null,
+                    status: 'PENDENTE_GLOBAL',
+                }]);
+                if (subErr) {
+                    console.error('Erro ao enviar sugestão para global_library_submissions:', subErr);
+                    toast.error('Item salvo localmente, mas houve erro ao enviar para a fila global.');
+                }
             }
 
             if (produtoId && categoria === 'PRODUTO_FINAL' && fichas.length > 0) {

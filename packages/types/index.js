@@ -44,6 +44,7 @@ const TABLE_NAMES = Object.freeze({
   ETAPAS_ADUBACAO: 'etapas_adubacao',
   EQUIPES: 'equipes',
   V2_PRODUTOS: 'v2_produtos',
+  GLOBAL_LIBRARY_SUBMISSIONS: 'global_library_submissions',
   V2_ESTOQUE_ATUAL: 'v2_estoque_atual',
   V2_ESTOQUE_MOVIMENTACOES: 'v2_estoque_movimentacoes',
   V2_ENCOMENDAS: 'v2_encomendas',
