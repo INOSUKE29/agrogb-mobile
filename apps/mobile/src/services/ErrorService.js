@@ -5,13 +5,24 @@ import * as FileSystem from 'expo-file-system';
 // Importação dinâmica/mockada para Web evitar avisos no console
 const captureScreen = Platform.OS === 'web' ? async () => null : require('react-native-view-shot').captureScreen;
 import { executeQuery } from '../database/database';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const escapeHtml = (value) =>
     String(value ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
+
+/**
+ * Remove PII comum (e-mails, CPFs, telefones e tokens JWT/Bearer) antes de logar ou exportar erros (LGPD Art. 6º e Art. 46).
+ */
+const redactSensitiveData = (input) => {
+    const raw = String(input ?? '');
+    return raw
+        .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]')
+        .replace(/eyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*/g, '[JWT_REDACTED]')
+        .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[EMAIL_REDACTED]')
+        .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '[CPF_REDACTED]');
+};
 
 /**
  * ErrorService - AgroGB Resilience Module 🛡️
@@ -23,8 +34,8 @@ export const ErrorService = {
      * Registra um erro no banco local e tenta capturar screenshot
      */
     logError: async (screen, error, stack = '') => {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        const errorStack = stack || (error instanceof Error ? error.stack : '');
+        const errorMessage = redactSensitiveData(error instanceof Error ? error.message : String(error));
+        const errorStack = redactSensitiveData(stack || (error instanceof Error ? error.stack : ''));
         const timestamp = new Date().toISOString();
 
         if (__DEV__) {
@@ -43,11 +54,10 @@ export const ErrorService = {
                 if (__DEV__) console.log("Erro ao capturar print:", e);
             }
 
-            // 2. Salva no banco local
-            const userId = await AsyncStorage.getItem('user_id');
+            // 2. Salva no banco local sem expor identificador pessoal direto (LGPD minimização)
             await executeQuery(
                 `INSERT INTO error_logs (usuario_id, tela, erro, stack, created_at, data) VALUES (?, ?, ?, ?, ?, ?)`,
-                [userId, screen, errorMessage, errorStack, timestamp, timestamp]
+                [null, screen, errorMessage, errorStack, timestamp, timestamp]
             );
 
             // 3. Notifica o usuário de forma amigável (Toast/Alert leve)
@@ -109,11 +119,11 @@ export const ErrorService = {
                     </div>
                     <div class="box">
                         <div class="label">Mensagem do Erro:</div>
-                        <div>${escapeHtml(errorText)}</div>
+                        <div>${escapeHtml(redactSensitiveData(errorText))}</div>
                     </div>
                     <div class="label">Arquivo / Stack Trace:</div>
-                    <pre>${escapeHtml(stackText)}</pre>
-                    ${componentStack ? `<div class="label" style="margin-top:16px;">Component Stack:</div><pre>${escapeHtml(componentStack)}</pre>` : ''}
+                    <pre>${escapeHtml(redactSensitiveData(stackText))}</pre>
+                    ${componentStack ? `<div class="label" style="margin-top:16px;">Component Stack:</div><pre>${escapeHtml(redactSensitiveData(componentStack))}</pre>` : ''}
                 </body>
                 </html>`;
 
@@ -172,8 +182,8 @@ export const ErrorService = {
 
             const reportBody = `--- RELATÓRIO DE ERRO AGROGB ---
 Data: ${new Date().toISOString()}
-Erro: ${errorText}
-Stack: ${stackText.substring(0, 1500)}
+Erro: ${redactSensitiveData(errorText)}
+Stack: ${redactSensitiveData(stackText).substring(0, 1500)}
 -------------------------------`;
 
             // Utilizar Share Nativo em vez do Expo Sharing com imagem, 
@@ -205,7 +215,7 @@ Stack: ${stackText.substring(0, 1500)}
                 }
             }
 
-            const mensagem = `Olá Equipe de Suporte AgroGB! 👋\n\nEstou enfrentando um problema no aplicativo. Aqui está o código do erro para vocês analisarem:\n\n*Erro:* ${errorText}\n\nPor favor, podem me ajudar?`;
+            const mensagem = `Olá Equipe de Suporte AgroGB! 👋\n\nEstou enfrentando um problema no aplicativo. Aqui está o código do erro para vocês analisarem:\n\n*Erro:* ${redactSensitiveData(errorText)}\n\nPor favor, podem me ajudar?`;
             
             // Número fictício do suporte (pode ser alterado depois)
             const numeroSuporte = "5511999999999"; 

@@ -21,7 +21,16 @@ export default class ErrorBoundary extends React.Component {
 
     handleRestart = async () => {
         try {
-            await AsyncStorage.multiRemove(['@user_session', '@user_profile', '@menu_config']);
+            await AsyncStorage.multiRemove([
+                'user_session',
+                '@user_session',
+                '@user_profile',
+                '@menu_config',
+                'user_id',
+                '@weather_cache',
+                '@client_recommendations',
+                '@client_user_name',
+            ]);
             // Tenta Updates, fallback pra erro na UI
             if (Updates && Updates.reloadAsync) {
                 await Updates.reloadAsync();

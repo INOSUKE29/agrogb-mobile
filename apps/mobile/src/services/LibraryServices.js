@@ -6,14 +6,26 @@ import { v4 as uuidv4 } from 'uuid';
 // Helper for upper casing search/inputs to match the AgroGB DB constraints
 const up = (text) => text ? text.toString().toUpperCase().trim() : '';
 
-// Generic Local Storage Helper for Recents & Favorites
+// Generic Local Storage Helper for Recents & Favorites (com TTL de 7 dias — LGPD Art. 15-16)
+const STORAGE_LIST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
 const StorageHelper = {
     async getList(key) {
         try {
             const data = await AsyncStorage.getItem(key);
-            return data ? JSON.parse(data) : [];
+            if (!data) return [];
+            const parsed = JSON.parse(data);
+            if (Array.isArray(parsed)) return parsed;
+            if (parsed && Array.isArray(parsed.items)) {
+                if (Date.now() - Number(parsed.cachedAt || 0) > STORAGE_LIST_TTL_MS) {
+                    await AsyncStorage.removeItem(key).catch(() => {});
+                    return [];
+                }
+                return parsed.items;
+            }
+            return [];
         } catch (e) {
-            console.error(`Error reading ${key} from AsyncStorage:`, e);
+            console.error(`Error reading ${key} from AsyncStorage:`, e?.message || 'erro');
             return [];
         }
     },
@@ -25,10 +37,10 @@ const StorageHelper = {
             list = list.filter(i => i.uuid !== item.uuid);
             list.unshift(item);
             if (list.length > 8) list.pop(); // Cap at 8 items
-            await AsyncStorage.setItem(key, JSON.stringify(list));
+            await AsyncStorage.setItem(key, JSON.stringify({ items: list, cachedAt: Date.now() }));
             return list;
         } catch (e) {
-            console.error(`Error adding recent to ${key}:`, e);
+            console.error(`Error adding recent to ${key}:`, e?.message || 'erro');
             return [];
         }
     },
@@ -42,10 +54,10 @@ const StorageHelper = {
             } else {
                 list.push(item);
             }
-            await AsyncStorage.setItem(key, JSON.stringify(list));
+            await AsyncStorage.setItem(key, JSON.stringify({ items: list, cachedAt: Date.now() }));
             return list;
         } catch (e) {
-            console.error(`Error toggling favorite in ${key}:`, e);
+            console.error(`Error toggling favorite in ${key}:`, e?.message || 'erro');
             return [];
         }
     }

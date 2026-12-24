@@ -5,6 +5,8 @@ import { supabase } from '../../services/supabaseClient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
 
+const RECOMMENDATIONS_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24h TTL (LGPD Art. 15-16)
+
 export default function RecommendationsScreen() {
     const [recommendations, setRecommendations] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -14,9 +16,18 @@ export default function RecommendationsScreen() {
         try {
             if (!isRefreshing) setLoading(true);
 
-            // 1. Tentar Cache Local
+            // 1. Tentar Cache Local com TTL de 24h
             const cachedData = await AsyncStorage.getItem('@client_recommendations');
-            if (cachedData) setRecommendations(JSON.parse(cachedData));
+            if (cachedData) {
+                const parsed = JSON.parse(cachedData);
+                if (Array.isArray(parsed)) {
+                    setRecommendations(parsed);
+                } else if (parsed?.items && Date.now() - Number(parsed.cachedAt || 0) <= RECOMMENDATIONS_CACHE_TTL_MS) {
+                    setRecommendations(parsed.items);
+                } else {
+                    await AsyncStorage.removeItem('@client_recommendations').catch(() => {});
+                }
+            }
 
             // 2. Buscar da Nuvem
             const { data: sessionData } = await supabase.auth.getSession();
@@ -37,7 +48,7 @@ export default function RecommendationsScreen() {
                     status: r.status // 'PENDING' ou 'CONCLUIDO'
                 }));
                 setRecommendations(formattedRecs);
-                await AsyncStorage.setItem('@client_recommendations', JSON.stringify(formattedRecs));
+                await AsyncStorage.setItem('@client_recommendations', JSON.stringify({ items: formattedRecs, cachedAt: Date.now() }));
             }
 
         } catch (error) {

@@ -22,7 +22,16 @@ export default class ErrorBoundary extends React.Component {
     handleRestart = async () => {
         try {
             // CRITICAL FIX: Limpar sessão para evitar loop de erro
-            await AsyncStorage.multiRemove(['@user_session', '@user_profile', '@menu_config']);
+            await AsyncStorage.multiRemove([
+                'user_session',
+                '@user_session',
+                '@user_profile',
+                '@menu_config',
+                'user_id',
+                '@weather_cache',
+                '@client_recommendations',
+                '@client_user_name',
+            ]);
             await Updates.reloadAsync();
         } catch (e) {
             Alert.alert("Erro", "Falha ao reiniciar. Feche o app manualmente.");

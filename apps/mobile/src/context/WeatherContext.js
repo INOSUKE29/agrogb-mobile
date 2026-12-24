@@ -4,6 +4,24 @@ import { WeatherService } from '../services/weatherService.js';
 import { executeQuery } from '../database/database';
 
 const WeatherContext = createContext();
+const WEATHER_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6h TTL (LGPD Art. 15-16)
+
+const readValidWeatherCache = async () => {
+    const cached = await AsyncStorage.getItem('@weather_cache').catch(() => null);
+    if (!cached) return null;
+    try {
+        const parsed = JSON.parse(cached);
+        const savedAt = Number(parsed?.__cachedAt || 0);
+        if (savedAt > 0 && Date.now() - savedAt > WEATHER_CACHE_TTL_MS) {
+            await AsyncStorage.removeItem('@weather_cache').catch(() => {});
+            return null;
+        }
+        return parsed;
+    } catch {
+        await AsyncStorage.removeItem('@weather_cache').catch(() => {});
+        return null;
+    }
+};
 
 const resolveActivePropertyLabel = async () => {
     try {
@@ -48,10 +66,9 @@ export const WeatherProvider = ({ children }) => {
             if (!gpsCoords) {
                 setPermissionDenied(true);
                 setHasLocation(false);
-                // Se já existir leitura em cache offline com localização prévia, exibe claramente como cache
-                const cached = await AsyncStorage.getItem('@weather_cache').catch(() => null);
-                if (cached) {
-                    const parsed = JSON.parse(cached);
+                // Se já existir leitura em cache offline válida (TTL 6h), exibe claramente como cache
+                const parsed = await readValidWeatherCache();
+                if (parsed) {
                     setWeather({ ...parsed, isFromCache: true });
                 } else {
                     setWeather(null);
@@ -66,16 +83,15 @@ export const WeatherProvider = ({ children }) => {
             if (data) {
                 setWeather(data);
                 if (!data.isFromCache) {
-                    await AsyncStorage.setItem('@weather_cache', JSON.stringify(data)).catch(() => {});
+                    await AsyncStorage.setItem('@weather_cache', JSON.stringify({ ...data, __cachedAt: Date.now() })).catch(() => {});
                 }
             } else {
                 setError(true);
             }
         } catch {
             setError(true);
-            const cached = await AsyncStorage.getItem('@weather_cache').catch(() => null);
-            if (cached) {
-                const parsed = JSON.parse(cached);
+            const parsed = await readValidWeatherCache();
+            if (parsed) {
                 setWeather({ ...parsed, isFromCache: true });
             }
         } finally {

@@ -944,6 +944,9 @@ export default function SettingsScreen({ navigation }) {
                             <Text style={styles.modalDesc}>
                                 Selecione o formato desejado para exportar a base de dados local atual (Safras, Custos, Colheitas e Vendas).
                             </Text>
+                            <Text style={{ fontSize: 12, color: AGRO_COLORS.textSecondary, marginBottom: 12, lineHeight: 17 }}>
+                                Aviso LGPD: o arquivo exportado pode conter dados pessoais e comerciais (ex.: clientes, fornecedores e registros da fazenda). Armazene e compartilhe apenas com pessoas autorizadas.
+                            </Text>
                             <AgroButton title="Gerar Relatório PDF" icon="document-outline" onPress={() => handleExport('pdf')} />
                             <AgroButton title="Exportar para Excel (.XLSX)" variant="secondary" icon="grid-outline" onPress={() => handleExport('excel')} />
                         </ScrollView>

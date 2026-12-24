@@ -98,7 +98,7 @@ export function AuthProvider({ children }) {
             }
             await AuthService.logout();
         } catch (e) {
-            console.error(e);
+            console.error('[AuthContext] Erro no logout:', e?.message || 'erro interno');
         }
     }, []);
 

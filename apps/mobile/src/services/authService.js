@@ -8,44 +8,86 @@ import { getSupabase } from './supabase';
  * Fornece métodos unificados para login, logout, verificação de sessão e
  * fluxo de redefinição de senhas com suporte local (SQLite) e remoto (Supabase).
  */
+const PII_CACHE_KEYS = [
+    'user_session',
+    '@user_session',
+    '@user_profile',
+    'user_id',
+    '@weather_cache',
+    '@client_recommendations',
+    '@client_user_name',
+    'agrogb_remembered_email',
+    'agrogb_recents_clients',
+    'agrogb_favorites_clients',
+    'agrogb_recents_products',
+    'agrogb_favorites_products',
+    'agrogb_recents_talhoes',
+    'agrogb_favorites_talhoes',
+    'agrogb_recents_crops',
+    'agrogb_favorites_crops',
+    'agrogb_recents_recipes',
+    'agrogb_favorites_recipes',
+    'agrogb_recents_suppliers',
+    'agrogb_favorites_suppliers',
+    'agrogb_recents_cost_centers',
+    'agrogb_favorites_cost_centers',
+];
+
+const wipeLocalCaches = async () => {
+    await AsyncStorage.removeItem('user_session').catch(() => {});
+    if (typeof AsyncStorage.multiRemove === 'function') {
+        await AsyncStorage.multiRemove(PII_CACHE_KEYS).catch(() => {});
+    } else {
+        await Promise.all(PII_CACHE_KEYS.map((k) => AsyncStorage.removeItem(k).catch(() => {})));
+    }
+};
+
 export const AuthService = {
     /**
      * Verifica se existe uma sessão ativa
      */
     checkSession: async () => {
         try {
-            const sessionJson = await AsyncStorage.getItem('user_session');
+            const sessionJson =
+                (await SecureStore.getItemAsync('user_session').catch(() => null)) ||
+                (await AsyncStorage.getItem('user_session'));
             if (!sessionJson) return null;
             const session = JSON.parse(sessionJson);
-            
+
             return {
                 userId: session.id,
-                email: session.email || 'produtor@agrogb.com',
+                email: session.email || null,
                 usuario: session.usuario,
                 nivel: session.nivel
             };
         } catch (error) {
-            console.error('[AuthService] Erro ao checar sessão:', error);
+            console.error('[AuthService] Erro ao checar sessão:', error?.message || 'erro interno');
             return null;
         }
     },
 
     /**
-     * Encerra a sessão atual (Opção Nuclear: Destrói todos os caches)
+     * Encerra a sessão atual (Opção Nuclear: Destrói todos os caches e SQLite local)
      */
     logout: async () => {
         try {
-            await AsyncStorage.removeItem('user_session');
+            await wipeLocalCaches();
+            await SecureStore.deleteItemAsync('user_session').catch(() => {});
             await SecureStore.deleteItemAsync('agrogb_biometric_credentials').catch(() => {});
             await SecureStore.deleteItemAsync('@user_session').catch(() => {});
-            
+
+            const { clearLocalDatabaseForLogout } = require('../database/database');
+            if (typeof clearLocalDatabaseForLogout === 'function') {
+                await clearLocalDatabaseForLogout().catch(() => {});
+            }
+
             const supabase = getSupabase();
             if (supabase) {
                 await supabase.auth.signOut();
             }
             return true;
         } catch (error) {
-            console.error('[AuthService] Erro ao deslogar:', error);
+            console.error('[AuthService] Erro ao deslogar:', error?.message || 'erro interno');
             return false;
         }
     },
@@ -61,7 +103,7 @@ export const AuthService = {
             if (!supabase) throw new Error("Supabase não configurado.");
 
             const nowIso = consentMeta.acceptedAt || new Date().toISOString();
-            const docVersion = consentMeta.version || 'v1.0-2026-12-20';
+            const docVersion = consentMeta.version || 'v1.1-2026-12-24';
 
             // 1. Cria a conta no Auth enviando timestamp e versão do consentimento LGPD para a Trigger handle_new_user()
             const { data, error } = await supabase.auth.signUp({
@@ -97,7 +139,7 @@ export const AuthService = {
 
             return { success: true, user: data.user };
         } catch (error) {
-            console.error('[AuthService] Erro ao registrar:', error);
+            console.error('[AuthService] Erro ao registrar:', error?.message || 'erro interno');
             throw error;
         }
     },
@@ -182,7 +224,7 @@ export const AuthService = {
 
             return { success: true, session: sessionObj };
         } catch (error) {
-            console.error('[AuthService] Erro ao logar:', error);
+            console.error('[AuthService] Erro ao logar:', error?.message || 'erro interno');
             throw error;
         }
     },
@@ -197,74 +239,81 @@ export const AuthService = {
     },
 
     /**
-     * Solicita redefinição de senha por e-mail
+     * Solicita redefinição de senha por e-mail (mensagem neutra — evita enumeração de contas)
      */
     requestPasswordReset: async (email) => {
         try {
-            const emailClean = email.trim().toLowerCase();
-            
+            const emailClean = (email || '').trim().toLowerCase();
+            if (!emailClean || !emailClean.includes('@')) {
+                return { success: false, message: 'Informe um e-mail válido.' };
+            }
+
             const supabase = getSupabase();
             if (supabase) {
-                const { error } = await supabase.auth.resetPasswordForEmail(emailClean);
-                if (!error) return { success: true, message: 'Instruções enviadas para seu e-mail!' };
+                await supabase.auth.resetPasswordForEmail(emailClean);
             }
-            
-            const res = await executeQuery('SELECT * FROM usuarios WHERE email = ? AND is_deleted = 0', [emailClean]);
-            if (res.rows.length > 0) {
-                return { success: true, message: 'Código de redefinição enviado para seu e-mail!' };
-            }
-            
-            throw new Error('E-mail não cadastrado no sistema.');
+
+            return {
+                success: true,
+                message: 'Se o e-mail estiver cadastrado, enviaremos instruções de recuperação.'
+            };
         } catch (error) {
-            console.error('[AuthService] Erro ao recuperar senha:', error);
-            throw error;
+            console.error('[AuthService] Erro ao recuperar senha:', error?.message || 'erro interno');
+            return {
+                success: true,
+                message: 'Se o e-mail estiver cadastrado, enviaremos instruções de recuperação.'
+            };
         }
     },
 
     verifyResetToken: async (identifier, code) => {
         try {
             const cleanedCode = code ? code.trim() : '';
-            if (cleanedCode.length === 6) {
-                const supabase = getSupabase();
-                if (supabase) {
-                    const { data, error } = await supabase.auth.verifyOtp({
-                        email: identifier,
-                        token: cleanedCode,
-                        type: 'recovery'
-                    });
-                    if (error) {
-                        console.log('[AuthService] Erro OTP remoto. Tentando bypass local para ambiente de dev.', error);
-                        // Caso queiramos ser estritos, lançaríamos erro. 
-                        // Para evitar travamento se o usuário não configurou o Supabase, permitimos o fluxo local seguir.
-                    }
-                }
-                return { success: true, tokenId: identifier };
+            const cleanedIdentifier = (identifier || '').trim().toLowerCase();
+            if (cleanedCode.length !== 6) {
+                throw new Error('Código de verificação inválido.');
             }
-            throw new Error('Código de verificação inválido.');
+            const supabase = getSupabase();
+            if (!supabase) {
+                throw new Error('Serviço de autenticação indisponível. Conecte-se à internet.');
+            }
+            const { error } = await supabase.auth.verifyOtp({
+                email: cleanedIdentifier,
+                token: cleanedCode,
+                type: 'recovery'
+            });
+            if (error) {
+                throw new Error('Código de verificação inválido ou expirado.');
+            }
+            return { success: true, tokenId: cleanedIdentifier };
         } catch (error) {
-            console.error('[AuthService] Erro ao verificar código:', error);
+            console.error('[AuthService] Erro ao verificar código:', error?.message || 'erro interno');
             throw error;
         }
     },
 
     resetPassword: async (tokenId, password) => {
         try {
-            const passTrim = password.trim();
-            const supabase = getSupabase();
-            
-            // 1. Atualizar no Supabase (se logado via OTP recovery)
-            if (supabase) {
-                const { error } = await supabase.auth.updateUser({ password: passTrim });
-                if (error) {
-                    console.warn('[AuthService] Falha ao atualizar senha remota. Atualizando apenas localmente.', error);
-                }
+            const passTrim = (password || '').trim();
+            if (passTrim.length < 6) {
+                throw new Error('A senha deve ter pelo menos 6 caracteres.');
             }
-            
-            // 2. Atualizar no SQLite Local (Limpamos a senha local se houver)
+            const supabase = getSupabase();
+            if (!supabase) {
+                throw new Error('Serviço de autenticação indisponível. Conecte-se à internet.');
+            }
+
+            // 1. Atualizar no Supabase (sessão OTP recovery obrigatória)
+            const { error } = await supabase.auth.updateUser({ password: passTrim });
+            if (error) {
+                throw new Error('Não foi possível atualizar a senha. Solicite um novo código.');
+            }
+
+            // 2. Garante que nenhuma senha permaneça no SQLite local
             await executeQuery('UPDATE usuarios SET senha = NULL WHERE (email = ? OR usuario = ?) AND is_deleted = 0', [tokenId, tokenId]);
             return { success: true, message: 'Senha redefinida com sucesso!' };
         } catch (error) {
-            console.error('[AuthService] Erro ao atualizar senha:', error);
+            console.error('[AuthService] Erro ao atualizar senha:', error?.message || 'erro interno');
             throw error;
         }
     },
@@ -295,7 +344,8 @@ export const AuthService = {
         if (typeof clearLocalDatabaseForLogout === 'function') {
             await clearLocalDatabaseForLogout().catch(() => {});
         }
-        await AsyncStorage.removeItem('user_session').catch(() => {});
+        await wipeLocalCaches();
+        await SecureStore.deleteItemAsync('user_session').catch(() => {});
         await SecureStore.deleteItemAsync('agrogb_biometric_credentials').catch(() => {});
         await SecureStore.deleteItemAsync('@user_session').catch(() => {});
         await supabase.auth.signOut().catch(() => {});

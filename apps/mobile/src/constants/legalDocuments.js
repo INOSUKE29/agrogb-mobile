@@ -1,33 +1,41 @@
 /**
- * AgroGB Mobile — Textos Oficiais Offline/Online de Política de Privacidade e Termos de Uso (v1.0)
- * Cobre LGPD (Lei nº 13.709/2018), Resolução CD/ANPD nº 2/2022 (ATPP), Google Play Data Safety
- * e cláusula expressa de CREA 100% Autodeclarado.
+ * AgroGB Mobile — Textos Oficiais Offline/Online de Política de Privacidade e Termos de Uso (v1.1 — RASCUNHO)
+ * Cobre LGPD (Lei nº 13.709/2018), Resoluções CD/ANPD nº 2/2022 (ATPP), 15/2024 e 19/2024,
+ * Google Play Data Safety e cláusula expressa de CREA 100% Autodeclarado.
+ * Campos entre colchetes [...] dependem de preenchimento final e validação jurídica por advogado.
  */
 
-export const LEGAL_DOCUMENTS_VERSION = 'v1.0-2026-12-20';
+export const LEGAL_DOCUMENTS_VERSION = 'v1.1-2026-12-24';
 export const CONFEA_PUBLIC_SEARCH_URL = 'https://consultaprofissional.confea.org.br/';
 
-export const TERMS_OF_USE_TEXT = `TERMOS DE USO DO AGROGB (${LEGAL_DOCUMENTS_VERSION})
+export const TERMS_OF_USE_TEXT = `TERMOS DE USO DO AGROGB (${LEGAL_DOCUMENTS_VERSION} — RASCUNHO)
 
 1. NATUREZA DE FERRAMENTA DE GESTÃO RURAL
-O AgroGB é exclusivamente um software de organização, gestão rural e caderno de campo digital (Offline-First). O aplicativo não prescreve defensivos agrícolas, não substitui assistência técnica presencial e NÃO emite Receituário Agronômico oficial (que exige emissão própria pelo profissional habilitado nos sistemas legais competentes, com assinatura e ART conforme legislação vigente). Indicadores climáticos e ET0 Estimada possuem caráter estritamente informativo.
+O AgroGB é exclusivamente um software de organização, gestão rural e caderno de campo digital (Offline-First). O aplicativo não prescreve defensivos agrícolas, não substitui assistência técnica presencial e NÃO emite Receituário Agronômico oficial. Indicadores climáticos, Biblioteca Técnica e ET0 Estimada possuem caráter estritamente informativo.
 
 2. REGIME DE CREA 100% AUTODECLARADO
-O cadastro no Modo Agrônomo exige CPF válido, registro CREA/RNP em formato oficial, UF do conselho e declaração sob as penas da lei. O AgroGB não atua como órgão fiscalizador nem certifica a regularidade junto ao Sistema CONFEA/CREA. Todo perfil cadastrado nessa modalidade é exibido aos produtores de forma transparente como "CREA Autodeclarado", acompanhado de atalho para consulta pública no portal oficial do CONFEA. O declarante responde integral, civil, administrativa e criminalmente pela veracidade e regularidade ativa de seu registro.
+O cadastro no Modo Agrônomo exige CPF válido, registro CREA/RNP em formato oficial, UF do conselho e declaração sob as penas da lei. O AgroGB não atua como órgão fiscalizador nem certifica a regularidade junto ao Sistema CONFEA/CREA. Todo perfil cadastrado nessa modalidade é exibido aos produtores como "CREA Autodeclarado", acompanhado de atalho para consulta pública no portal oficial do CONFEA.
 
 3. USO OFFLINE E SINCRONIZAÇÃO
-O aplicativo permite lançamentos sem internet com sincronização automática posterior. Mantenha seus dados sincronizados periodicamente antes de trocar de aparelho ou desinstalar o aplicativo.`;
+O aplicativo permite lançamentos sem internet com sincronização automática posterior. Mantenha seus dados sincronizados periodicamente antes de trocar de aparelho ou desinstalar o aplicativo.
 
-export const PRIVACY_POLICY_TEXT = `POLÍTICA DE PRIVACIDADE DO AGROGB (${LEGAL_DOCUMENTS_VERSION})
+4. LEI APLICÁVEL E FORO
+Regido pelas leis brasileiras (LGPD nº 13.709/2018 e Marco Civil da Internet nº 12.965/2014). Foro eleito: [COMARCA / UF — PREENCHER], ressalvado o foro do consumidor quando aplicável.`;
 
-1. CONTROLADOR E ENQUADRAMENTO LGPD
-Em conformidade com a Lei nº 13.709/2018 (LGPD) e Resolução CD/ANPD nº 2/2022 (Agentes de Tratamento de Pequeno Porte — ATPP), o AgroGB trata dados cadastrais (nome, e-mail, telefone, CPF/CNPJ, município/UF e CREA autodeclarado) exclusivamente para autenticação, isolamento seguro por titular e funcionamento do caderno de campo.
+export const PRIVACY_POLICY_TEXT = `POLÍTICA DE PRIVACIDADE DO AGROGB (${LEGAL_DOCUMENTS_VERSION} — RASCUNHO)
 
-2. PERMISSÕES E SEGURANÇA
-• Câmera e Arquivos: usados apenas quando você registra fotos de monitoramento, lê códigos de barras/QR ou exporta relatórios. O AgroGB NÃO grava áudio nem acessa o microfone.
-• Localização (em uso): usada para carregar a previsão meteorológica local na Central Climática (Open-Meteo).
-• Biometria: processada apenas localmente pelo sistema do aparelho.
-• Sigilo Financeiro e Mídias Privadas: agrônomos vinculados não têm acesso aos dados financeiros do produtor (bloqueio via RLS), e fotos de monitoramento ficam em repositório privado acessível apenas por links temporários assinados.
+1. CONTROLADOR, ENCARREGADO E MAIORIDADE (18+)
+Controlador: [RAZÃO SOCIAL / CNPJ / ENDEREÇO — PREENCHER]. Em conformidade com a LGPD (Lei nº 13.709/2018) e Res. CD/ANPD nº 2/2022 (ATPP), o canal do Encarregado/Titular é [E-MAIL PRIVACIDADE/DPO — PREENCHER]. O aplicativo destina-se exclusivamente a maiores de 18 anos.
 
-3. DIREITOS DO TITULAR E EXCLUSÃO DE CONTA (ART. 18 LGPD)
-Não vendemos nem compartilhamos dados pessoais para fins publicitários. Você pode exportar seus relatórios ou EXCLUIR PERMANENTEMENTE SUA CONTA E DADOS a qualquer momento dentro do aplicativo em Configurações > Privacidade e Conta > Excluir Minha Conta (confirmando a palavra EXCLUIR).`;
+2. DADOS, BASES LEGAIS (ART. 7º) E PERMISSÕES
+• Conta, identificação, perfil CREA autodeclarado e caderno de campo: Execução de contrato (Art. 7º, V) e Obrigação legal (II).
+• Câmera e Arquivos: apenas para fotos de monitoramento, QR/códigos e relatórios. O AgroGB NÃO coleta áudio nem acessa o microfone, não usa SYSTEM_ALERT_WINDOW e não habilita ACCESS_MEDIA_LOCATION.
+• Localização (em uso): previsão climática local (Open-Meteo, sem envio de nome, CPF ou e-mail).
+• Biometria: processada apenas localmente pelo sistema operacional.
+• DETECT_SCREEN_CAPTURE: detecção de captura de tela para proteção de dados exibidos.
+
+3. OPERADORES, TRANSFERÊNCIA INTERNACIONAL (ART. 33) E SEGURANÇA
+Não vendemos dados para publicidade. Operadores: Supabase (nuvem/RLS/Storage privado), Open-Meteo (clima), Expo/EAS Updates (atualizações) e Google Play. Tokens/sessões ficam protegidos em SecureStore, com HTTPS/TLS, allowBackup desativado, redação de PII em logs, caches com TTL (6h clima, 24h recomendações, 7d recentes) e limpeza total no logout.
+
+4. RETENÇÃO, DIREITOS DO TITULAR E EXCLUSÃO (ART. 15–19)
+Dados ativos permanecem enquanto a conta existir; registros de aceite e tombstone anonimizado (SHA-256) até 5 anos para obrigação legal. Você pode exportar relatórios ou EXCLUIR PERMANENTEMENTE SUA CONTA em Configurações > Privacidade e Conta > Excluir Minha Conta (confirmando EXCLUIR). Prazo legal de resposta: até 15 dias.`;

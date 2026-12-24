@@ -49,3 +49,4 @@ apps/mobile/assets/logo_agrogb_oficial.svg
 apps/mobile/relatorio_validacao_*.txt
 .agents/agents/
 .agents/skills/
+.lgpd/
