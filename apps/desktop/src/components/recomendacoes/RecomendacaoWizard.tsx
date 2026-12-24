@@ -54,9 +54,9 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel: _
                 const agronomistService = new AgronomistService(supabase);
                 const links = await agronomistService.getLinkedClients();
                 if (links) {
-                    setClientes(links.map((c: { client_id: string; nome?: string; name?: string; email?: string }) => ({
+                    setClientes(links.map((c: { client_id: string; nome_completo?: string; nome?: string; name?: string; email?: string }) => ({
                         id: c.client_id,
-                        name: c.nome || c.name || c.email || 'Produtor Sem Nome'
+                        name: c.nome_completo || c.nome || c.name || c.email || 'Produtor Sem Nome'
                     })));
                 }
             } catch (err) {
