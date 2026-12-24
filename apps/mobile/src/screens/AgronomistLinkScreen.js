@@ -24,11 +24,12 @@ export default function AgronomistLinkScreen({ navigation }) {
     const loadData = async () => {
         setLoading(true);
         try {
+            const currentUserId = user?.id || user?.uuid;
             if (role === 'AGRONOMO') {
-                const myCode = await AgronomistService.getAgronomistCode(user.uuid);
+                const myCode = await AgronomistService.getAgronomistCode(currentUserId);
                 setAgronomistCode(myCode);
             }
-            const activeLinks = await AgronomistService.getActiveLinks(user.uuid, role);
+            const activeLinks = await AgronomistService.getActiveLinks(currentUserId, role);
             setLinks(activeLinks);
         } catch (e) {
             console.log('Erro ao carregar dados de vínculo:', e);
@@ -44,7 +45,7 @@ export default function AgronomistLinkScreen({ navigation }) {
 
         setConnecting(true);
         try {
-            const res = await AgronomistService.linkWithAgronomist(user.uuid, code.trim());
+            const res = await AgronomistService.linkWithAgronomist(user?.id || user?.uuid, code.trim());
             if (res.success) {
                 Alert.alert('🎉 Conectado!', 'Seu agrônomo agora tem acesso aos talhões para emitir recomendações técnicas.');
                 setCode('');

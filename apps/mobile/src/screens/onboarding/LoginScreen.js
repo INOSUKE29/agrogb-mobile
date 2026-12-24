@@ -9,7 +9,6 @@ export default function LoginScreen({ navigation, onLoginSuccess }) {
     const [senha, setSenha] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [logoTaps, setLogoTaps] = useState(0); // NOVO: Easter Egg ADM
     const fadeAnim = useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
@@ -48,16 +47,6 @@ export default function LoginScreen({ navigation, onLoginSuccess }) {
         }
     };
 
-    // NOVO: Lógica do Backdoor do ADM
-    const handleLogoTap = () => {
-        const newTaps = logoTaps + 1;
-        setLogoTaps(newTaps);
-        if (newTaps >= 7) {
-            setLogoTaps(0);
-            navigation.replace('AdminSelector');
-        }
-    };
-
     return (
         <View style={styles.container}>
             <LinearGradient
@@ -71,9 +60,9 @@ export default function LoginScreen({ navigation, onLoginSuccess }) {
                 <SafeAreaView style={{flex: 1}}>
                     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
                         <Animated.View style={[styles.brandArea, { opacity: fadeAnim }]}>
-                            <TouchableOpacity activeOpacity={0.8} onPress={handleLogoTap}>
+                            <View>
                                 <Image source={require('../../../assets/logo.png')} style={styles.logoImg} />
-                            </TouchableOpacity>
+                            </View>
                             <Text style={styles.brandTitle}>Agro<Text style={{color: '#4CAF50'}}>GB</Text></Text>
                             <Text style={styles.slogan}>INTELIGÊNCIA NO CAMPO</Text>
                         </Animated.View>

@@ -44,11 +44,14 @@ function ModuloEmPreparacao({ titulo, perfil, onLogout, colors, minTouchHeight }
     );
 }
 
-export default function HomeScreen({ navigation, ...props }) {
+export default function HomeScreen({ navigation, route, ...props }) {
     const { role, logout } = useAuth();
     const { colors, touchTarget } = useTheme();
     const minTouchHeight = touchTarget?.minHeight || 48;
-    const normalizedRole = String(role || '').trim().toUpperCase();
+    const baseRole = String(role || '').trim().toUpperCase();
+    const isAdminAccount = baseRole === 'ADMIN' || baseRole === 'ADM' || baseRole === 'ADMINISTRADOR';
+    const previewRole = isAdminAccount ? String(route?.params?.previewRole || '').trim().toUpperCase() : '';
+    const normalizedRole = previewRole || baseRole;
 
     useEffect(() => {
         if (normalizedRole === 'PENDENTE' || normalizedRole === 'PENDENTE_AGRONOMO') {

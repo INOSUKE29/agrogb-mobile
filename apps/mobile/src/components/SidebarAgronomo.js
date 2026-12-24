@@ -102,7 +102,7 @@ export default function SidebarAgronomo({ visible, onClose }) {
                             <>
                                 <Text style={styles.sectionTitle}>TÉCNICO & CAMPO</Text>
                                 <MenuItem icon="stats-chart" label="Meus Indicadores" screen="ConsultorDashboard" />
-                                <MenuItem icon="people-outline" label="Clientes" screen="Clientes" />
+                                <MenuItem icon="people-outline" label="Clientes" screen="AgronomistClients" />
                                 <MenuItem icon="home-outline" label="Propriedades" screen="Propriedades" />
                                 <MenuItem icon="map-outline" label="Áreas / Talhões" screen="TalhoesAgronomo" />
                                 <MenuItem icon="camera-outline" label="Monitoramento" screen="Monitoramento" />

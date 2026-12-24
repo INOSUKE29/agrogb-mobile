@@ -61,7 +61,7 @@ export default function CreateRecommendationScreen({ navigation }) {
 
     const loadClients = async () => {
         try {
-            const activeLinks = await AgronomistService.getActiveLinks(user.uuid, 'AGRONOMO');
+            const activeLinks = await AgronomistService.getActiveLinks(user?.id || user?.uuid, 'AGRONOMO');
             setClients(activeLinks);
         } catch (e) {
             console.log(e);
@@ -135,7 +135,7 @@ export default function CreateRecommendationScreen({ navigation }) {
                             <p><strong>Data de Emissão:</strong> ${new Date().toLocaleDateString('pt-BR')}</p>
                         </div>
                         <div class="info-block">
-                            <p><strong>Resp. Técnico:</strong> ${user.name || 'Engenheiro Agrônomo'}</p>
+                            <p><strong>Resp. Técnico:</strong> ${user?.nome_completo || user?.nome || user?.name || 'Engenheiro Agrônomo'}</p>
                             <p><strong>Método de Aplicação:</strong> Via ${activeTab}</p>
                         </div>
                     </div>
@@ -163,7 +163,7 @@ export default function CreateRecommendationScreen({ navigation }) {
                     </div>
                     <div class="footer">
                         <div class="signature-line"></div>
-                        <p class="footer-text"><strong>${user.name || 'Engenheiro Agrônomo'}</strong></p>
+                        <p class="footer-text"><strong>${user?.nome_completo || user?.nome || user?.name || 'Engenheiro Agrônomo'}</strong></p>
                         <p class="footer-text">Assinatura do Responsável</p>
                         <p class="watermark">Gerado digitalmente pelo sistema AgroGB</p>
                     </div>
@@ -200,7 +200,7 @@ export default function CreateRecommendationScreen({ navigation }) {
             }));
 
             const payload = {
-                agronomist_id: user.uuid,
+                agronomist_id: user?.id || user?.uuid,
                 client_id: selectedClient.client_id,
                 planting_id: selectedPlanting ? selectedPlanting.uuid : null,
                 recipe_type: activeTab,

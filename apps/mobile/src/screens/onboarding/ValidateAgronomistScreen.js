@@ -49,12 +49,11 @@ export default function ValidateAgronomistScreen({ navigation }) {
     };
 
     const handleValidate = () => {
-        const cleanToken = formatUpperInput(token).trim();
         const creaCheck = validateCrea(creaNumero, creaUf);
 
-        if (!creaCheck.isValid && cleanToken !== 'AGRO-PRO-2026') {
+        if (!creaCheck.isValid) {
             setErrors(creaCheck.errors);
-            const firstError = Object.values(creaCheck.errors)[0] || 'Informe um registro CREA válido (número e UF) ou um Token de Parceria.';
+            const firstError = Object.values(creaCheck.errors)[0] || 'Informe um registro CREA válido (número e UF).';
             Alert.alert('Credenciais inválidas', firstError);
             return;
         }
@@ -151,7 +150,7 @@ export default function ValidateAgronomistScreen({ navigation }) {
                                 <MaterialCommunityIcons name="key-variant" size={20} color="#1565C0" style={styles.icon} />
                                 <TextInput
                                     style={styles.input}
-                                    placeholder="EX.: AGRO-PRO-2026"
+                                    placeholder="Informe seu código de convite"
                                     placeholderTextColor="#64748B"
                                     autoCapitalize="characters"
                                     value={token}

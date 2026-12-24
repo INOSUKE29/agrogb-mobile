@@ -17,7 +17,7 @@ export default function AgronomistClientsScreen({ navigation }) {
     const loadFromLocalCache = async (agronomistUid) => {
         try {
             const res = await executeQuery(
-                'SELECT * FROM agronomist_clients_cache WHERE agronomist_id = ? OR agronomist_id IS NULL ORDER BY name ASC',
+                'SELECT * FROM agronomist_clients_cache WHERE agronomist_id = ? ORDER BY name ASC',
                 [agronomistUid || '']
             );
             const activeList = [];
@@ -155,16 +155,23 @@ export default function AgronomistClientsScreen({ navigation }) {
     useFocusEffect(useCallback(() => { loadData(); }, []));
 
     const handleAction = async (linkId, action) => {
+        if (action === 'accept') {
+            Alert.alert(
+                'Ativação pelo produtor',
+                'O vínculo fica ativo automaticamente quando o produtor aceita seu código de convite no aplicativo.'
+            );
+            return;
+        }
         try {
             setLoading(true);
-            const newStatus = action === 'accept' ? 'ACTIVE' : 'REVOKED';
             const { error } = await supabase.from('agronomist_client_links')
-                .update({ status: newStatus, approved_at: new Date().toISOString() })
-                .eq('id', linkId);
+                .update({ status: 'REVOKED', approved_at: new Date().toISOString() })
+                .eq('id', linkId)
+                .eq('agronomist_id', user?.id || '');
             
             if (error) throw error;
             
-            Alert.alert('Sucesso', action === 'accept' ? 'Produtor adicionado à sua carteira!' : 'Solicitação recusada.');
+            Alert.alert('Sucesso', 'Solicitação recusada.');
             loadData();
         } catch (error) {
             Alert.alert('Erro', 'Falha ao atualizar o vínculo.');

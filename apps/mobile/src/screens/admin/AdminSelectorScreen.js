@@ -19,7 +19,7 @@ export default function AdminSelectorScreen({ navigation }) {
                 <Text style={styles.subtitle}>Escolha abaixo qual visão do aplicativo você deseja testar neste momento. Você tem acesso total.</Text>
 
                 {/* Visão Cliente */}
-                <TouchableOpacity activeOpacity={0.9} style={styles.cardWrapper} onPress={() => navigation.navigate('Dashboard')}>
+                <TouchableOpacity activeOpacity={0.9} style={styles.cardWrapper} onPress={() => navigation.navigate('Dashboard', { previewRole: 'AGRICULTOR' })}>
                     <LinearGradient colors={['#1B5E20', '#166534']} style={styles.card}>
                         <View style={styles.cardHeader}>
                             <MaterialCommunityIcons name="tractor" size={30} color="#FFF" />
@@ -31,7 +31,7 @@ export default function AdminSelectorScreen({ navigation }) {
                 </TouchableOpacity>
 
                 {/* Visão Agrônomo */}
-                <TouchableOpacity activeOpacity={0.9} style={styles.cardWrapper} onPress={() => navigation.navigate('Dashboard')}>
+                <TouchableOpacity activeOpacity={0.9} style={styles.cardWrapper} onPress={() => navigation.navigate('Dashboard', { previewRole: 'AGRONOMO' })}>
                     <LinearGradient colors={['#1565C0', '#0D47A1']} style={styles.card}>
                         <View style={styles.cardHeader}>
                             <Ionicons name="leaf" size={30} color="#FFF" />

@@ -155,14 +155,18 @@ export const AgronomistService = {
         const now = new Date();
         const yearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
-        // 1. Clientes vinculados ativos
+        // 1. Clientes vinculados ativos (separa própria fazenda SELF)
         const linksRows = agronomistUuid
             ? await safeQuery(
-                `SELECT COUNT(*) as total FROM agronomist_client_links WHERE agronomist_id = ? AND status = 'ACTIVE' AND is_deleted = 0`,
+                `SELECT COUNT(*) as total,
+                        SUM(CASE WHEN link_type = 'SELF' THEN 1 ELSE 0 END) as self_total
+                 FROM agronomist_client_links
+                 WHERE agronomist_id = ? AND status = 'ACTIVE' AND is_deleted = 0`,
                 [agronomistUuid]
             )
-            : await safeQuery(`SELECT COUNT(*) as total FROM agronomist_client_links WHERE status = 'ACTIVE' AND is_deleted = 0`);
+            : [];
         const clientesAtivos = Number(linksRows[0]?.total || 0);
+        const propriaFazendaVinculada = Number(linksRows[0]?.self_total || 0) > 0;
 
         // 2. Visitas técnicas (v2_tarefas com tipo = 'VISITA_TECNICA')
         const visitasRows = await safeQuery(
@@ -192,18 +196,16 @@ export const AgronomistService = {
         }).length;
 
         // 3. Recomendações técnicas (recommendations)
-        const recSql = agronomistUuid
-            ? `SELECT r.uuid, r.recipe_type, r.status, r.last_updated, c.nome_completo as client_name
-               FROM recommendations r
-               LEFT JOIN usuarios c ON r.client_id = c.uuid
-               WHERE r.is_deleted = 0 AND r.agronomist_id = ?
-               ORDER BY r.last_updated DESC`
-            : `SELECT r.uuid, r.recipe_type, r.status, r.last_updated, c.nome_completo as client_name
-               FROM recommendations r
-               LEFT JOIN usuarios c ON r.client_id = c.uuid
-               WHERE r.is_deleted = 0
-               ORDER BY r.last_updated DESC`;
-        const recRows = await safeQuery(recSql, agronomistUuid ? [agronomistUuid] : []);
+        const recRows = agronomistUuid
+            ? await safeQuery(
+                `SELECT r.uuid, r.recipe_type, r.status, r.last_updated, c.nome_completo as client_name
+                 FROM recommendations r
+                 LEFT JOIN usuarios c ON r.client_id = c.uuid
+                 WHERE r.is_deleted = 0 AND r.agronomist_id = ?
+                 ORDER BY r.last_updated DESC`,
+                [agronomistUuid]
+            )
+            : [];
 
         const receitasTotal = recRows.length;
         const receitasAplicadas = recRows.filter((r) => String(r.status || '').toUpperCase() === 'APPLIED').length;
@@ -227,6 +229,7 @@ export const AgronomistService = {
         return {
             mesReferencia: yearMonth,
             clientesAtivos,
+            propriaFazendaVinculada,
             visitasRealizadasMes,
             visitasPendentes,
             receitasTotal,

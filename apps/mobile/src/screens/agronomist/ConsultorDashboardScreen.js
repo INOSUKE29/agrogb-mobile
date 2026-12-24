@@ -15,6 +15,7 @@ import {
 const INITIAL_METRICS = {
     mesReferencia: '',
     clientesAtivos: 0,
+    propriaFazendaVinculada: false,
     visitasRealizadasMes: 0,
     visitasPendentes: 0,
     receitasTotal: 0,
@@ -128,7 +129,11 @@ export default function ConsultorDashboardScreen() {
                         <Ionicons name="people-outline" size={22} color="#2563EB" />
                     </View>
                     <Text style={styles.kpiValue}>{metrics.clientesAtivos}</Text>
-                    <Text style={styles.kpiLabel}>Produtores Vinculados</Text>
+                    <Text style={styles.kpiLabel}>
+                        {metrics.propriaFazendaVinculada
+                            ? 'Produtores (inclui própria fazenda)'
+                            : 'Produtores Vinculados'}
+                    </Text>
                 </AgroCard>
 
                 <AgroCard style={styles.kpiCard}>

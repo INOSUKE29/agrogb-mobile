@@ -127,6 +127,7 @@ export default function ProfileEditScreen({ navigation }) {
                 creaUf: formatUfInput(remoteProfile?.crea_uf || ''),
                 nivel: localUser?.nivel || 'USUARIO',
                 role: normalizeUpperText(remoteProfile?.role || localUser?.role || 'AGRICULTOR'),
+                isAgronomistFlag: Boolean(remoteProfile?.is_agronomist || localUser?.is_agronomist),
                 avatar: localUser?.avatar || null,
                 nova_senha: '',
             });
@@ -155,7 +156,11 @@ export default function ProfileEditScreen({ navigation }) {
         }
     };
 
-    const isAgronomist = user.role === 'AGRONOMO' || user.role === 'PENDENTE_AGRONOMO';
+    const isAgronomist = Boolean(
+        user.isAgronomistFlag ||
+        user.role === 'AGRONOMO' ||
+        user.role === 'PENDENTE_AGRONOMO'
+    );
     const isRural = user.tipoEndereco === ADDRESS_TYPES.RURAL;
 
     const validateField = (field, rawValue) => {
@@ -274,8 +279,12 @@ export default function ProfileEditScreen({ navigation }) {
                         bairro_comunidade: normalizedAddr.bairro_comunidade || null,
                         referencia_rural: normalizedAddr.referencia_rural || null,
                         propriedade_nome: normalizedAddr.propriedade_nome || null,
-                        crea_numero: isAgronomist ? formatCreaNumber(user.creaNumero) || null : null,
-                        crea_uf: isAgronomist ? formatUfInput(user.creaUf) || null : null,
+                        ...(isAgronomist
+                            ? {
+                                crea_numero: formatCreaNumber(user.creaNumero) || null,
+                                crea_uf: formatUfInput(user.creaUf) || null,
+                            }
+                            : {}),
                         updated_at: now,
                     };
 

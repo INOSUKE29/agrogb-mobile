@@ -306,6 +306,73 @@ describe('SyncWorker Real Connector', () => {
     );
   });
 
+  it('deve respeitar active_mode=AGRONOMO mesmo quando JWT for CLIENTE', async () => {
+    const AsyncStorage = require('@react-native-async-storage/async-storage');
+    const spy = jest.spyOn(AsyncStorage, 'getItem').mockResolvedValueOnce(
+      JSON.stringify({ id: 'dual-1', active_mode: 'AGRONOMO', role: 'AGRONOMO' })
+    );
+    supabase.auth.getSession.mockResolvedValueOnce({
+      data: {
+        session: {
+          user: {
+            id: 'dual-1',
+            app_metadata: { role: 'CLIENTE' },
+          },
+        },
+      },
+      error: null,
+    });
+    executeQuery.mockResolvedValueOnce(
+      createOutboxRows([
+        {
+          uuid: 'outbox-dual-agro',
+          tabela: 'vendas',
+          acao: 'INSERT',
+          registro_uuid: 'venda-dual-1',
+          payload_json: JSON.stringify({ valor: 100 }),
+        },
+      ])
+    );
+
+    await SyncWorker.processSyncQueue();
+    spy.mockRestore();
+
+    expect(supabase.from).not.toHaveBeenCalled();
+    expect(executeQuery).not.toHaveBeenCalledWith(
+      "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL WHERE uuid = ?",
+      ['outbox-dual-agro']
+    );
+  });
+
+  it('deve permitir tabelas financeiras quando active_mode=PRODUTOR mesmo com JWT AGRONOMO', async () => {
+    const AsyncStorage = require('@react-native-async-storage/async-storage');
+    const spy = jest.spyOn(AsyncStorage, 'getItem').mockResolvedValueOnce(
+      JSON.stringify({ id: 'dual-2', active_mode: 'PRODUTOR', role: 'AGRICULTOR' })
+    );
+    supabase.auth.getSession.mockResolvedValueOnce({
+      data: {
+        session: {
+          user: {
+            id: 'dual-2',
+            app_metadata: { role: 'AGRONOMO' },
+          },
+        },
+      },
+      error: null,
+    });
+
+    const ctx = await SyncWorker.getAuthenticatedContext();
+    spy.mockRestore();
+
+    expect(ctx).toEqual(
+      expect.objectContaining({
+        userId: 'dual-2',
+        role: 'PRODUTOR',
+        activeMode: 'PRODUTOR',
+      })
+    );
+  });
+
   it('deve enfileirar evento na sync_outbox ao chamar SyncWorker.enqueue()', async () => {
     executeQuery.mockResolvedValueOnce({ rows: { length: 0 } });
 

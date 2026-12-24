@@ -186,6 +186,11 @@ function AppInner() {
         );
     }
 
+    const normalizedAppRole = String(user?.role || '').trim().toUpperCase();
+    const isAdminRouteAllowed = ['ADMIN', 'ADM', 'ADMINISTRADOR'].includes(normalizedAppRole);
+    const isAgroRouteAllowed = isAdminRouteAllowed || normalizedAppRole === 'AGRONOMO';
+    const isProducerRouteAllowed = isAdminRouteAllowed || ['PRODUTOR', 'AGRICULTOR', 'CLIENTE', 'STAFF', 'GERENTE', 'CAPATAZ', 'OPERADOR'].includes(normalizedAppRole);
+
     return (
         <NavigationContainer>
             <Stack.Navigator
@@ -213,7 +218,7 @@ function AppInner() {
                         <Stack.Screen name="SessionRouter" options={{ headerShown: false }}>
                             {(props) => {
                                 React.useEffect(() => {
-                                    const roleStr = user?.role || 'AGRONOMO';
+                                    const roleStr = String(user?.role || 'PENDENTE').trim().toUpperCase();
                                     
                                     const verifyBiometry = async () => {
                                         try {
@@ -239,8 +244,8 @@ function AppInner() {
                                             console.log('Biometry check failed', e);
                                         }
                                         
-                                        if (roleStr === 'PENDENTE' || !user?.role) props.navigation.replace('OnboardingProfile');
-                                        else if ((roleStr === 'ADMIN' || roleStr === 'ADM') && FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO) props.navigation.replace('AdminSelector');
+                                        if (roleStr === 'PENDENTE' || roleStr === 'PENDENTE_AGRONOMO' || !user?.role) props.navigation.replace('OnboardingProfile');
+                                        else if ((roleStr === 'ADMIN' || roleStr === 'ADM' || roleStr === 'ADMINISTRADOR') && FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO) props.navigation.replace('AdminSelector');
                                         else props.navigation.replace('Dashboard');
                                     };
                                     
@@ -255,19 +260,26 @@ function AppInner() {
                             }}
                         </Stack.Screen>
                         
-                        {/* Telas Principais */}
+                        {/* Telas Principais (compartilhadas) */}
                         <Stack.Screen name="Dashboard" component={HomeScreen} options={{ headerShown: false }} />
                         <Stack.Screen name="Sync" component={SyncScreen} options={{ presentation: 'modal' }} />
+                        <Stack.Screen name="OnboardingProfile" component={OnboardingProfileScreen} options={{ headerShown: false }} />
 
-                        {/* Fase 2: Portal Admin e Portal Agrônomo */}
-                        {FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO && (
+                        {/* Fase 2: Portal Admin (restrito a ADMIN) */}
+                        {FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO && isAdminRouteAllowed && (
                             <>
                                 <Stack.Screen name="AdminSelector" component={AdminSelectorScreen} options={{ headerShown: false }} />
                                 <Stack.Screen name="HomeAdmin" component={AdminDashboardScreen} options={{ headerShown: false }} />
                                 <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} options={{ headerShown: false }} />
                                 <Stack.Screen name="Audit" component={AuditScreen} />
                                 <Stack.Screen name="AuditScreen" component={AuditScreen} />
+                                <Stack.Screen name="Usuarios" component={UsuariosScreen} />
+                            </>
+                        )}
 
+                        {/* Fase 2: Portal Agrônomo (restrito a AGRONOMO ou ADMIN) */}
+                        {FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO && isAgroRouteAllowed && (
+                            <>
                                 <Stack.Screen name="ConsultorDashboard" component={ConsultorDashboardScreen} />
                                 <Stack.Screen name="AgronomistClients" component={AgronomistClientsScreen} />
                                 <Stack.Screen name="CreateRecommendation" component={CreateRecommendationScreen} />
@@ -281,6 +293,12 @@ function AppInner() {
                                 <Stack.Screen name="TalhoesAgronomo" component={TalhoesAgronomoScreen} />
                                 <Stack.Screen name="AgronomistReceitas" component={AgronomistReceitasScreen} />
                                 <Stack.Screen name="NovaReceita" component={NovaReceitaScreen} />
+                            </>
+                        )}
+
+                        {/* Compartilhadas Técnico/Campo */}
+                        {FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO && (
+                            <>
                                 <Stack.Screen name="Diagnosticos" component={DiagnosticosScreen} />
                                 <Stack.Screen name="DiagnosticoForm" component={DiagnosticoFormScreen} />
                             </>
@@ -292,14 +310,33 @@ function AppInner() {
                                 <Stack.Screen name="BibliotecaGlobal" component={BibliotecaGlobalScreen} />
                                 <Stack.Screen name="BibliotecaForm" component={BibliotecaFormScreen} options={{ presentation: 'modal' }} />
                                 <Stack.Screen name="Intelligence" component={IntelligenceScreen} />
-                                <Stack.Screen name="BIRelatoriosAvancados" component={BIRelatoriosAvancadosScreen} />
+                                {isProducerRouteAllowed && (
+                                    <Stack.Screen name="BIRelatoriosAvancados" component={BIRelatoriosAvancadosScreen} />
+                                )}
                             </>
                         )}
 
-                        {/* Fase 1: Operacional Core Produtor */}
+                        {/* Financeiro & Comercial (restrito a Produtor ou Admin — bloqueado para AGRONOMO) */}
+                        {isProducerRouteAllowed && (
+                            <>
+                                <Stack.Screen name="Vendas" component={VendasScreen} />
+                                <Stack.Screen name="VendaForm" component={VendaFormScreen} />
+                                <Stack.Screen name="Compras" component={ComprasScreen} />
+                                <Stack.Screen name="Custos" component={CustosScreen} />
+                                <Stack.Screen name="Clientes" component={ClientesScreen} />
+                                <Stack.Screen name="ClienteForm" component={ClienteFormScreen} />
+                                <Stack.Screen name="FinanceiroLancamentos" component={FinanceiroLancamentosScreen} />
+                                <Stack.Screen name="FinanceiroDashboard" component={FinanceiroDashboardScreen} />
+                                <Stack.Screen name="FinancialAccounts" component={FinancialAccountsScreen} />
+                                <Stack.Screen name="Encomendas" component={EncomendasScreen} />
+                                <Stack.Screen name="NovaEncomenda" component={NovaEncomendaScreen} />
+                                <Stack.Screen name="Frota" component={FrotaScreen} />
+                                <Stack.Screen name="MaquinaForm" component={MaquinaFormScreen} />
+                            </>
+                        )}
+
+                        {/* Operacional & Utilitários (compartilhados) */}
                         <Stack.Screen name="Colheita" component={ColheitaScreen} />
-                        <Stack.Screen name="Vendas" component={VendasScreen} />
-                        <Stack.Screen name="VendaForm" component={VendaFormScreen} />
                         <Stack.Screen name="Estoque" component={EstoqueScreen} />
                         <Stack.Screen name="Propriedades" component={PropriedadesScreen} />
                         <Stack.Screen name="Areas" component={AreasScreen} />
@@ -307,43 +344,28 @@ function AppInner() {
                         <Stack.Screen name="ReceitaForm" component={ReceitaFormScreen} />
                         <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} />
                         <Stack.Screen name="Settings" component={SettingsScreen} />
-                        <Stack.Screen name="Compras" component={ComprasScreen} />
                         <Stack.Screen name="Plantio" component={PlantioScreen} />
-                        <Stack.Screen name="Custos" component={CustosScreen} />
-                        <Stack.Screen name="OnboardingProfile" component={OnboardingProfileScreen} options={{ headerShown: false }} />
-                        <Stack.Screen name="Clientes" component={ClientesScreen} />
                         <Stack.Screen name="Culturas" component={CulturasScreen} />
                         <Stack.Screen name="Relatorios" component={RelatoriosScreen} />
                         <Stack.Screen name="Cadastro" component={CadastroScreen} />
                         <Stack.Screen name="Descarte" component={DescarteScreen} />
                         <Stack.Screen name="Aplicacoes" component={AplicacoesScreen} />
-                        <Stack.Screen name="FinanceiroLancamentos" component={FinanceiroLancamentosScreen} />
-
-                        {/* Fallback / Utilitários */}
-                        <Stack.Screen name="Usuarios" component={UsuariosScreen} />
                         <Stack.Screen name="Monitoramento" component={MonitoramentoScreen} />
                         <Stack.Screen name="Ocr" component={OcrScreen} />
                         <Stack.Screen name="Scanner" component={ScannerScreen} />
                         <Stack.Screen name="CadernoCampo" component={CadernoCampoScreen} />
-                        <Stack.Screen name="Frota" component={FrotaScreen} />
-                        <Stack.Screen name="MaquinaForm" component={MaquinaFormScreen} />
                         <Stack.Screen name="Profile" options={{ title: 'Meu Perfil' }}>
                             {(props) => <ProfileScreen {...props} onLogout={() => logout()} />}
                         </Stack.Screen>
                         <Stack.Screen name="AdubacaoList" component={AdubacaoListScreen} />
                         <Stack.Screen name="AdubacaoForm" component={AdubacaoFormScreen} />
                         <Stack.Screen name="AdubacaoDetail" component={AdubacaoDetailScreen} />
-                        <Stack.Screen name="ClienteForm" component={ClienteFormScreen} />
-                        <Stack.Screen name="Encomendas" component={EncomendasScreen} />
-                        <Stack.Screen name="NovaEncomenda" component={NovaEncomendaScreen} />
                         <Stack.Screen name="Graficos" component={GraficosScreen} />
-                        <Stack.Screen name="FinancialAccounts" component={FinancialAccountsScreen} />
                         <Stack.Screen name="Fertilization" component={FertilizationScreen} />
                         <Stack.Screen name="PlanoAdubacao" component={PlanoAdubacaoScreen} />
                         <Stack.Screen name="RecipeForm" component={RecipeFormScreen} />
                         <Stack.Screen name="Pendencias" component={PendenciasScreen} />
                         <Stack.Screen name="Clima" component={ClimaScreen} />
-                        <Stack.Screen name="FinanceiroDashboard" component={FinanceiroDashboardScreen} />
                         <Stack.Screen name="Tasks" component={TasksScreen} />
                         <Stack.Screen name="TaskForm" component={TaskFormScreen} />
                     </>

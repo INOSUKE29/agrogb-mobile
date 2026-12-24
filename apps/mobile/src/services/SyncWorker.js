@@ -1,4 +1,5 @@
 import { executeQuery } from '../database/database';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system';
 import { supabase } from './supabaseClient';
 import {
@@ -191,13 +192,60 @@ class SyncWorkerService {
             return null;
         }
         // Prioriza app_metadata.role (fonte autoritativa do servidor) sobre user_metadata.role
-        const rawRole =
+        const jwtRole = String(
             session.user.app_metadata?.role ||
             session.user.user_metadata?.role ||
-            '';
+            ''
+        ).trim().toUpperCase();
+
+        // Respeita profiles.active_mode em contas duplas (evita bloqueio/vazamento baseado apenas no JWT)
+        let activeMode = '';
+        let profileRole = '';
+        try {
+            if (typeof AsyncStorage?.getItem === 'function') {
+                const rawCached = await AsyncStorage.getItem('user_session');
+                if (rawCached) {
+                    const cached = JSON.parse(rawCached);
+                    if (!cached?.id || cached.id === session.user.id) {
+                        activeMode = String(cached?.active_mode || '').trim().toUpperCase();
+                    }
+                }
+            }
+        } catch {
+            // Ignora falha de leitura do cache local
+        }
+
+        if (!activeMode && !jwtRole && typeof supabase?.from === 'function') {
+            try {
+                const builder = supabase.from('profiles');
+                if (typeof builder?.select === 'function') {
+                    const { data: prof } = await builder
+                        .select('role, active_mode')
+                        .eq('id', session.user.id)
+                        .maybeSingle();
+                    if (prof) {
+                        activeMode = String(prof.active_mode || '').trim().toUpperCase();
+                        profileRole = String(prof.role || '').trim().toUpperCase();
+                    }
+                }
+            } catch {
+                // Degrada graciosamente quando offline ou em mocks sem select()
+            }
+        }
+
+        let effectiveRole = profileRole || jwtRole;
+        if (effectiveRole !== 'ADMIN' && jwtRole !== 'ADMIN') {
+            if (activeMode === 'AGRONOMO') {
+                effectiveRole = 'AGRONOMO';
+            } else if (activeMode === 'PRODUTOR') {
+                effectiveRole = 'PRODUTOR';
+            }
+        }
+
         return {
             userId: session.user.id,
-            role: String(rawRole).trim().toUpperCase(),
+            role: effectiveRole,
+            activeMode: activeMode || (effectiveRole === 'AGRONOMO' ? 'AGRONOMO' : 'PRODUTOR'),
         };
     }
 

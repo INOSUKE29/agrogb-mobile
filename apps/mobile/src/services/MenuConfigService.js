@@ -49,7 +49,7 @@ export const MenuConfigService = {
             // Separação de Perfis:
             if (role === 'AGRONOMO') {
                 config.menu_items = [
-                    { id: "clientes", label: "Clientes", icon: "people-outline", screen: "Clientes", color: "#3B82F6", enabled: true },
+                    { id: "clientes", label: "Clientes", icon: "people-outline", screen: "AgronomistClients", color: "#3B82F6", enabled: true },
                     { id: "visitas", label: "Visitas", icon: "calendar-outline", screen: "CadernoCampo", color: "#10B981", enabled: true }, 
                     { id: "monitoramento", label: "Monitorar", icon: "camera-outline", screen: "Monitoramento", color: "#EC4899", enabled: true },
                     { id: "analises", label: "Análises", icon: "flask-outline", screen: "AnalisesSolo", color: "#8B5CF6", enabled: true },

@@ -5,7 +5,7 @@ import { AuthService } from '../services/authService';
 import { getSupabase } from '../services/supabase';
 import { SecureStoreAdapter } from '../services/supabaseClient';
 import { BiometricService } from '../services/BiometricService';
-import { clearLocalDatabaseForLogout } from '../database/database';
+import { clearLocalDatabaseForLogout, executeQuery } from '../database/database';
 
 const AuthContext = createContext({});
 const USER_SESSION_STORAGE_KEY = 'user_session';
@@ -424,6 +424,23 @@ export function AuthProvider({ children }) {
             throw new Error('O Modo Agricultor exige perfil produtor ativo.');
         }
 
+        // Bloqueia troca de modo se houver alterações pendentes de envio no SQLite local
+        try {
+            if (typeof executeQuery === 'function') {
+                const pendingRes = await executeQuery(
+                    "SELECT COUNT(*) as total FROM sync_outbox WHERE status IN ('PENDENTE', 'PENDING')"
+                );
+                const pendingCount = Number(pendingRes?.rows?.item?.(0)?.total || 0);
+                if (pendingCount > 0) {
+                    throw new Error('Existem alterações pendentes de sincronização. Sincronize antes de alternar de modo.');
+                }
+            }
+        } catch (outboxErr) {
+            if (String(outboxErr?.message || '').includes('alterações pendentes')) {
+                throw outboxErr;
+            }
+        }
+
         const supabase = getSupabase();
         if (supabase) {
             const { error } = await supabase
@@ -435,6 +452,21 @@ export function AuthProvider({ children }) {
             }
         }
 
+        // Isolamento SQLite entre modos: limpa cache local do modo anterior antes de assumir o novo
+        if (typeof clearLocalDatabaseForLogout === 'function') {
+            await clearLocalDatabaseForLogout().catch(() => {});
+        }
+        try {
+            if (typeof executeQuery === 'function') {
+                await executeQuery(
+                    'UPDATE usuarios SET active_mode = ? WHERE uuid = ? OR id = ?',
+                    [normalizedTarget, current.id, current.id]
+                );
+            }
+        } catch {
+            // Tabela local pode ainda não existir em testes/dispositivo novo
+        }
+
         const updatedUser = {
             ...current,
             active_mode: normalizedTarget,
@@ -443,6 +475,17 @@ export function AuthProvider({ children }) {
         userRef.current = updatedUser;
         setUser(updatedUser);
         await AsyncStorage.setItem(USER_SESSION_STORAGE_KEY, JSON.stringify(sanitizeForUiCache(updatedUser)));
+
+        // Dispara ressync em background sob o novo active_mode (RLS no Supabase isola os dados)
+        try {
+            const SyncServiceMod = require('../services/SyncService');
+            const svc = SyncServiceMod?.default || SyncServiceMod?.SyncService;
+            if (typeof svc?.performSync === 'function') {
+                Promise.resolve(svc.performSync({ reason: 'mode_switch' })).catch(() => {});
+            }
+        } catch {
+            // Opcional fora de runtime
+        }
         return updatedUser;
     }, []);
 
