@@ -29,8 +29,8 @@ export default function LoginScreen({ navigation, onLoginSuccess }) {
                     onLoginSuccess(res.user);
                 } else {
                     // Roteamento baseado na Role
-                    const role = sessionObj?.role;
-                    if (role === 'CLIENTE') {
+                    const role = String(sessionObj?.role || '').toUpperCase();
+                    if (['CLIENTE', 'AGRICULTOR', 'PRODUTOR'].includes(role)) {
                         navigation.replace('ClientTabs');
                     } else if (role === 'ADMIN') {
                         navigation.replace('AdminSelector');
@@ -126,8 +126,9 @@ export default function LoginScreen({ navigation, onLoginSuccess }) {
                                         if (onLoginSuccess) {
                                             onLoginSuccess(res.user);
                                         } else {
-                                            if (res.user.role === 'CLIENTE') navigation.replace('ClientTabs');
-                                            else if (res.user.role === 'ADMIN') navigation.replace('AdminSelector');
+                                            const bioRole = String(res.user?.role || '').toUpperCase();
+                                            if (['CLIENTE', 'AGRICULTOR', 'PRODUTOR'].includes(bioRole)) navigation.replace('ClientTabs');
+                                            else if (bioRole === 'ADMIN') navigation.replace('AdminSelector');
                                             else navigation.replace('Home');
                                         }
                                     } else {

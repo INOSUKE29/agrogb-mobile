@@ -94,7 +94,7 @@ export default function PersonalDataScreen({ route, navigation }) {
             ...(creaData || {}),
         };
 
-        if (role === 'CLIENTE') {
+        if (['CLIENTE', 'AGRICULTOR', 'PRODUTOR'].includes(String(role || '').toUpperCase())) {
             navigation.navigate('FarmData', { userData });
         } else {
             navigation.navigate('LinkAgronomist', { userData });

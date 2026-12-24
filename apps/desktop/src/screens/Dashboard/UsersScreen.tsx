@@ -53,6 +53,9 @@ interface AuditLog {
     actor_id: string;
 }
 
+const PRODUCER_ROLE_SET = new Set(['CLIENTE', 'AGRICULTOR', 'PRODUTOR']);
+const isProducerRole = (r?: string | null) => PRODUCER_ROLE_SET.has(String(r || '').toUpperCase());
+
 const ROLES = [
     { id: 'ADMIN',      label: 'Administrador', color: 'purple', icon: Shield, desc: 'Acesso total ao sistema' },
     { id: 'AGRONOMO',   label: 'Agrônomo',      color: 'green',  icon: Leaf,   desc: 'Dashboard do agrônomo'   },
@@ -243,7 +246,7 @@ export default function UsersScreen() {
             return setFormError('A senha deve ter ao menos 8 caracteres.');
         }
 
-        if (formRole === 'AGRICULTOR') {
+        if (isProducerRole(formRole)) {
             if (!isValidCpfCnpj(cleanDoc)) return setFormError('CPF ou CNPJ inválido. Verifique os dígitos.');
             if (!isValidPhone(cleanPhone)) return setFormError('Informe um telefone/WhatsApp válido com DDD.');
         } else if (formRole === 'AGRONOMO') {
@@ -342,7 +345,7 @@ export default function UsersScreen() {
 
             if (profileErr) throw profileErr;
 
-            if (formRole === 'AGRICULTOR') {
+            if (isProducerRole(formRole)) {
                 const { error: clienteErr } = await supabase.from('clientes').insert({
                     id: userId,
                     agronomo_id: formAgronomoId || null,
@@ -762,6 +765,7 @@ export default function UsersScreen() {
                                                 onChange={val => updateRole(selectedUser.id, val)}
                                                 options={[
                                                     { label: 'Agricultor / Cliente', value: 'CLIENTE' },
+                                                    { label: 'Agricultor', value: 'AGRICULTOR' },
                                                     { label: 'Produtor', value: 'PRODUTOR' },
                                                     { label: 'Agrônomo', value: 'AGRONOMO' },
                                                     { label: 'Administrador', value: 'ADMIN' }

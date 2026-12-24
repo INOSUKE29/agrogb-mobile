@@ -1,4 +1,4 @@
-export type AgroRole = 'ADMIN' | 'AGRONOMO' | 'AGRICULTOR' | 'CLIENTE' | 'STAFF';
+export type AgroRole = 'ADMIN' | 'AGRONOMO' | 'AGRICULTOR' | 'CLIENTE' | 'PRODUTOR' | 'STAFF';
 export type DomainModule = 'BIOESTIMULANTES' | 'NUTRICAO_MINERAL' | 'SAUDE_ANIMAL';
 
 export declare const ROLES: Readonly<{
@@ -6,6 +6,7 @@ export declare const ROLES: Readonly<{
   AGRONOMO: 'AGRONOMO';
   AGRICULTOR: 'AGRICULTOR';
   CLIENTE: 'CLIENTE';
+  PRODUTOR: 'PRODUTOR';
   STAFF: 'STAFF';
 }>;
 

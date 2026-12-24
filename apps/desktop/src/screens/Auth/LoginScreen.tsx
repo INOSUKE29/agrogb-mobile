@@ -230,7 +230,7 @@ export default function LoginScreen() {
                     console.warn('Aviso ao atualizar perfil no cadastro:', profileErr);
                 }
 
-                if (signupRole === 'AGRICULTOR') {
+                if (['CLIENTE', 'AGRICULTOR', 'PRODUTOR'].includes(String(signupRole || '').toUpperCase())) {
                     const { error: clienteErr } = await supabase.from('clientes').upsert({
                         id: userId,
                         nome: cleanName,

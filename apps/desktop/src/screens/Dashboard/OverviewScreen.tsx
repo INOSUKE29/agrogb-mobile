@@ -30,7 +30,7 @@ export default function OverviewScreen() {
 
             const total = profiles?.length || 0;
             const clientes = profiles?.filter(p => ['CLIENTE', 'AGRICULTOR', 'PRODUTOR'].includes(String(p.role || '').toUpperCase())).length || 0;
-            const agronomos = profiles?.filter(p => p.role === 'AGRONOMO').length || 0;
+            const agronomos = profiles?.filter(p => String(p.role || '').toUpperCase() === 'AGRONOMO').length || 0;
 
             // Fetch Prescrições (Receitas)
             const { count: prescricoesCount, error: recError } = await supabase

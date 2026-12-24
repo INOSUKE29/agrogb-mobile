@@ -13,7 +13,7 @@ interface TourStep {
 }
 
 interface DashboardTourProps {
-    role: 'AGRONOMO' | 'CLIENTE' | 'ADMIN' | null;
+    role: 'AGRONOMO' | 'CLIENTE' | 'AGRICULTOR' | 'PRODUTOR' | 'ADMIN' | null;
 }
 
 export default function DashboardTour({ role }: DashboardTourProps) {
@@ -24,12 +24,14 @@ export default function DashboardTour({ role }: DashboardTourProps) {
         if (!role) return;
 
         // Verifica se já fez o tour
-        const tourKey = `agrogb_tour_${role.toLowerCase()}`;
+        const upperRole = String(role).toUpperCase();
+        const isProducer = ['CLIENTE', 'AGRICULTOR', 'PRODUTOR'].includes(upperRole);
+        const tourKey = `agrogb_tour_${isProducer ? 'cliente' : upperRole.toLowerCase()}`;
         const hasSeenTour = localStorage.getItem(tourKey);
 
         // Dispara apenas se não tiver visto (ou se forçarmos o teste apagando o localstorage)
         if (!hasSeenTour) {
-            if (role === 'AGRONOMO') {
+            if (upperRole === 'AGRONOMO') {
                 setSteps([
                     {
                         target: 'body',
@@ -52,7 +54,7 @@ export default function DashboardTour({ role }: DashboardTourProps) {
                         placement: 'left',
                     }
                 ]);
-            } else if (role === 'CLIENTE') {
+            } else if (isProducer) {
                 setSteps([
                     {
                         target: 'body',
@@ -79,7 +81,9 @@ export default function DashboardTour({ role }: DashboardTourProps) {
         const finishedStatuses: string[] = [STATUS.FINISHED, STATUS.SKIPPED];
         if (finishedStatuses.includes(status) && role) {
             setRun(false);
-            localStorage.setItem(`agrogb_tour_${role.toLowerCase()}`, 'true');
+            const upperRole = String(role).toUpperCase();
+            const isProducer = ['CLIENTE', 'AGRICULTOR', 'PRODUTOR'].includes(upperRole);
+            localStorage.setItem(`agrogb_tour_${isProducer ? 'cliente' : upperRole.toLowerCase()}`, 'true');
         }
     };
 
