@@ -98,6 +98,7 @@ jobs:
             chmod 600 "$RUNNER_TEMP/check-release.keystore"
             keytool -list -keystore "$RUNNER_TEMP/check-release.keystore" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
             echo "✅ Keystore e credenciais de assinatura validados com sucesso."
+            echo "HAS_OFFICIAL_KEYSTORE=true" >> "$GITHUB_ENV"
           elif [ "${REQUIRE_RELEASE}" = "true" ]; then
             echo "❌ Build oficial exigido (require_release_signing=true), mas ANDROID_KEYSTORE não está configurado."
             exit 1
@@ -307,4 +308,42 @@ jobs:
           path: |
             apps/mobile/android/app/build/outputs/apk/release/${{ steps.sign.outputs.apk_filename }}
             apps/mobile/android/app/build/outputs/apk/release/${{ steps.sign.outputs.apk_filename }}.sha256
+          retention-days: 15
+
+      - name: 📦 [Preparado Play Store] Gerar e Assinar AAB Release (somente se os 4 secrets oficiais existirem)
+        if: ${{ env.HAS_OFFICIAL_KEYSTORE == 'true' }}
+        id: build_aab
+        working-directory: apps/mobile/android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/release-aab.keystore"' EXIT
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release-aab.keystore"
+          chmod 600 "$RUNNER_TEMP/release-aab.keystore"
+          ./gradlew bundleRelease --stacktrace --no-daemon \
+            -PMYAPP_UPLOAD_STORE_FILE="$RUNNER_TEMP/release-aab.keystore" \
+            -PMYAPP_UPLOAD_KEY_ALIAS="$KEY_ALIAS" \
+            -PMYAPP_UPLOAD_STORE_PASSWORD="$KEYSTORE_PASSWORD" \
+            -PMYAPP_UPLOAD_KEY_PASSWORD="$KEY_PASSWORD"
+          AAB_PATH="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$AAB_PATH"
+          APP_VERSION=$(node -p "require('${{ github.workspace }}/apps/mobile/app.json').expo.version")
+          SHORT_SHA="${GITHUB_SHA::7}"
+          AAB_NAME="AgroGB-v${APP_VERSION}-${SHORT_SHA}-r${GITHUB_RUN_NUMBER}-release.aab"
+          cp "$AAB_PATH" "app/build/outputs/bundle/release/${AAB_NAME}"
+          sha256sum "app/build/outputs/bundle/release/${AAB_NAME}" > "app/build/outputs/bundle/release/${AAB_NAME}.sha256"
+          echo "aab_filename=${AAB_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: 📤 Salvando o AAB Assinado (Play Store) no GitHub
+        if: ${{ env.HAS_OFFICIAL_KEYSTORE == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AgroGB-AAB-r${{ github.run_number }}-Release
+          path: |
+            apps/mobile/android/app/build/outputs/bundle/release/${{ steps.build_aab.outputs.aab_filename }}
+            apps/mobile/android/app/build/outputs/bundle/release/${{ steps.build_aab.outputs.aab_filename }}.sha256
           retention-days: 15
