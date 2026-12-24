@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Calendar, ListTodo, Wind, Plus, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../../../services/supabase';
 import { ExecucaoService } from '../../../services/ExecucaoService';
+import { useAuth } from '../../../contexts/AuthContext';
 
 interface AtividadePendente {
     id: string;
@@ -24,13 +25,15 @@ interface PlantioRow {
 
 export default function ManejoDashboard() {
     const navigate = useNavigate();
+    const { user: authUser, clientOverrideId } = useAuth();
     const [pendentes, setPendentes] = useState<AtividadePendente[]>([]);
 
     useEffect(() => {
         async function fetchPendentes() {
             const { data: { user } } = await supabase.auth.getUser();
-            if (!user) return;
-            const { data } = await supabase.from('plantio').select('*').eq('user_id', user.id).eq('status', 'EM ANDAMENTO');
+            const targetUserId = clientOverrideId || authUser?.id || user?.id;
+            if (!targetUserId) return;
+            const { data } = await supabase.from('plantio').select('*').eq('user_id', targetUserId).eq('status', 'EM ANDAMENTO');
             
             if (data && data.length > 0) {
                 setPendentes((data as PlantioRow[]).map((d) => ({
@@ -47,7 +50,7 @@ export default function ManejoDashboard() {
             }
         }
         fetchPendentes();
-    }, []);
+    }, [clientOverrideId, authUser?.id]);
 
     return (
         <div className="animate-fade-in pb-12 space-y-6">
@@ -108,7 +111,8 @@ export default function ManejoDashboard() {
                                     </div>
                                     <button 
                                         onClick={() => {
-                                            ExecucaoService.executarAtividade(ativ, 'user-id-mock').then((success) => {
+                                            const targetUserId = clientOverrideId || authUser?.id || '';
+                                            ExecucaoService.executarAtividade(ativ, targetUserId).then((success) => {
                                                 if (success) {
                                                     setPendentes(pendentes.filter(p => p.id !== ativ.id));
                                                 }

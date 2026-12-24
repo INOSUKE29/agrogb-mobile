@@ -16,6 +16,7 @@ export interface LinkedClient {
     email: string;
     status: string;
     approved_at: string;
+    link_type?: string;
 }
 
 export interface LinkedAgronomist {
@@ -23,6 +24,7 @@ export interface LinkedAgronomist {
     nome_completo: string;
     email: string;
     status: string;
+    link_type?: string;
 }
 
 export class AgronomistService {
@@ -82,14 +84,14 @@ export class AgronomistService {
 
     async acceptInvite(inviteCode: string): Promise<boolean> {
         const { data, error } = await this.supabase.rpc('accept_agronomist_invite', {
-            invite_code_input: inviteCode.toUpperCase()
+            p_code: inviteCode.trim().toUpperCase()
         });
 
         if (error) {
             throw new Error(error.message);
         }
 
-        return data;
+        return Boolean(typeof data === 'object' && data !== null ? data.success : data);
     }
 
     async getLinkedClients(): Promise<LinkedClient[]> {
@@ -99,7 +101,7 @@ export class AgronomistService {
         // Busca vínculos sem join frágil de FK para evitar PGRST200
         const { data, error } = await this.supabase
             .from('agronomist_client_links')
-            .select('client_id, status, approved_at')
+            .select('client_id, status, approved_at, link_type')
             .eq('agronomist_id', userData.user.id)
             .eq('status', 'ACTIVE');
 
@@ -124,6 +126,7 @@ export class AgronomistService {
                 client_id: link.client_id,
                 status: link.status,
                 approved_at: link.approved_at,
+                link_type: link.link_type || 'CLIENT',
                 nome_completo: prof?.nome_completo || prof?.full_name || 'Produtor',
                 email: prof?.email || ''
             };
@@ -139,6 +142,7 @@ export class AgronomistService {
             .select(`
                 agronomist_id,
                 status,
+                link_type,
                 agronomist:profiles!agronomist_id (
                     nome_completo,
                     email
@@ -146,20 +150,22 @@ export class AgronomistService {
             `)
             .eq('client_id', userData.user.id)
             .eq('status', 'ACTIVE')
-            .limit(1)
-            .single();
+            .limit(5);
 
         if (error && error.code !== 'PGRST116') {
             throw error;
         }
 
-        if (!data) return null;
+        const rows = (data || []) as any[];
+        if (rows.length === 0) return null;
+        const selected = rows.find((r) => r.link_type !== 'SELF') || rows[0];
 
         return {
-            agronomist_id: data.agronomist_id,
-            status: data.status,
-            nome_completo: data.agronomist?.nome_completo || 'Agrônomo',
-            email: data.agronomist?.email || ''
+            agronomist_id: selected.agronomist_id,
+            status: selected.status,
+            link_type: selected.link_type || 'CLIENT',
+            nome_completo: selected.agronomist?.nome_completo || 'Agrônomo',
+            email: selected.agronomist?.email || ''
         };
     }
 

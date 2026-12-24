@@ -71,11 +71,18 @@ const inDateRange = (dateStr: string, start: string, end: string): boolean => {
 const formatBRL = (val: number): string =>
     val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-async function safeSelect(tableName?: string): Promise<Record<string, unknown>[]> {
+async function safeSelect(
+    tableName?: string,
+    ownerFilter?: { column: 'user_id' | 'usuario_id'; value: string } | null
+): Promise<Record<string, unknown>[]> {
     if (!tableName || !String(tableName).trim()) {
         return [];
     }
-    const { data, error } = await supabase.from(tableName).select('*').limit(1000);
+    let query = supabase.from(tableName).select('*').limit(1000);
+    if (ownerFilter?.value) {
+        query = query.eq(ownerFilter.column, ownerFilter.value);
+    }
+    const { data, error } = await query;
     if (error || !data) {
         return [];
     }
@@ -229,13 +236,16 @@ export const FinancialReportsService = {
     async fetchOperationalReport(
         reportType: Exclude<ReportModuleId, 'finance'>,
         startDate: string,
-        endDate: string
+        endDate: string,
+        targetUserId?: string | null
     ): Promise<OperationalReportResult> {
+        const userFilter = targetUserId ? { column: 'user_id' as const, value: targetUserId } : null;
+        const usuarioFilter = targetUserId ? { column: 'usuario_id' as const, value: targetUserId } : null;
         if (reportType === 'production') {
             const [colheitasA, colheitasB, plantios] = await Promise.all([
-                safeSelect((TABLE_NAMES as Record<string, string>).COLHEITAS || 'colheitas'),
-                safeSelect('v2_colheitas'),
-                safeSelect('v2_plantios'),
+                safeSelect((TABLE_NAMES as Record<string, string>).COLHEITAS || 'colheitas', userFilter),
+                safeSelect('v2_colheitas', userFilter),
+                safeSelect('v2_plantios', userFilter),
             ]);
             const colheitas = colheitasA.length > 0 ? colheitasA : colheitasB.length > 0 ? colheitasB : plantios;
             const filtered = colheitas.filter((r) => inDateRange(extractDate(r), startDate, endDate));
@@ -255,7 +265,7 @@ export const FinancialReportsService = {
 
         if (reportType === 'inventory') {
             const [estoqueV2, produtos] = await Promise.all([
-                safeSelect((TABLE_NAMES as Record<string, string>).ESTOQUE || 'v2_estoque_atual'),
+                safeSelect((TABLE_NAMES as Record<string, string>).ESTOQUE || 'v2_estoque_atual', usuarioFilter),
                 safeSelect('v2_produtos'),
             ]);
             const prodMap = new Map<string, Record<string, unknown>>();
@@ -280,7 +290,7 @@ export const FinancialReportsService = {
             };
         }
 
-        const aplicacoes = await safeSelect((TABLE_NAMES as Record<string, string>).APLICACOES || 'aplicacoes');
+        const aplicacoes = await safeSelect((TABLE_NAMES as Record<string, string>).APLICACOES || 'aplicacoes', userFilter);
         const filtered = aplicacoes.filter((r) => inDateRange(extractDate(r), startDate, endDate));
         return {
             title: 'Caderno Agrícola (Aplicações e Manejos)',

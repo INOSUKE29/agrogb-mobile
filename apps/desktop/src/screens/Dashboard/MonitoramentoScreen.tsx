@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { supabase } from '../../services/supabase';
+import { useAuth } from '../../contexts/AuthContext';
 import { 
     Activity, 
     Plus, 
@@ -32,6 +33,7 @@ interface Monitoramento {
 }
 
 export default function MonitoramentoScreen() {
+    const { user, role, clientOverrideId } = useAuth();
     const [registros, setRegistros] = useState<Monitoramento[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
@@ -49,7 +51,9 @@ export default function MonitoramentoScreen() {
     const fetchRegistros = async () => {
         setLoading(true);
         try {
-            const { data, error } = await supabase
+            const isAgro = String(role || '').toUpperCase() === 'AGRONOMO';
+            const targetUserId = clientOverrideId || (isAgro ? null : user?.id || null);
+            let monQuery = supabase
                 .from('v2_monitoramentos')
                 .select(`
                     *,
@@ -58,6 +62,10 @@ export default function MonitoramentoScreen() {
                 .not('status', 'in', '("COLHEITA","CONGELAMENTO","DESCARTE","ANOTACAO")')
                 .or('is_deleted.is.null,is_deleted.eq.0')
                 .order('criado_em', { ascending: false });
+            if (targetUserId) {
+                monQuery = monQuery.eq('user_id', targetUserId);
+            }
+            const { data, error } = await monQuery;
 
             if (error) {
                 console.log('Tabela v2_monitoramentos pode não existir ainda:', error);
@@ -100,7 +108,8 @@ export default function MonitoramentoScreen() {
 
     useEffect(() => {
         fetchRegistros();
-    }, []);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [clientOverrideId, user?.id, role]);
 
     const openModal = () => {
         setForm({
@@ -188,6 +197,7 @@ export default function MonitoramentoScreen() {
                     </p>
                 </div>
                 
+                {!clientOverrideId && (
                 <button 
                     onClick={openModal}
                     className="flex items-center justify-center gap-2 px-6 py-3 bg-orange-600 hover:bg-orange-500 text-white font-bold rounded-xl shadow-lg shadow-orange-500/20 transition-all"
@@ -195,6 +205,7 @@ export default function MonitoramentoScreen() {
                     <Plus className="w-5 h-5" />
                     Simular Check-in
                 </button>
+                )}
             </div>
 
             <div className="glass p-4 rounded-2xl mb-8 flex items-center">

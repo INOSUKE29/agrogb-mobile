@@ -73,7 +73,7 @@ const FONT_SCALE_OPTIONS: Array<{ value: FontScale; label: string; desc: string;
 export default function SettingsScreen() {
     const [activeTab, setActiveTab] = useState<'conta' | 'aparencia' | 'seguranca' | 'sistema'>('conta');
     const { theme, setTheme, fontScale, setFontScale } = useTheme();
-    const { user, role, creaStatus, signOut } = useAuth();
+    const { user, role, isAgronomist: hasAgronomistProfile, creaStatus, signOut } = useAuth();
 
     // Perfil
     const [fullName, setFullName] = useState('');
@@ -161,7 +161,7 @@ export default function SettingsScreen() {
         localStorage.setItem(DESKTOP_PREFS_KEY, JSON.stringify(next));
     };
 
-    const isAgronomist = String(role || '').toUpperCase().includes('AGRONOMO');
+    const isAgronomist = Boolean(hasAgronomistProfile || String(role || '').toUpperCase().includes('AGRONOMO'));
     const isRural = tipoEndereco === ADDRESS_TYPES.RURAL;
 
     const handleSaveAccount = async () => {
@@ -248,8 +248,12 @@ export default function SettingsScreen() {
                 bairro_comunidade: normalizedAddr.bairro_comunidade || null,
                 referencia_rural: normalizedAddr.referencia_rural || null,
                 propriedade_nome: normalizedAddr.propriedade_nome || null,
-                crea_numero: isAgronomist ? formatCreaNumber(creaNumero) || null : null,
-                crea_uf: isAgronomist ? formatUfInput(creaUf) || null : null,
+                ...(isAgronomist
+                    ? {
+                        crea_numero: formatCreaNumber(creaNumero) || null,
+                        crea_uf: formatUfInput(creaUf) || null,
+                    }
+                    : {}),
                 updated_at: new Date().toISOString(),
             };
 

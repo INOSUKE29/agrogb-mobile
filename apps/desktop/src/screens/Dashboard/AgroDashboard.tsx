@@ -21,6 +21,7 @@ interface AlertaFazenda {
     produtor: string;
     problema: string;
     criticidade: 'critica' | 'alta' | 'media';
+    isSelf?: boolean;
 }
 
 interface AgendaItem {
@@ -115,14 +116,28 @@ export default function AgroDashboard() {
                     recomendacoesAprovadas: countRecAprovadas || 0
                 });
 
-                // 4. Fazendas em Alerta (Monitor) - Real
-                const { data: clientesData } = await supabase
-                    .from('profiles')
-                    .select('id, full_name, farm_name')
-                    .in('role', ['CLIENTE', 'AGRICULTOR', 'PRODUTOR'])
-                    .limit(5);
+                // 4. Fazendas em Alerta (Monitor) - apenas clientes vinculados (com selo SELF)
+                const { data: linkRows } = await supabase
+                    .from('agronomist_client_links')
+                    .select('client_id, link_type')
+                    .eq('agronomist_id', user.id)
+                    .eq('status', 'ACTIVE')
+                    .limit(10);
 
-                if (clientesData) {
+                const linkedClientIds = (linkRows || []).map((l: { client_id: string }) => l.client_id).filter(Boolean);
+                const linkTypeByClient = new Map<string, string>(
+                    (linkRows || []).map((l: { client_id: string; link_type?: string }) => [l.client_id, l.link_type || 'CLIENT'])
+                );
+
+                const { data: clientesData } = linkedClientIds.length > 0
+                    ? await supabase
+                        .from('profiles')
+                        .select('id, nome_completo, full_name, propriedade_nome')
+                        .in('id', linkedClientIds)
+                        .limit(5)
+                    : { data: [] };
+
+                if (clientesData && clientesData.length > 0) {
                     const alertas: AlertaFazenda[] = [];
                     for (const cli of clientesData) {
                         try {
@@ -134,10 +149,11 @@ export default function AgroDashboard() {
                                 recsAlerta.forEach((rec, idx) => {
                                     alertas.push({
                                         id: `${cli.id}-${idx}`,
-                                        cliente: cli.farm_name || 'Fazenda Não Nomeada',
-                                        produtor: cli.full_name || 'Produtor',
+                                        cliente: cli.propriedade_nome || 'Fazenda Não Nomeada',
+                                        produtor: cli.nome_completo || cli.full_name || 'Produtor',
                                         problema: rec.mensagem,
-                                        criticidade: rec.tipo === 'CRITICO' || rec.tipo === 'PERIGO_GEADA' ? 'critica' : rec.tipo === 'ALERTA' ? 'alta' : 'media'
+                                        criticidade: rec.tipo === 'CRITICO' || rec.tipo === 'PERIGO_GEADA' ? 'critica' : rec.tipo === 'ALERTA' ? 'alta' : 'media',
+                                        isSelf: linkTypeByClient.get(cli.id) === 'SELF'
                                     });
                                 });
                             }
@@ -356,7 +372,14 @@ export default function AgroDashboard() {
                                 ) : alertasFazendas.map((alerta) => (
                                     <tr key={alerta.id} className="border-b border-[rgba(255,255,255,0.02)] hover:bg-[rgba(255,255,255,0.02)] transition-colors group">
                                         <td className="p-3">
-                                            <p className="font-bold text-sm text-white group-hover:text-blue-400 transition-colors cursor-pointer">{alerta.cliente}</p>
+                                            <p className="font-bold text-sm text-white group-hover:text-blue-400 transition-colors cursor-pointer flex flex-wrap items-center gap-2">
+                                                <span>{alerta.cliente}</span>
+                                                {alerta.isSelf && (
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                                        Própria Fazenda (Mesma Pessoa)
+                                                    </span>
+                                                )}
+                                            </p>
                                             <p className="text-xs text-[var(--color-muted)]">{alerta.produtor}</p>
                                         </td>
                                         <td className="p-3">

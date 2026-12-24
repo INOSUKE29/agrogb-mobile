@@ -29,7 +29,7 @@ interface ProdutoEstoqueItem {
 }
 
 export default function EstoqueScreen() {
-    const { clientOverrideId } = useAuth();
+    const { user, clientOverrideId } = useAuth();
     const [estoque, setEstoque] = useState<EstoqueItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<boolean>(false);
@@ -50,12 +50,17 @@ export default function EstoqueScreen() {
         try {
             setLoading(true);
             setError(false);
+            const targetUserId = clientOverrideId || user?.id || null;
             // v2_estoque_atual query without explicit join to avoid PGRST200
-            const { data, error: queryError } = await supabase
+            let estoqueQuery = supabase
                 .from('v2_estoque_atual')
                 .select('*')
                 .or('is_deleted.is.null,is_deleted.eq.false')
                 .order('last_updated', { ascending: false });
+            if (targetUserId) {
+                estoqueQuery = estoqueQuery.eq('usuario_id', targetUserId);
+            }
+            const { data, error: queryError } = await estoqueQuery;
 
             // Fetch produtos separately (tenta v2_produtos e catálogo global se existir)
             let produtosData: ProdutoEstoqueItem[] = [];
@@ -104,7 +109,8 @@ export default function EstoqueScreen() {
 
     useEffect(() => {
         fetchEstoque();
-    }, []);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [clientOverrideId, user?.id]);
 
     const handleTransaction = async (e: React.FormEvent) => {
         e.preventDefault();

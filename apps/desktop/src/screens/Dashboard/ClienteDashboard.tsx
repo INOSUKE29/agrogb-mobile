@@ -152,12 +152,13 @@ export default function ClienteDashboard() {
             try {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (!user) return;
+                const targetUserId = clientOverrideId || user.id;
 
-                // 0. Nome real do usuário logado
+                // 0. Nome real do usuário / cliente em foco
                 const { data: profileData } = await supabase
                     .from('profiles')
                     .select('nome_completo, full_name')
-                    .eq('id', user.id)
+                    .eq('id', targetUserId)
                     .maybeSingle();
 
                 const rawName =
@@ -175,7 +176,7 @@ export default function ClienteDashboard() {
                 const { data: talhoes } = await supabase
                     .from('v2_talhoes')
                     .select('id, area, is_deleted')
-                    .eq('user_id', user.id);
+                    .eq('user_id', targetUserId);
 
                 const activeTalhoes = ((talhoes as TalhaoRow[]) || []).filter((t) => !t.is_deleted);
                 const areaTotal = activeTalhoes.reduce(
@@ -185,8 +186,8 @@ export default function ClienteDashboard() {
 
                 // 2. Buscar Culturas (v2_culturas) e Plantios (v2_plantios)
                 const [culturasRes, plantiosRes] = await Promise.all([
-                    supabase.from('v2_culturas').select('id').eq('user_id', user.id),
-                    supabase.from('v2_plantios').select('uuid, is_deleted').eq('user_id', user.id),
+                    supabase.from('v2_culturas').select('id').eq('user_id', targetUserId),
+                    supabase.from('v2_plantios').select('uuid, is_deleted').eq('user_id', targetUserId),
                 ]);
 
                 const culturasCount = culturasRes.data?.length || 0;
@@ -205,7 +206,11 @@ export default function ClienteDashboard() {
                 // 3. Mock/Fetch Dados Financeiros e de Estoque
                 try {
                     // Tenta buscar da tabela real
-                    const { data: estData } = await supabase.from('v2_estoque_atual').select('*').limit(10);
+                    const { data: estData } = await supabase
+                        .from('v2_estoque_atual')
+                        .select('*')
+                        .eq('usuario_id', targetUserId)
+                        .limit(10);
                     if (estData && estData.length > 0) {
                         setStockAlerts((estData as StockAlertItem[]).filter((e) => e.quantidade < 50));
                     } else {
@@ -227,7 +232,7 @@ export default function ClienteDashboard() {
             }
         }
         loadData();
-    }, [loadWeather]);
+    }, [loadWeather, clientOverrideId]);
 
     return (
         <div className="animate-fade-in pb-12 px-4 sm:px-6 lg:px-8 mt-6 max-w-[1600px] mx-auto">

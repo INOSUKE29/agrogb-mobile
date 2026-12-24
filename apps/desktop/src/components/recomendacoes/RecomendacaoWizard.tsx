@@ -18,7 +18,7 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel: _
     const [submitting, setSubmitting] = useState(false);
     
     // Select options
-    const [clientes, setClientes] = useState<{ id: string, name: string }[]>([]);
+    const [clientes, setClientes] = useState<{ id: string, name: string, link_type?: string }[]>([]);
 
     // Simple Form Data
     const [data, setData] = useState({
@@ -54,9 +54,10 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel: _
                 const agronomistService = new AgronomistService(supabase);
                 const links = await agronomistService.getLinkedClients();
                 if (links) {
-                    setClientes(links.map((c: { client_id: string; nome_completo?: string; nome?: string; name?: string; email?: string }) => ({
+                    setClientes(links.map((c: { client_id: string; nome_completo?: string; nome?: string; name?: string; email?: string; link_type?: string }) => ({
                         id: c.client_id,
-                        name: c.nome_completo || c.nome || c.name || c.email || 'Produtor Sem Nome'
+                        name: c.nome_completo || c.nome || c.name || c.email || 'Produtor Sem Nome',
+                        link_type: c.link_type || 'CLIENT'
                     })));
                 }
             } catch (err) {
@@ -293,7 +294,7 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel: _
                                 value={data.cliente_id}
                                 onChange={(val) => updateData('cliente_id', val)}
                                 options={clientes.map(c => ({
-                                    label: c.name,
+                                    label: c.link_type === 'SELF' ? `${c.name} (Própria Fazenda - Mesma Pessoa)` : c.name,
                                     value: c.id
                                 }))}
                                 allowCustom={false}

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
     FileText,
     Download,
@@ -47,7 +47,7 @@ const getDefaultRange = () => {
 };
 
 export default function RelatoriosScreen() {
-    const { role } = useAuth();
+    const { user, role, clientOverrideId } = useAuth();
     const isAgronomo = isAgronomoRole(role);
 
     const reports = useMemo(() => {
@@ -91,6 +91,13 @@ export default function RelatoriosScreen() {
     const [dreData, setDreData] = useState<FinancialDREResult | null>(null);
     const [opData, setOpData] = useState<OperationalReportResult | null>(null);
 
+    useEffect(() => {
+        if (isAgronomo && selectedReport === 'finance') {
+            setSelectedReport('production');
+            setDreData(null);
+        }
+    }, [isAgronomo, selectedReport]);
+
     const isValid = Boolean(
         selectedReport && dateRange.start && dateRange.end && dateRange.start <= dateRange.end
     );
@@ -112,10 +119,12 @@ export default function RelatoriosScreen() {
                 setOpData(null);
                 setSuccessMsg(`DRE consolidado com ${result.entries.length} lançamento(s) reais.`);
             } else {
+                const targetUserId = clientOverrideId || (isAgronomo ? null : user?.id || null);
                 const result = await FinancialReportsService.fetchOperationalReport(
                     selectedReport,
                     dateRange.start,
-                    dateRange.end
+                    dateRange.end,
+                    targetUserId
                 );
                 setOpData(result);
                 setDreData(null);

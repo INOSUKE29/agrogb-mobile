@@ -73,12 +73,18 @@ export default function MeusClientesScreen() {
             setTitle('Meus Clientes');
         }
         
-        // Limpa ao desmontar para evitar vazar breadcrumbs em telas sem contexto
+        // Limpa ao desmontar para evitar vazar breadcrumbs e clientOverrideId em outras telas
         return () => {
             setBreadcrumbs([]);
             setTitle('');
         };
     }, [selectedClient, activeViewerModule, setBreadcrumbs, setTitle, setClientOverrideId]);
+
+    useEffect(() => {
+        return () => {
+            setClientOverrideId(null);
+        };
+    }, [setClientOverrideId]);
     
     // Motor
     const agronomistService = useMemo(() => new AgronomistService(supabase), []);
@@ -217,7 +223,14 @@ export default function MeusClientesScreen() {
                                                             {(link.nome_completo || link.email || 'C').charAt(0).toUpperCase()}
                                                         </div>
                                                         <div>
-                                                            <div className="font-bold text-white">{link.nome_completo || link.email}</div>
+                                                            <div className="font-bold text-white flex flex-wrap items-center gap-2">
+                                                                <span>{link.nome_completo || link.email}</span>
+                                                                {link.link_type === 'SELF' && (
+                                                                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                                                        Própria Fazenda (Mesma Pessoa)
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                             <div className="text-xs text-[var(--color-muted)] mt-0.5">{link.email || 'Sem e-mail'}</div>
                                                         </div>
                                                     </div>

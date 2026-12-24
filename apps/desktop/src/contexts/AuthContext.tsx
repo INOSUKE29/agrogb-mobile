@@ -162,6 +162,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 fetchRoleAndPermissions(session.user.id);
             } else {
                 setRole(null);
+                setActiveMode('PRODUTOR');
+                setIsProducer(false);
+                setIsAgronomist(false);
+                setCreaStatus('PENDING');
+                setClientOverrideId(null);
                 setPermissions([]);
                 setLoading(false);
             }
@@ -188,6 +193,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (error) throw new Error(error.message);
 
         setActiveMode(nextMode);
+        setClientOverrideId(null);
         if (role?.toUpperCase() !== 'ADMIN') {
             setRole(nextMode === 'AGRONOMO' ? 'AGRONOMO' : 'CLIENTE');
         }
@@ -217,7 +223,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     return (
-        <AuthContext.Provider value={{ user, role, activeMode, isProducer, isAgronomist, creaStatus, canSwitchMode, permissions, loading, clientOverrideId, setClientOverrideId, switchMode, linkOwnFarmAsSelf, signOut: async () => { await supabase.auth.signOut(); }, hasPermission }}>
+        <AuthContext.Provider value={{ user, role, activeMode, isProducer, isAgronomist, creaStatus, canSwitchMode, permissions, loading, clientOverrideId, setClientOverrideId, switchMode, linkOwnFarmAsSelf, signOut: async () => { setClientOverrideId(null); setIsProducer(false); setIsAgronomist(false); setActiveMode('PRODUTOR'); setCreaStatus('PENDING'); await supabase.auth.signOut(); }, hasPermission }}>
             {children}
         </AuthContext.Provider>
     );

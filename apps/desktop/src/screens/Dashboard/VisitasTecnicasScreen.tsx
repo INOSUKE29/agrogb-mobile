@@ -137,7 +137,14 @@ export default function VisitasTecnicasScreen() {
                                         </div>
                                     </td>
                                     <td className="p-4">
-                                        <p className="font-bold text-sm text-white">{clienteEncontrado ? clienteEncontrado.nome_completo : 'Produtor Desconhecido'}</p>
+                                        <p className="font-bold text-sm text-white flex flex-wrap items-center gap-2">
+                                            <span>{clienteEncontrado ? clienteEncontrado.nome_completo : 'Produtor Desconhecido'}</span>
+                                            {clienteEncontrado?.link_type === 'SELF' && (
+                                                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                                    Própria Fazenda (Mesma Pessoa)
+                                                </span>
+                                            )}
+                                        </p>
                                         <p className="text-xs text-[var(--color-muted)]">{clienteEncontrado ? clienteEncontrado.email : ''}</p>
                                     </td>
                                     <td className="p-4">
@@ -229,7 +236,7 @@ export default function VisitasTecnicasScreen() {
                                     value={formData.cliente_id}
                                     onChange={(val) => setFormData({...formData, cliente_id: val})}
                                     options={clientes.map(c => ({
-                                        label: `${c.nome_completo} (${c.email})`,
+                                        label: `${c.nome_completo}${c.link_type === 'SELF' ? ' [Própria Fazenda - Mesma Pessoa]' : ''} (${c.email})`,
                                         value: c.client_id
                                     }))}
                                     allowCustom={false}
