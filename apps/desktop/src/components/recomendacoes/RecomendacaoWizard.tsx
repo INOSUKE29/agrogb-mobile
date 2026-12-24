@@ -156,64 +156,112 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel: _
 
     // Submit
     const handleSubmit = async (status: 'rascunho' | 'enviada') => {
+        if (!user?.id) {
+            toast.error('Sessão inválida. Faça login novamente.');
+            return;
+        }
         if (!data.cliente_id && isAgronomo) {
             toast.error('Selecione um cliente antes de salvar.');
             return;
         }
-        const allInsumos = data.aplicacoes.flatMap(a => a.insumos);
-        if (allInsumos.filter(i => i.insumo_nome).length === 0) {
+        const allInsumos = data.aplicacoes.flatMap(a => a.insumos).filter(i => i.insumo_nome.trim());
+        if (allInsumos.length === 0) {
             toast.error('Adicione pelo menos um produto na receita.');
             return;
         }
 
         setSubmitting(true);
         try {
-            // Tentaremos inserir tentando com e sem cliente_id / agronomist_id dependendo do RLS
-            // Para simplificar e evitar o erro RLS, nós usamos um try catch em fallback:
+            const talhaoTexto = data.talhao_id.trim();
+            const isTalhaoUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(talhaoTexto);
+            const nomesProdutos = allInsumos.map((i) => i.insumo_nome.trim()).filter(Boolean);
+            const tituloProdutos = nomesProdutos.slice(0, 3).join(', ') + (nomesProdutos.length > 3 ? ` (+${nomesProdutos.length - 3})` : '');
+            const nomeReceita = talhaoTexto && !isTalhaoUuid
+                ? `${talhaoTexto} — ${tituloProdutos}`
+                : (tituloProdutos || `Prescrição Técnica — ${new Date().toLocaleDateString('pt-BR')}`);
+
+            const linhasAplicacoes = data.aplicacoes.map((app) => {
+                const validItens = app.insumos.filter(i => i.insumo_nome.trim());
+                if (validItens.length === 0) return '';
+                const itensTxt = validItens
+                    .map(i => `- ${i.insumo_nome.trim()}: ${i.dose || '0'} ${i.unidade} / ${i.calibrador_qty || '100'} ${i.calibrador_unidade || 'L'}`)
+                    .join('\n');
+                return `${app.nome} (${app.metodo}):\n${itensTxt}`;
+            }).filter(Boolean);
+
+            const fullInstrucoes = [
+                talhaoTexto && !isTalhaoUuid ? `Talhão / Área: ${talhaoTexto}` : '',
+                data.instrucoes.trim(),
+                linhasAplicacoes.length > 0 ? linhasAplicacoes.join('\n\n') : '',
+            ].filter(Boolean).join('\n\n');
+
+            const firstMetodo = data.aplicacoes[0]?.metodo || 'Foliar';
+            const nowIso = new Date().toISOString();
+
             const { data: inserted, error: receitaError } = await supabase
-                .from('fertilization_recipes')
+                .from('receitas_adubacao')
                 .insert({
-                    name: `Prescrição Técnica — ${new Date().toLocaleDateString('pt-BR')}`,
-                    type: 'foliar', // default for now
-                    culture: (data as { cultura?: string }).cultura || 'Geral',
-                    description: data.instrucoes || '',
-                    user_id: user?.id || null,
-                    sync_status: 1
+                    nome: nomeReceita,
+                    tipo: firstMetodo,
+                    metodo_aplicacao: firstMetodo,
+                    status,
+                    agronomist_id: user.id,
+                    cliente_id: data.cliente_id || null,
+                    talhao_id: isTalhaoUuid ? talhaoTexto : null,
+                    instrucoes: fullInstrucoes,
+                    assinatura_nome: data.assinatura_nome.trim() || null,
+                    assinatura_crea: data.assinatura_crea.trim() || null,
+                    assinatura_data: status === 'enviada' ? nowIso : null,
+                    is_deleted: 0,
+                    updated_at: nowIso,
                 })
                 .select('id')
                 .single();
 
             if (receitaError) throw receitaError;
 
-            // 2. Inserir Insumos de todas as aplicacoes
+            // 2. Inserir itens estruturados em receita_insumos (não bloqueante se policy ainda não existir)
             if (inserted?.id && data.aplicacoes.length > 0) {
-                interface FertilizationItemInsert {
-                    recipe_id: string;
-                    product_name: string;
-                    quantity: number;
-                    unit: string;
-                    sync_status: number;
+                interface ReceitaInsumoInsert {
+                    receita_id: string;
+                    insumo_nome: string;
+                    quantidade: number;
+                    unidade_medida: string;
+                    dose: number;
+                    unidade: string;
+                    calibrador_qty: number | null;
+                    calibrador_unidade: string;
+                    ordem_mistura: number;
+                    observacao: string;
                 }
-                let insumosToInsert: FertilizationItemInsert[] = [];
+                const insumosToInsert: ReceitaInsumoInsert[] = [];
+                let ordem = 1;
                 data.aplicacoes.forEach(app => {
-                    const validInsumos = app.insumos.filter(i => i.insumo_nome.trim()).map(i => ({
-                        recipe_id: inserted.id,
-                        product_name: i.insumo_nome,
-                        quantity: i.dose ? Number(i.dose) : 0,
-                        unit: i.unidade,
-                        sync_status: 1
-                    }));
-                    insumosToInsert = [...insumosToInsert, ...validInsumos];
+                    app.insumos.filter(i => i.insumo_nome.trim()).forEach(i => {
+                        const doseNum = i.dose ? Number(i.dose) : 0;
+                        const calNum = i.calibrador_qty ? Number(i.calibrador_qty) : null;
+                        insumosToInsert.push({
+                            receita_id: inserted.id,
+                            insumo_nome: i.insumo_nome.trim(),
+                            quantidade: Number.isFinite(doseNum) ? doseNum : 0,
+                            unidade_medida: i.unidade,
+                            dose: Number.isFinite(doseNum) ? doseNum : 0,
+                            unidade: i.unidade,
+                            calibrador_qty: calNum !== null && Number.isFinite(calNum) ? calNum : null,
+                            calibrador_unidade: i.calibrador_unidade || 'L',
+                            ordem_mistura: ordem++,
+                            observacao: app.nome,
+                        });
+                    });
                 });
 
                 if (insumosToInsert.length > 0) {
                     const { error: insumosError } = await supabase
-                        .from('fertilization_items')
+                        .from('receita_insumos')
                         .insert(insumosToInsert);
 
                     if (insumosError) {
-                        console.error('Erro ao salvar insumos:', insumosError);
-                        toast.error('Erro parcial ao salvar itens da receita.');
+                        console.error('Erro ao salvar insumos estruturados:', insumosError);
                     }
                 }
             }
