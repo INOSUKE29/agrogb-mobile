@@ -27,6 +27,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
 
 const OFFICIAL_LOGO = require('../../assets/logo_agrogb_oficial.png');
+const APP_VERSION = `v${require('../../app.json')?.expo?.version || '1.2.1'}`;
 const AGROGB_BIO_STORAGE = 'agrogb_biometric_credentials';
 const REMEMBER_ACCESS_KEY = '@agrogb_remember_access';
 const REMEMBERED_EMAIL_KEY = '@agrogb_remembered_email';
@@ -650,7 +651,7 @@ export default function LoginScreen({ navigation }) {
                             Gestão inteligente para o campo
                         </Text>
                         <Text style={[styles.footerVersion, { color: colors.textMuted }]}>
-                            v1.0.0 Beta
+                            {APP_VERSION}
                         </Text>
                     </View>
                 </ScrollView>

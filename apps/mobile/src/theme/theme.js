@@ -72,4 +72,4 @@ export const SHADOWS = {
   },
 };
 
-export const APP_VERSION = 'AgroGB • v1.0.0 Beta';
+export const APP_VERSION = `AgroGB • v${require('../../app.json')?.expo?.version || '1.2.1'}`;

@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { executeQuery, getAppSettings, updateAppSetting } from '../database/database';
-import { SyncService, performSync } from '../sync';
+import { SyncService, SyncWorker, performSync } from '../sync';
 import { useTheme } from '../theme/ThemeContext';
 import {
     BaseInternalScreen,
@@ -72,6 +72,8 @@ export default function SyncScreen({ navigation }) {
     const runManualSync = async () => {
         if (syncing) return;
         try {
+            await SyncWorker?.retryFailedItems?.();
+            await SyncService.refreshOutboxCount?.();
             const result = await performSync();
             await countLixeira();
 

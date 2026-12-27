@@ -19,7 +19,7 @@ const SPLASH_TAGLINES = [
     { prefix: 'Preparando ', highlight: 'ambiente local', suffix: ' da propriedade...' },
 ];
 
-const APP_VERSION = 'v1.0.0 Beta';
+const APP_VERSION = `v${require('../../app.json')?.expo?.version || '1.2.1'}`;
 const SPLASH_DURATION_MS = 2800;
 
 export default function SplashScreen({ onFinish }) {

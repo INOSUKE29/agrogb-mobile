@@ -23,7 +23,7 @@ import { useAuth } from '../context/AuthContext';
 import { PermissionService } from '../services/PermissionService';
 import { SyncWorker } from '../services/SyncWorker';
 
-const APP_VERSION = 'v1.0.0 Beta';
+const APP_VERSION = `v${require('../../app.json')?.expo?.version || '1.2.1'}`;
 const AGROGB_BIO_STORAGE = 'agrogb_biometric_credentials';
 const { width } = Dimensions.get('window');
 const DRAWER_WIDTH = Math.min(Math.round(width * 0.78), 320);

@@ -31,9 +31,25 @@ export default function TaskFormScreen({ navigation }) {
 
     const loadFazendas = async () => {
         try {
-            const result = await executeQuery(`SELECT id, nome FROM v2_fazendas ORDER BY nome ASC`);
-            const loaded = [];
-            for (let i = 0; i < result.rows.length; i++) loaded.push(result.rows.item(i));
+            let loaded = [];
+            try {
+                const farmsRes = await executeQuery(
+                    `SELECT uuid as id, nome FROM farms WHERE is_deleted IS NULL OR is_deleted = 0 ORDER BY nome ASC`
+                );
+                for (let i = 0; i < farmsRes.rows.length; i++) {
+                    loaded.push(farmsRes.rows.item(i));
+                }
+            } catch {
+                // Fallback para tabela legada v2_fazendas
+            }
+
+            if (loaded.length === 0) {
+                const result = await executeQuery(`SELECT id, nome FROM v2_fazendas ORDER BY nome ASC`);
+                for (let i = 0; i < result.rows.length; i++) {
+                    loaded.push(result.rows.item(i));
+                }
+            }
+
             setFazendas(loaded);
         } catch (e) {
             console.error('Erro ao carregar fazendas', e);

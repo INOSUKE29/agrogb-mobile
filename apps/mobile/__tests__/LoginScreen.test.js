@@ -87,7 +87,7 @@ describe('LoginScreen (T01 — SolarLightTheme)', () => {
         expect(getByText('Criar conta')).toBeTruthy();
         expect(getByText('Seus dados ficam salvos offline e sincronizam com segurança')).toBeTruthy();
         expect(getByText('Gestão inteligente para o campo')).toBeTruthy();
-        expect(getByText('v1.0.0 Beta')).toBeTruthy();
+        expect(getByText('v1.2.1')).toBeTruthy();
     });
 
     it('validates non-invasively only on blur/submit and toggles password visibility', async () => {

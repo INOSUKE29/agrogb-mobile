@@ -131,10 +131,22 @@ class AutoSyncService {
 
         try {
             console.log('🔄 AutoSync: Iniciando Sincronização Unificada...');
-            await performSync();
-            this._lastSync = Date.now();
-            this._notify('done');
-            console.log('✅ AutoSync: Concluído com sucesso');
+            const result = await performSync();
+            const hasFailure =
+                result?.status === 'failed' ||
+                (typeof result?.failedCount === 'number' && result.failedCount > 0);
+
+            if (hasFailure) {
+                console.warn(
+                    '⚠️ AutoSync: concluído com falhas/pendências -',
+                    result?.lastError || 'falha na sincronização'
+                );
+                this._notify('error');
+            } else {
+                this._lastSync = Date.now();
+                this._notify('done');
+                console.log('✅ AutoSync: Concluído com sucesso');
+            }
         } catch (e) {
             console.log('❌ AutoSync: erro -', e?.message || e);
             this._notify('error');
