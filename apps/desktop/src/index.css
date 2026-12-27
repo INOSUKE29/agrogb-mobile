@@ -13,53 +13,190 @@
   --color-slate-900: #0F172A;
 
   /* TIER 2: Semânticos */
-  --color-primary: var(--color-emerald-500);
+  --color-primary: var(--primary);
   --color-primary-foreground: #FFFFFF;
   --color-secondary: var(--color-cyan-400);
-  --color-accent: var(--color-purple-600);
+  --color-accent: var(--accent);
   --color-success: var(--color-emerald-500);
   --color-warning: #F59E0B;
   --color-danger: #EF4444;
 }
 
-:root {
-  /* AGROGB BLACK PREMIUM V8 THEME VARIABLES */
-  
-  /* Gradiente principal de fundo: #06111C -> #102235 */
+/* ── TEMA CLARO SÁLVIA (desktop-solar-light) ──────────────────────── */
+:root,
+.light {
+  --surface: #E9EFEC;
+  --surface-sidebar: #F1F5F2;
+  --surface-container: #FFFFFF;
+  --surface-elevated: #F8FAF9;
+  --on-surface: #0F172A;
+  --on-surface-variant: #475569;
+  --outline: #CBD5E1;
+  --outline-strong: #94A3B8;
+
+  --primary: #166534;
+  --on-primary: #FFFFFF;
+  --accent: #15803D;
+  --on-accent: #FFFFFF;
+
+  /* Variáveis legadas mapeadas */
+  --color-background-top: #E9EFEC;
+  --color-background-bottom: #DFE8E3;
+  --color-background: #E9EFEC;
+  --color-foreground: #0F172A;
+  --color-card: #FFFFFF;
+  --color-card-dark: #F8FAF9;
+  --color-card-foreground: #0F172A;
+  --color-border: #CBD5E1;
+  --color-muted: #475569;
+  --color-primary-start: #166534;
+  --color-primary-end: #15803D;
+  --color-btn-start: #166534;
+  --color-btn-end: #15803D;
+  --card-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+  --card-shadow-hover: 0 6px 20px rgba(21, 128, 61, 0.14);
+}
+
+/* ── TEMA ESCURO CAMPO (desktop-black-premium) ────────────────────── */
+.dark {
+  --surface: #0B1826;
+  --surface-sidebar: #070E17;
+  --surface-container: #162336;
+  --surface-elevated: #1E293B;
+  --on-surface: #F8FAFC;
+  --on-surface-variant: #94A3B8;
+  --outline: #253549;
+  --outline-strong: #334155;
+
+  --primary: #15803D;
+  --on-primary: #FFFFFF;
+  --accent: #22C55E;
+  --on-accent: #052E16;
+
+  /* Variáveis legadas mapeadas */
   --color-background-top: #06111C;
   --color-background-bottom: #102235;
-  --color-background: #0B1826; /* Cor de fallback intermediária */
-  
-  --color-foreground: #FFFFFF;
-  
-  /* Fundo de cards padrão (#162336) */
+  --color-background: #0B1826;
+  --color-foreground: #F8FAFC;
   --color-card: #162336;
-  --color-card-dark: #142233; /* Para KPIs */
-  --color-card-foreground: #FFFFFF;
-  
-  /* Borda extremamente discreta para cards */
-  --color-border: rgba(255, 255, 255, 0.08);
-  
-  /* Placeholder/Muted text */
-  --color-muted: #9CA3AF;
-  
-  /* Gradiente Verde Principal */
+  --color-card-dark: #142233;
+  --color-card-foreground: #F8FAFC;
+  --color-border: #253549;
+  --color-muted: #94A3B8;
   --color-primary-start: #0D8C39;
   --color-primary-end: #18B34A;
-  
-  /* Gradiente Verde do Botão */
+  --color-btn-start: #19B34A;
+  --color-btn-end: #2BD76D;
+  --card-shadow: 0 4px 24px rgba(0, 0, 0, 0.25);
+  --card-shadow-hover: 0 8px 32px rgba(16, 185, 129, 0.15);
+}
+
+/* ── TEMA ALTO CONTRASTE (sol direto / acessibilidade) ────────────── */
+.high-contrast {
+  --surface: #000000;
+  --surface-sidebar: #05090E;
+  --surface-container: #0D1520;
+  --surface-elevated: #162233;
+  --on-surface: #FFFFFF;
+  --on-surface-variant: #E2E8F0;
+  --outline: #64748B;
+  --outline-strong: #94A3B8;
+
+  --primary: #16A34A;
+  --on-primary: #FFFFFF;
+  --accent: #4ADE80;
+  --on-accent: #052E16;
+
+  --color-background-top: #000000;
+  --color-background-bottom: #05090E;
+  --color-background: #000000;
+  --color-foreground: #FFFFFF;
+  --color-card: #0D1520;
+  --color-card-dark: #0A111A;
+  --color-card-foreground: #FFFFFF;
+  --color-border: #64748B;
+  --color-muted: #E2E8F0;
+  --card-shadow: 0 0 0 1px #64748B;
+  --card-shadow-hover: 0 0 0 2px var(--accent);
+}
+
+/* ── CORES DE DESTAQUE ────────────────────────────────────────────── */
+:root[data-accent="green"],
+.light[data-accent="green"] {
+  --primary: #166534;
+  --accent: #15803D;
+  --color-primary: #166534;
+  --color-btn-start: #166534;
+  --color-btn-end: #15803D;
+}
+.dark[data-accent="green"] {
+  --primary: #15803D;
+  --accent: #22C55E;
+  --color-primary: #22C55E;
   --color-btn-start: #19B34A;
   --color-btn-end: #2BD76D;
 }
 
-.dark {
-  /* Manter as mesmas variáveis caso a classe dark seja injetada por outros componentes */
-  --color-background: #0B1826;
-  --color-foreground: #FFFFFF;
-  --color-card: #162336;
-  --color-card-foreground: #FFFFFF;
-  --color-border: rgba(255, 255, 255, 0.08);
-  --color-muted: #9CA3AF;
+:root[data-accent="emerald"],
+.light[data-accent="emerald"] {
+  --primary: #047857;
+  --accent: #059669;
+  --color-primary: #047857;
+  --color-btn-start: #047857;
+  --color-btn-end: #10B981;
+}
+.dark[data-accent="emerald"] {
+  --primary: #059669;
+  --accent: #34D399;
+  --color-primary: #10B981;
+  --color-btn-start: #059669;
+  --color-btn-end: #34D399;
+}
+
+:root[data-accent="amber"],
+.light[data-accent="amber"] {
+  --primary: #B45309;
+  --accent: #D97706;
+  --color-primary: #B45309;
+  --color-btn-start: #B45309;
+  --color-btn-end: #D97706;
+}
+.dark[data-accent="amber"] {
+  --primary: #D97706;
+  --accent: #FBBF24;
+  --color-primary: #F59E0B;
+  --color-btn-start: #D97706;
+  --color-btn-end: #FBBF24;
+}
+
+:root[data-accent="sky"],
+.light[data-accent="sky"] {
+  --primary: #0369A1;
+  --accent: #0284C7;
+  --color-primary: #0369A1;
+  --color-btn-start: #0369A1;
+  --color-btn-end: #0284C7;
+}
+.dark[data-accent="sky"] {
+  --primary: #0284C7;
+  --accent: #38BDF8;
+  --color-primary: #0EA5E9;
+  --color-btn-start: #0284C7;
+  --color-btn-end: #38BDF8;
+}
+
+/* ── Caixas de texto com alto contraste (configurável) ────────────── */
+[data-input-contrast="high"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+[data-input-contrast="high"] select,
+[data-input-contrast="high"] textarea {
+  border-color: var(--outline-strong);
+}
+
+[data-input-contrast="high"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+[data-input-contrast="high"] select:focus,
+[data-input-contrast="high"] textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 /* ── Reset global ─────────────────────────────────────────────────── */
@@ -103,20 +240,20 @@ h1, h2, h3, h4, h5, h6 {
 /* ── Scrollbar premium ────────────────────────────────────────────── */
 ::-webkit-scrollbar          { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track    { background: transparent; }
-::-webkit-scrollbar-thumb    { background: rgba(0,0,0,0.1); border-radius: 99px; transition: background 0.2s; }
-::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.25); }
+::-webkit-scrollbar-thumb    { background: rgba(15, 23, 42, 0.16); border-radius: 99px; transition: background 0.2s; }
+::-webkit-scrollbar-thumb:hover { background: rgba(15, 23, 42, 0.3); }
 
-.dark ::-webkit-scrollbar-thumb    { background: rgba(255,255,255,0.08); }
-.dark ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.25); }
+.dark ::-webkit-scrollbar-thumb    { background: rgba(255,255,255,0.12); }
+.dark ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.28); }
 
 /* ── Utilitários ──────────────────────────────────────────────────── */
 @layer utilities {
   .glass {
-    @apply bg-white/70 dark:bg-[#0A101D]/70 backdrop-blur-xl border border-gray-200 dark:border-white/5 shadow-md dark:shadow-[0_8px_32px_rgba(0,0,0,0.3)];
+    @apply bg-white/80 dark:bg-[#0A101D]/70 backdrop-blur-xl border border-slate-300 dark:border-white/5 shadow-md dark:shadow-[0_8px_32px_rgba(0,0,0,0.3)];
   }
   
   .glass-card {
-    @apply bg-white/50 dark:bg-white/[0.02] backdrop-blur-xl border border-gray-200 dark:border-white/5 rounded-2xl shadow-sm dark:shadow-[0_8px_32px_rgba(0,0,0,0.2)] hover:bg-white/80 dark:hover:bg-white/[0.05] hover:border-gray-300 dark:hover:border-white/10 transition-all duration-300;
+    @apply bg-white/75 dark:bg-white/[0.02] backdrop-blur-xl border border-slate-300 dark:border-white/5 rounded-2xl shadow-sm dark:shadow-[0_8px_32px_rgba(0,0,0,0.2)] hover:bg-white dark:hover:bg-white/[0.05] hover:border-slate-400 dark:hover:border-white/10 transition-all duration-300;
   }
   
   .text-gradient {
@@ -128,27 +265,27 @@ h1, h2, h3, h4, h5, h6 {
     overflow-y: auto;
   }
   
-  /* ==== AGROGB BLACK PREMIUM V8 UTILITIES ==== */
+  /* ==== AGROGB CARD & BUTTON UTILITIES ==== */
   
   .premium-card {
     background: var(--color-card);
     border: 1px solid var(--color-border);
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.25);
+    box-shadow: var(--card-shadow);
     border-radius: 18px;
     backdrop-filter: blur(10px);
-    transition: all 0.3s ease;
+    transition: all 0.25s ease;
   }
   
   .premium-card-kpi {
     background: var(--color-card-dark);
     border: 1px solid var(--color-border);
     border-radius: 18px;
-    box-shadow: 0 8px 32px rgba(16, 185, 129, 0.05); /* Glow verde extremamente suave */
-    transition: all 0.3s ease;
+    box-shadow: var(--card-shadow);
+    transition: all 0.25s ease;
   }
   
   .premium-card:hover, .premium-card-kpi:hover {
-    box-shadow: 0 8px 32px rgba(16, 185, 129, 0.15); /* Hover Glow verde */
+    box-shadow: var(--card-shadow-hover);
   }
 
   .icon-circle {
@@ -166,12 +303,12 @@ h1, h2, h3, h4, h5, h6 {
     color: white;
     font-weight: bold;
     border-radius: 12px;
-    box-shadow: 0 4px 15px rgba(43, 215, 109, 0.3);
+    box-shadow: 0 4px 15px color-mix(in srgb, var(--accent) 30%, transparent);
     transition: all 0.2s ease;
   }
   
   .btn-premium:hover {
-    box-shadow: 0 6px 20px rgba(43, 215, 109, 0.5);
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 45%, transparent);
     transform: translateY(-1px);
   }
   
@@ -186,7 +323,7 @@ h1, h2, h3, h4, h5, h6 {
   to   { opacity: 1; transform: translateY(0); filter: blur(0); }
 }
 .animate-fade-in {
-  animation: fade-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fade-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes pulse-glow {
@@ -202,5 +339,5 @@ h1, h2, h3, h4, h5, h6 {
   to   { opacity: 1; transform: translateX(0); }
 }
 .animate-slide-in-right {
-  animation: slide-in-right 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slide-in-right 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }

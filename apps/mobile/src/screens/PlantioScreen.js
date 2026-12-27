@@ -92,6 +92,16 @@ export default function PlantioScreen({ navigation }) {
             roleLabel="Produtor"
             onBack={() => navigation.goBack()}
         >
+            <TouchableOpacity
+                style={styles.shortcutBtn}
+                onPress={() => navigation.navigate('PlanejamentoSafraAnual')}
+                accessibilityRole="button"
+            >
+                <Ionicons name="calendar-outline" size={18} color={AGRO_COLORS.primary} />
+                <Text style={styles.shortcutText}>Planejamento de Safra Anual</Text>
+                <Ionicons name="chevron-forward" size={18} color={AGRO_COLORS.textMuted} />
+            </TouchableOpacity>
+
             <AgroCard title="Novo Plantio" variant="accent" style={styles.formCard}>
                 <SmartEntitySelector
                     label="ÁREA DE PLANTIO (ONDE?) *"
@@ -196,6 +206,19 @@ export default function PlantioScreen({ navigation }) {
 
 const styles = StyleSheet.create({
     formCard: { gap: 12 },
+    shortcutBtn: {
+        minHeight: 48,
+        borderRadius: AGRO_RADIUS.input,
+        backgroundColor: AGRO_COLORS.surface,
+        borderWidth: 1,
+        borderColor: AGRO_COLORS.border,
+        paddingHorizontal: 14,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        marginBottom: 10,
+    },
+    shortcutText: { flex: 1, fontSize: 13.5, fontWeight: '800', color: AGRO_COLORS.textPrimary },
     row: { flexDirection: 'row', gap: 10 },
     col: { flex: 1 },
     submitBtn: { marginTop: 4 },

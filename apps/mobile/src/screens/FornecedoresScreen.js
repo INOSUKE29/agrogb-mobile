@@ -159,6 +159,17 @@ export default function FornecedoresScreen({ navigation }) {
                     data={fornecedores}
                     renderItem={renderItem}
                     keyExtractor={(item) => item.uuid}
+                    ListHeaderComponent={
+                        <TouchableOpacity
+                            style={styles.shortcutBtn}
+                            onPress={() => navigation.navigate('ContratosFornecedores')}
+                            accessibilityRole="button"
+                        >
+                            <Ionicons name="document-text-outline" size={18} color={AGRO_COLORS.primary} />
+                            <Text style={styles.shortcutText}>Contratos com Fornecedores</Text>
+                            <Ionicons name="chevron-forward" size={18} color={AGRO_COLORS.textMuted} />
+                        </TouchableOpacity>
+                    }
                     initialNumToRender={8}
                     maxToRenderPerBatch={10}
                     windowSize={5}
@@ -269,6 +280,18 @@ const styles = StyleSheet.create({
     root: { flex: 1 },
     listWrap: { paddingTop: 10, paddingBottom: 0 },
     listContent: { paddingBottom: 100, gap: 12 },
+    shortcutBtn: {
+        minHeight: 48,
+        borderRadius: AGRO_RADIUS.input,
+        backgroundColor: AGRO_COLORS.surface,
+        borderWidth: 1,
+        borderColor: AGRO_COLORS.border,
+        paddingHorizontal: 14,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+    },
+    shortcutText: { flex: 1, fontSize: 13.5, fontWeight: '800', color: AGRO_COLORS.textPrimary },
     itemCard: { padding: 14 },
     itemHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     iconContainer: {

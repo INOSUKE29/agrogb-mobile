@@ -17,6 +17,17 @@ import BiometricLockScreen from '../screens/BiometricLockScreen';
 import HomeScreen from '../screens/HomeScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import ThemeSettingsScreen from '../screens/ThemeSettingsScreen';
+import NotificacoesAlertasScreen from '../screens/NotificacoesAlertasScreen';
+import HistoricoAplicacoesScreen from '../screens/HistoricoAplicacoesScreen';
+import SilosRastreabilidadeScreen from '../screens/SilosRastreabilidadeScreen';
+import ManutencaoMaquinasScreen from '../screens/ManutencaoMaquinasScreen';
+import ControleCombustivelScreen from '../screens/ControleCombustivelScreen';
+import ChecklistPreColheitaScreen from '../screens/ChecklistPreColheitaScreen';
+import ControlePragasArmadilhasScreen from '../screens/ControlePragasArmadilhasScreen';
+import PlanejamentoSafraAnualScreen from '../screens/PlanejamentoSafraAnualScreen';
+import ContratosFornecedoresScreen from '../screens/ContratosFornecedoresScreen';
+import SuporteTecnicoScreen from '../screens/SuporteTecnicoScreen';
 import SyncScreen from '../screens/SyncScreen';
 
 // Módulos
@@ -143,6 +154,17 @@ export default function RootNavigator() {
             <Stack.Screen name="Encomendas" component={EncomendasScreen} />
             <Stack.Screen name="NovaEncomenda" component={NovaEncomendaScreen} />
             <Stack.Screen name="Settings" component={SettingsScreen} />
+            <Stack.Screen name="ThemeSettings" component={ThemeSettingsScreen} />
+            <Stack.Screen name="NotificacoesAlertas" component={NotificacoesAlertasScreen} />
+            <Stack.Screen name="HistoricoAplicacoes" component={HistoricoAplicacoesScreen} />
+            <Stack.Screen name="SilosRastreabilidade" component={SilosRastreabilidadeScreen} />
+            <Stack.Screen name="ManutencaoMaquinas" component={ManutencaoMaquinasScreen} />
+            <Stack.Screen name="ControleCombustivel" component={ControleCombustivelScreen} />
+            <Stack.Screen name="ChecklistPreColheita" component={ChecklistPreColheitaScreen} />
+            <Stack.Screen name="ControlePragasArmadilhas" component={ControlePragasArmadilhasScreen} />
+            <Stack.Screen name="PlanejamentoSafraAnual" component={PlanejamentoSafraAnualScreen} />
+            <Stack.Screen name="ContratosFornecedores" component={ContratosFornecedoresScreen} />
+            <Stack.Screen name="SuporteTecnico" component={SuporteTecnicoScreen} />
 
             {/* Fase 2: Agrônomo e Gestão */}
             {FEATURE_FLAGS.FASE_2_AGRONOMO_E_GESTAO && (

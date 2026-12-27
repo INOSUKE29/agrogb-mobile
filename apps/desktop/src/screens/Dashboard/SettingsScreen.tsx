@@ -12,7 +12,6 @@ import {
     Trash2,
     Settings as SettingsIcon,
     RefreshCw,
-    CheckCircle2,
     AlertCircle,
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
@@ -23,7 +22,8 @@ import SearchableSelect from '../../components/common/SearchableSelect';
 import { Switch } from '../../components/ui/Switch';
 import { Card } from '../../components/ui/Card';
 import { Avatar } from '../../components/ui/Avatar';
-import { useTheme, type FontScale } from '../../contexts/ThemeProvider';
+import { useTheme } from '../../contexts/ThemeProvider';
+import { ThemeAppearancePanel } from '../../components/theme/ThemeAppearancePanel';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../services/supabase';
 import {
@@ -63,16 +63,9 @@ const DEFAULT_PREFS: DesktopPrefs = {
     notificationsEnabled: true,
 };
 
-const FONT_SCALE_OPTIONS: Array<{ value: FontScale; label: string; desc: string; sample: string }> = [
-    { value: 'compact', label: 'Compacto', desc: '13px • Mais dados na tela', sample: 'Aa' },
-    { value: 'normal', label: 'Padrão (Slim)', desc: '14px • Equilibrado', sample: 'Aa' },
-    { value: 'comfortable', label: 'Confortável', desc: '15.5px • Leitura suave', sample: 'Aa' },
-    { value: 'large', label: 'Grande', desc: '17px • Alta legibilidade', sample: 'Aa' },
-];
-
 export default function SettingsScreen() {
     const [activeTab, setActiveTab] = useState<'conta' | 'aparencia' | 'seguranca' | 'sistema'>('conta');
-    const { theme, setTheme, fontScale, setFontScale } = useTheme();
+    const { theme, fontScale } = useTheme();
     const { user, role, isAgronomist: hasAgronomistProfile, creaStatus, signOut } = useAuth();
 
     // Perfil
@@ -381,7 +374,7 @@ export default function SettingsScreen() {
     };
 
     const handleClearCache = () => {
-        const preservedKeys = new Set(['agrogb-ui-theme', 'agrogb-ui-font-scale', DESKTOP_PREFS_KEY]);
+        const preservedKeys = new Set(['agrogb-ui-theme', 'agrogb-ui-accent', 'agrogb-ui-input-contrast', 'agrogb-ui-font-scale', DESKTOP_PREFS_KEY]);
         for (let i = localStorage.length - 1; i >= 0; i--) {
             const key = localStorage.key(i);
             if (key && !preservedKeys.has(key) && !key.startsWith('sb-')) {
@@ -669,64 +662,7 @@ export default function SettingsScreen() {
                     )}
 
                     {activeTab === 'aparencia' && (
-                        <div className="flex flex-col gap-6 animate-fade-in">
-                            <div>
-                                <h2 className="text-lg font-bold text-gray-900 dark:text-white">Aparência & Tamanho de Fonte</h2>
-                                <p className="text-xs text-gray-500 dark:text-[var(--color-muted)] mt-0.5">
-                                    Ajuste a densidade e o tamanho dos textos em todo o Desktop em tempo real.
-                                </p>
-                            </div>
-
-                            <div>
-                                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wide mb-2">
-                                    Tamanho da Fonte / Densidade
-                                </label>
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                    {FONT_SCALE_OPTIONS.map((opt) => {
-                                        const selected = fontScale === opt.value;
-                                        return (
-                                            <button
-                                                key={opt.value}
-                                                type="button"
-                                                onClick={() => {
-                                                    setFontScale(opt.value);
-                                                    toast.success(`Escala alterada para: ${opt.label}`);
-                                                }}
-                                                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                                                    selected
-                                                        ? 'bg-emerald-500/15 border-emerald-500 text-white shadow-sm'
-                                                        : 'bg-white/5 border-[var(--color-border)] text-gray-300 hover:border-white/20'
-                                                }`}
-                                            >
-                                                <div className="flex items-center justify-between mb-1">
-                                                    <span className="font-black text-emerald-400 text-base">{opt.sample}</span>
-                                                    {selected && <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
-                                                </div>
-                                                <p className="text-sm font-bold text-gray-900 dark:text-white">{opt.label}</p>
-                                                <p className="text-[11px] text-gray-500 dark:text-[var(--color-muted)] mt-0.5">{opt.desc}</p>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-
-                            <div className="max-w-xs">
-                                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wide mb-1.5">
-                                    Tema da Interface
-                                </label>
-                                <SearchableSelect
-                                    value={theme}
-                                    onChange={(val) => setTheme(val as 'light' | 'dark' | 'system')}
-                                    options={[
-                                        { label: 'Claro', value: 'light' },
-                                        { label: 'Escuro', value: 'dark' },
-                                        { label: 'Sistema (Automático)', value: 'system' },
-                                    ]}
-                                    allowCustom={false}
-                                    placeholder="Tema"
-                                />
-                            </div>
-                        </div>
+                        <ThemeAppearancePanel embedded />
                     )}
 
                     {activeTab === 'seguranca' && (

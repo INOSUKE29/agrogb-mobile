@@ -32,7 +32,7 @@ import {
 const BIO_STORE_ID = 'agrogb_biometric_credentials';
 
 export default function SettingsScreen({ navigation }) {
-    const { theme, saveTheme, fontScale, setFontScale } = useTheme();
+    const { theme, fontScale, setFontScale } = useTheme();
     const {
         user: authUser,
         logout,
@@ -219,20 +219,11 @@ export default function SettingsScreen({ navigation }) {
         }
     };
 
-    const cycleTheme = async () => {
-        const currentMode = theme?.theme_mode || 'light';
-        let nextMode = 'light';
-        const labels = { light: 'Claro', dark: 'Escuro', system: 'Automático' };
-
-        if (currentMode === 'light') nextMode = 'dark';
-        else if (currentMode === 'dark') nextMode = 'system';
-
-        try {
-            await saveTheme(nextMode, null);
-            showToast(`Tema alterado para: ${labels[nextMode]}`);
-        } catch {
-            showToast('Erro ao alterar tema');
-        }
+    const THEME_LABELS = {
+        light: 'Claro',
+        solar: 'Claro Solar',
+        dark: 'Escuro Campo',
+        system: 'Automático',
     };
 
     const handleToggleBiometry = async () => {
@@ -696,10 +687,24 @@ export default function SettingsScreen({ navigation }) {
             <SettingsGroup icon="person-outline" title="Ajustes da Fazenda & Preferências">
                 <SettingsItem icon="business-outline" label="Dados da Fazenda" value={user.empresa} onPress={handleOpenFazendaModal} />
                 <SettingsItem
-                    icon={theme?.theme_mode === 'dark' ? 'moon-outline' : theme?.theme_mode === 'system' ? 'phone-portrait-outline' : 'sunny-outline'}
-                    label="Tema"
-                    value={theme?.theme_mode === 'dark' ? 'Escuro' : theme?.theme_mode === 'system' ? 'Automático' : 'Claro'}
-                    onPress={cycleTheme}
+                    icon={theme?.theme_mode === 'dark' ? 'moon-outline' : theme?.theme_mode === 'solar' ? 'partly-sunny-outline' : theme?.theme_mode === 'system' ? 'phone-portrait-outline' : 'sunny-outline'}
+                    label="Aparência e Tema"
+                    value={THEME_LABELS[theme?.theme_mode] || 'Claro'}
+                    onPress={() => navigation.navigate('ThemeSettings')}
+                    iconColor={AGRO_COLORS.primary}
+                />
+                <SettingsItem
+                    icon="notifications-outline"
+                    label="Notificações e Alertas"
+                    value="Central"
+                    onPress={() => navigation.navigate('NotificacoesAlertas')}
+                    iconColor={AGRO_COLORS.warning}
+                />
+                <SettingsItem
+                    icon="headset-outline"
+                    label="Suporte Técnico"
+                    value="FAQ e Chamados"
+                    onPress={() => navigation.navigate('SuporteTecnico')}
                     iconColor={AGRO_COLORS.primary}
                 />
                 <SettingsItem

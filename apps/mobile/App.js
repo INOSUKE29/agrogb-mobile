@@ -82,6 +82,17 @@ import ReceitaFormScreen from './src/screens/ReceitaFormScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import ProfileEditScreen from './src/screens/ProfileEditScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import ThemeSettingsScreen from './src/screens/ThemeSettingsScreen';
+import NotificacoesAlertasScreen from './src/screens/NotificacoesAlertasScreen';
+import HistoricoAplicacoesScreen from './src/screens/HistoricoAplicacoesScreen';
+import SilosRastreabilidadeScreen from './src/screens/SilosRastreabilidadeScreen';
+import ManutencaoMaquinasScreen from './src/screens/ManutencaoMaquinasScreen';
+import ControleCombustivelScreen from './src/screens/ControleCombustivelScreen';
+import ChecklistPreColheitaScreen from './src/screens/ChecklistPreColheitaScreen';
+import ControlePragasArmadilhasScreen from './src/screens/ControlePragasArmadilhasScreen';
+import PlanejamentoSafraAnualScreen from './src/screens/PlanejamentoSafraAnualScreen';
+import ContratosFornecedoresScreen from './src/screens/ContratosFornecedoresScreen';
+import SuporteTecnicoScreen from './src/screens/SuporteTecnicoScreen';
 import AdubacaoListScreen from './src/screens/AdubacaoListScreen';
 import AdubacaoFormScreen from './src/screens/AdubacaoFormScreen';
 import AdubacaoDetailScreen from './src/screens/AdubacaoDetailScreen';
@@ -332,6 +343,9 @@ function AppInner() {
                                 <Stack.Screen name="NovaEncomenda" component={NovaEncomendaScreen} />
                                 <Stack.Screen name="Frota" component={FrotaScreen} />
                                 <Stack.Screen name="MaquinaForm" component={MaquinaFormScreen} />
+                                <Stack.Screen name="ManutencaoMaquinas" component={ManutencaoMaquinasScreen} />
+                                <Stack.Screen name="ControleCombustivel" component={ControleCombustivelScreen} />
+                                <Stack.Screen name="ContratosFornecedores" component={ContratosFornecedoresScreen} />
                             </>
                         )}
 
@@ -344,6 +358,14 @@ function AppInner() {
                         <Stack.Screen name="ReceitaForm" component={ReceitaFormScreen} />
                         <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} />
                         <Stack.Screen name="Settings" component={SettingsScreen} />
+                        <Stack.Screen name="ThemeSettings" component={ThemeSettingsScreen} />
+                        <Stack.Screen name="NotificacoesAlertas" component={NotificacoesAlertasScreen} />
+                        <Stack.Screen name="HistoricoAplicacoes" component={HistoricoAplicacoesScreen} />
+                        <Stack.Screen name="SilosRastreabilidade" component={SilosRastreabilidadeScreen} />
+                        <Stack.Screen name="ChecklistPreColheita" component={ChecklistPreColheitaScreen} />
+                        <Stack.Screen name="ControlePragasArmadilhas" component={ControlePragasArmadilhasScreen} />
+                        <Stack.Screen name="PlanejamentoSafraAnual" component={PlanejamentoSafraAnualScreen} />
+                        <Stack.Screen name="SuporteTecnico" component={SuporteTecnicoScreen} />
                         <Stack.Screen name="Plantio" component={PlantioScreen} />
                         <Stack.Screen name="Culturas" component={CulturasScreen} />
                         <Stack.Screen name="Relatorios" component={RelatoriosScreen} />

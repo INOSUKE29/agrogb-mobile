@@ -104,6 +104,10 @@ export const AuthService = {
 
             const nowIso = consentMeta.acceptedAt || new Date().toISOString();
             const docVersion = consentMeta.version || 'v1.1-2026-12-24';
+            const cleanFullName = String(consentMeta.fullName || '').trim().toUpperCase();
+            const roleIntent =
+                consentMeta.roleIntent === 'AGRONOMO' ? 'AGRONOMO' : 'AGRICULTOR';
+            const cleanCrea = String(consentMeta.crea || '').trim().toUpperCase();
 
             // 1. Cria a conta no Auth enviando timestamp e versão do consentimento LGPD para a Trigger handle_new_user()
             const { data, error } = await supabase.auth.signUp({
@@ -112,6 +116,9 @@ export const AuthService = {
                 options: {
                     data: {
                         role: 'PENDENTE',
+                        ...(cleanFullName ? { nome_completo: cleanFullName, full_name: cleanFullName } : {}),
+                        role_intent: roleIntent,
+                        ...(cleanCrea ? { crea_informado: cleanCrea } : {}),
                         terms_accepted_at: nowIso,
                         terms_version: docVersion,
                         privacy_accepted_at: nowIso,
@@ -131,7 +138,7 @@ export const AuthService = {
                 senha: null,
                 nivel: 'USUARIO',
                 role: 'PENDENTE',
-                nome_completo: 'NOVO USUÁRIO AGROGB',
+                nome_completo: cleanFullName || 'NOVO USUÁRIO AGROGB',
                 email: cleanedEmail,
                 telefone: '',
                 endereco: ''

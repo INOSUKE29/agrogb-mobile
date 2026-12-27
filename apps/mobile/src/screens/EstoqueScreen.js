@@ -151,6 +151,16 @@ export default function EstoqueScreen({ navigation }) {
                 </AgroCard>
             </View>
 
+            <TouchableOpacity
+                style={styles.silosShortcutBtn}
+                onPress={() => navigation.navigate('SilosRastreabilidade')}
+                accessibilityRole="button"
+            >
+                <Ionicons name="qr-code-outline" size={18} color={AGRO_COLORS.primary} />
+                <Text style={styles.silosShortcutText}>Silos e Rastreabilidade (Selo SHA-256)</Text>
+                <Ionicons name="chevron-forward" size={18} color={AGRO_COLORS.textMuted} />
+            </TouchableOpacity>
+
             <View style={styles.searchRow}>
                 <View style={styles.searchInputWrap}>
                     <AgroInput
@@ -369,6 +379,18 @@ const styles = StyleSheet.create({
     kpiValue: { fontSize: 19, fontWeight: '800', color: AGRO_COLORS.textPrimary },
     kpiLabel: { fontSize: 10, fontWeight: '800', color: AGRO_COLORS.textMuted, marginTop: 2 },
     filtersRow: { gap: 8 },
+    silosShortcutBtn: {
+        minHeight: 48,
+        borderRadius: AGRO_RADIUS.input,
+        backgroundColor: AGRO_COLORS.surface,
+        borderWidth: 1,
+        borderColor: AGRO_COLORS.border,
+        paddingHorizontal: 14,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+    },
+    silosShortcutText: { flex: 1, fontSize: 13.5, fontWeight: '800', color: AGRO_COLORS.textPrimary },
     searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     searchInputWrap: { flex: 1 },
     qrSearchBtn: {

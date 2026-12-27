@@ -147,7 +147,18 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
                 <AgroButton title="Registrar Aplicação" icon="shield-checkmark-outline" onPress={handleSave} />
             </AgroCard>
 
-            <Text style={styles.historyTitle}>HISTÓRICO DE MANEJO</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, marginBottom: 4 }}>
+                <Text style={styles.historyTitle}>HISTÓRICO DE MANEJO</Text>
+                <TouchableOpacity
+                    onPress={() => navigation.navigate('HistoricoAplicacoes')}
+                    accessibilityRole="button"
+                    style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: 4 }}
+                >
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: AGRO_COLORS.primary }}>
+                        Ver histórico completo →
+                    </Text>
+                </TouchableOpacity>
+            </View>
             {history.length === 0 ? (
                 <AgroStateView
                     state="empty"

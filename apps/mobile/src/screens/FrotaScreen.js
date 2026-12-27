@@ -130,17 +130,37 @@ export default function FrotaScreen({ navigation }) {
     ).length;
 
     const listHeader = (
-        <View style={styles.summaryRow}>
-            <AgroCard variant={alertCount > 0 ? 'amber' : 'default'} style={styles.summaryCard}>
-                <Text style={[styles.summaryVal, alertCount > 0 && { color: AGRO_COLORS.amberDark }]}>
-                    {alertCount}
-                </Text>
-                <Text style={styles.summaryLbl}>ALERTAS REVISÃO</Text>
-            </AgroCard>
-            <AgroCard variant="accent" style={styles.summaryCard}>
-                <Text style={[styles.summaryVal, { color: AGRO_COLORS.primary }]}>{items.length}</Text>
-                <Text style={styles.summaryLbl}>TOTAL VEÍCULOS</Text>
-            </AgroCard>
+        <View style={styles.headerStack}>
+            <View style={styles.summaryRow}>
+                <AgroCard variant={alertCount > 0 ? 'amber' : 'default'} style={styles.summaryCard}>
+                    <Text style={[styles.summaryVal, alertCount > 0 && { color: AGRO_COLORS.amberDark }]}>
+                        {alertCount}
+                    </Text>
+                    <Text style={styles.summaryLbl}>ALERTAS REVISÃO</Text>
+                </AgroCard>
+                <AgroCard variant="accent" style={styles.summaryCard}>
+                    <Text style={[styles.summaryVal, { color: AGRO_COLORS.primary }]}>{items.length}</Text>
+                    <Text style={styles.summaryLbl}>TOTAL VEÍCULOS</Text>
+                </AgroCard>
+            </View>
+            <View style={styles.shortcutsRow}>
+                <TouchableOpacity
+                    style={styles.shortcutBtn}
+                    onPress={() => navigation.navigate('ManutencaoMaquinas')}
+                    accessibilityRole="button"
+                >
+                    <Ionicons name="build-outline" size={18} color={AGRO_COLORS.primary} />
+                    <Text style={styles.shortcutText}>Manutenção</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    style={styles.shortcutBtn}
+                    onPress={() => navigation.navigate('ControleCombustivel')}
+                    accessibilityRole="button"
+                >
+                    <Ionicons name="water-outline" size={18} color={AGRO_COLORS.primary} />
+                    <Text style={styles.shortcutText}>Combustível</Text>
+                </TouchableOpacity>
+            </View>
         </View>
     );
 
@@ -332,7 +352,22 @@ const styles = StyleSheet.create({
     root: { flex: 1 },
     listWrap: { paddingTop: 10, paddingBottom: 0 },
     listContent: { paddingBottom: 100, gap: 12 },
-    summaryRow: { flexDirection: 'row', gap: 10, marginBottom: 4 },
+    headerStack: { gap: 10, marginBottom: 4 },
+    summaryRow: { flexDirection: 'row', gap: 10 },
+    shortcutsRow: { flexDirection: 'row', gap: 10 },
+    shortcutBtn: {
+        flex: 1,
+        minHeight: 48,
+        borderRadius: AGRO_RADIUS.input,
+        backgroundColor: AGRO_COLORS.surface,
+        borderWidth: 1,
+        borderColor: AGRO_COLORS.border,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+    },
+    shortcutText: { fontSize: 13.5, fontWeight: '800', color: AGRO_COLORS.textPrimary },
     summaryCard: { flex: 1, alignItems: 'center', paddingVertical: 12 },
     summaryVal: { fontSize: 22, fontWeight: '800', color: AGRO_COLORS.textPrimary },
     summaryLbl: { fontSize: 10, fontWeight: '800', color: AGRO_COLORS.textMuted, marginTop: 2 },

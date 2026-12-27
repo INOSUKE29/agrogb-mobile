@@ -29,13 +29,17 @@ import {
     Database,
     CheckCircle,
     Info,
-    AlertTriangle
+    AlertTriangle,
+    Palette,
+    QrCode,
+    Wrench
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotifications, type AppNotification } from '../../contexts/NotificationContext';
 import { useBreadcrumbs } from '../../contexts/BreadcrumbContext';
 import { useGlobalRealtimeSync } from '../../hooks/useRealtimeSync';
 import { GlobalBackButton, GlobalBreadcrumb } from '../../components/layout/GlobalNavigation';
+import PortalSelectorScreen from '../Auth/PortalSelectorScreen';
 import logo from '../../assets/logo.png';
 
 export default function DashboardLayout() {
@@ -163,6 +167,7 @@ export default function DashboardLayout() {
                 { path: '/dashboard/cliente/manejo', label: 'Manejo da Lavoura', icon: ListTodo, group: 'Operacional' },
                 { path: '/dashboard/cliente/areas', label: 'Meus Talhões', icon: Map, group: 'Operacional' },
                 { path: '/dashboard/cliente/colheita', label: 'Produção e Colheita', icon: Sprout, group: 'Operacional' },
+                { path: '/dashboard/cliente/equipe', label: 'Equipe e Diárias', icon: Users, group: 'Operacional' },
                 
                 { path: '/dashboard/cliente/vendas', label: 'Vendas', icon: Store, group: 'Comercial e Financeiro' },
                 { path: '/dashboard/cliente/compras', label: 'Compras', icon: ShoppingCart, group: 'Comercial e Financeiro' },
@@ -170,10 +175,13 @@ export default function DashboardLayout() {
                 { path: '/dashboard/cliente/financeiro', label: 'Financeiro', icon: DollarSign, group: 'Comercial e Financeiro' },
 
                 { path: '/dashboard/cliente/estoque', label: 'Estoque', icon: Package, group: 'Logística e Suprimentos' },
+                { path: '/dashboard/cliente/silos', label: 'Silos e Rastreabilidade', icon: QrCode, group: 'Logística e Suprimentos' },
                 { path: '/dashboard/cliente/encomendas', label: 'Encomendas', icon: Truck, group: 'Logística e Suprimentos' },
                 { path: '/dashboard/cliente/frota', label: 'Gestão de Frota', icon: Car, group: 'Logística e Suprimentos' },
+                { path: '/dashboard/cliente/frota/controle', label: 'Manutenção e Combustível', icon: Wrench, group: 'Logística e Suprimentos' },
 
                 { path: '/dashboard/cliente/cadastro', label: 'Cadastros Básicos', icon: Database, group: 'Configurações e Cadastros' },
+                { path: '/dashboard/aparencia', label: 'Aparência e Tema', icon: Palette, group: 'Configurações e Cadastros' },
             ];
         } else {
             return [
@@ -182,6 +190,7 @@ export default function DashboardLayout() {
                 { path: '/dashboard/admin/planos', label: 'Planos e Assinaturas', icon: CreditCard },
                 { path: '/dashboard/admin/financeiro', label: 'Financeiro Global', icon: DollarSign },
                 { path: '/dashboard/admin/biblioteca', label: 'Biblioteca Global', icon: Database },
+                { path: '/dashboard/aparencia', label: 'Aparência e Tema', icon: Palette },
             ];
         }
     };
@@ -227,85 +236,34 @@ export default function DashboardLayout() {
 
     if (loading || !user) return <div className="min-h-screen bg-[var(--color-background)] flex items-center justify-center text-gray-900 dark:text-white">Carregando...</div>;
 
-    // TELA DE SELEÇÃO DE PORTAL (MODO AUDITORIA / SIMULADOR FULLSCREEN)
+    // TELA DE SELEÇÃO DE PORTAL (REUTILIZA PortalSelectorScreen)
     if (!simulatedRole) {
-        return (
-            <div className="min-h-screen bg-[var(--color-background)] flex flex-col items-center justify-center p-8 relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-96 h-96 bg-[var(--color-primary)]/10 rounded-full blur-3xl" />
-                <div className="absolute bottom-0 left-0 w-72 h-72 bg-blue-500/10 rounded-full blur-3xl" />
-                
-                <div className="relative z-10 flex flex-col items-center max-w-5xl w-full animate-fade-in">
-                    <div className="w-20 h-20 rounded-2xl flex items-center justify-center mb-6 overflow-hidden shadow-lg border border-[var(--color-primary)]/20">
-                        <img src={logo} alt="AgroGB Logo" className="w-full h-full object-cover" />
-                    </div>
-                    <h1 className="text-4xl font-black text-gray-900 dark:text-white mb-2">Modo Auditoria</h1>
-                    <p className="text-[var(--color-muted)] text-lg mb-12">Selecione qual portal você deseja simular na sessão atual.</p>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-8 w-full">
-                        {/* Admin Card */}
-                        <button 
-                            onClick={() => handleRoleChange('ADMIN')}
-                            className="glass p-10 rounded-3xl flex flex-col items-center text-center group hover:-translate-y-2 hover:shadow-2xl hover:shadow-purple-500/20 transition-all border-2 border-transparent hover:border-purple-500/50"
-                        >
-                            <div className="w-24 h-24 rounded-full bg-purple-500/10 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                                <Settings className="w-12 h-12 text-purple-500" />
-                            </div>
-                            <h2 className="text-2xl font-black text-gray-900 dark:text-white mb-2">Portal Admin</h2>
-                            <p className="text-[var(--color-muted)] text-sm">Gestão global da plataforma, usuários, planos e fluxo financeiro geral.</p>
-                        </button>
-
-                        {/* Agrônomo Card */}
-                        <button 
-                            onClick={() => handleRoleChange('AGRONOMO')}
-                            className="glass p-10 rounded-3xl flex flex-col items-center text-center group hover:-translate-y-2 hover:shadow-2xl hover:shadow-green-500/20 transition-all border-2 border-transparent hover:border-green-500/50"
-                        >
-                            <div className="w-24 h-24 rounded-full bg-green-500/10 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                                <Sprout className="w-12 h-12 text-green-500" />
-                            </div>
-                            <h2 className="text-2xl font-black text-gray-900 dark:text-white mb-2">Portal Agrônomo</h2>
-                            <p className="text-[var(--color-muted)] text-sm">Carteira de clientes, emissão de receituários e visitas técnicas.</p>
-                        </button>
-
-                        {/* Agricultor Card */}
-                        <div
-                            onClick={() => handleRoleChange('CLIENTE')}
-                            className="glass p-10 rounded-3xl flex flex-col items-center text-center group hover:-translate-y-2 hover:shadow-2xl hover:shadow-blue-500/20 transition-all border-2 border-transparent hover:border-blue-500/50"
-                        >
-                            <div className="w-24 h-24 rounded-full bg-blue-500/10 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                                <Leaf className="w-12 h-12 text-blue-500" />
-                            </div>
-                            <h2 className="text-2xl font-black text-gray-900 dark:text-white mb-2">Portal Produtor</h2>
-                            <p className="text-[var(--color-muted)] text-sm">Controle da fazenda, talhões, operações agrícolas e financeiro.</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        );
+        return <PortalSelectorScreen onSelectPortal={handleRoleChange} />;
     }
 
     return (
-        <div style={{ display: 'flex', height: '100vh', width: '100%', overflow: 'hidden', background: 'var(--color-background)' }}>
+        <div style={{ display: 'flex', height: '100vh', width: '100%', overflow: 'hidden', background: 'var(--surface)' }}>
             
             {/* SIDEBAR - Navigation Rail / Drawer (8-point system) */}
             <aside
-                className={`tour-step-sidebar transition-all duration-300 bg-gradient-to-b from-[#0A101D] to-[#000000] border-r border-[rgba(255,255,255,0.05)] flex flex-col z-20 shrink-0 shadow-[4px_0_24px_rgba(0,0,0,0.5)] ${isSidebarOpen ? 'w-64' : 'w-20'}`}
+                className={`tour-step-sidebar transition-all duration-300 bg-[var(--surface-sidebar)] border-r border-[var(--outline)] flex flex-col z-20 shrink-0 shadow-sm ${isSidebarOpen ? 'w-64' : 'w-20'}`}
             >
                 
                 {/* Logo Area */}
                 <div
-                    className="flex items-center border-b border-[var(--color-border)] shrink-0 hover:bg-[var(--color-foreground)]/5 transition-colors cursor-pointer px-4"
+                    className="flex items-center border-b border-[var(--outline)] shrink-0 hover:bg-[var(--surface-container)]/60 transition-colors cursor-pointer px-4"
                     style={{ height: '72px' }}
                     onClick={() => setIsSidebarOpen(!isSidebarOpen)}
                 >
-                    <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden shadow-sm border border-[var(--color-border)] transition-all">
+                    <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 overflow-hidden shadow-sm border border-[var(--outline)] transition-all">
                         <img src={logo} alt="AgroGB Logo" className="w-full h-full object-cover" />
                     </div>
                     {isSidebarOpen && (
                         <div className="flex flex-col ml-3 animate-slide-in-right overflow-hidden">
-                            <span className="font-black text-xl text-white tracking-tight whitespace-nowrap leading-tight">
+                            <span className="font-black text-xl text-[var(--on-surface)] tracking-tight whitespace-nowrap leading-tight">
                                 AgroGB
                             </span>
-                            <span className="text-xs font-bold text-[#19B34A]">
+                            <span className="text-xs font-bold text-[var(--accent)]">
                                 PORTAL {simulatedRole}
                             </span>
                         </div>
@@ -341,13 +299,13 @@ export default function DashboardLayout() {
                                                 to={item.path}
                                                 className={`flex items-center px-3 min-h-[44px] rounded-xl transition-all duration-200 group focus:outline-none ${
                                                     isActive 
-                                                        ? 'bg-[#19B34A]/10 text-[#19B34A] border border-[#19B34A]/20 shadow-sm font-semibold' 
-                                                        : 'text-gray-400 hover:bg-white/5 hover:text-white hover:translate-x-1 border border-transparent'
+                                                        ? 'bg-[var(--surface-container)] text-[var(--accent)] border border-[var(--outline)] shadow-sm font-semibold' 
+                                                        : 'text-[var(--on-surface-variant)] hover:bg-[var(--surface-container)] hover:text-[var(--on-surface)] border border-transparent'
                                                 }`}
                                                 title={!isSidebarOpen ? item.label : undefined}
                                             >
-                                                <Icon className={`w-5 h-5 shrink-0 transition-transform duration-300 group-hover:scale-110 ${isActive ? 'text-[#19B34A]' : 'text-white'} ${!isSidebarOpen ? 'mx-auto' : ''}`} />
-                                                {isSidebarOpen && <span className={`ml-3 text-sm whitespace-nowrap ${isActive ? 'text-white' : ''}`}>{item.label}</span>}
+                                                <Icon className={`w-5 h-5 shrink-0 transition-transform duration-300 group-hover:scale-110 ${isActive ? 'text-[var(--accent)]' : 'text-[var(--on-surface-variant)] group-hover:text-[var(--on-surface)]'} ${!isSidebarOpen ? 'mx-auto' : ''}`} />
+                                                {isSidebarOpen && <span className={`ml-3 text-sm whitespace-nowrap ${isActive ? 'text-[var(--on-surface)] font-bold' : ''}`}>{item.label}</span>}
                                             </Link>
                                         );
                                     })}
@@ -365,13 +323,13 @@ export default function DashboardLayout() {
                                     to={item.path}
                                     className={`flex items-center px-3 min-h-[44px] rounded-xl transition-all duration-200 group focus:outline-none ${
                                         isActive 
-                                            ? 'bg-[#19B34A]/10 text-[#19B34A] border border-[#19B34A]/20 shadow-sm font-semibold' 
-                                            : 'text-gray-400 hover:bg-white/5 hover:text-white hover:translate-x-1 border border-transparent'
+                                            ? 'bg-[var(--surface-container)] text-[var(--accent)] border border-[var(--outline)] shadow-sm font-semibold' 
+                                            : 'text-[var(--on-surface-variant)] hover:bg-[var(--surface-container)] hover:text-[var(--on-surface)] border border-transparent'
                                     }`}
                                     title={!isSidebarOpen ? item.label : undefined}
                                 >
-                                    <Icon className={`w-5 h-5 shrink-0 transition-transform duration-300 group-hover:scale-110 ${isActive ? 'text-[#19B34A]' : 'text-white'} ${!isSidebarOpen ? 'mx-auto' : ''}`} />
-                                    {isSidebarOpen && <span className={`ml-3 text-sm whitespace-nowrap ${isActive ? 'text-white' : ''}`}>{item.label}</span>}
+                                    <Icon className={`w-5 h-5 shrink-0 transition-transform duration-300 group-hover:scale-110 ${isActive ? 'text-[var(--accent)]' : 'text-[var(--on-surface-variant)] group-hover:text-[var(--on-surface)]'} ${!isSidebarOpen ? 'mx-auto' : ''}`} />
+                                    {isSidebarOpen && <span className={`ml-3 text-sm whitespace-nowrap ${isActive ? 'text-[var(--on-surface)] font-bold' : ''}`}>{item.label}</span>}
                                 </Link>
                             );
                         })
@@ -395,20 +353,20 @@ export default function DashboardLayout() {
             <main style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
                 
                 {/* Header Superior Principal */}
-                <header className="flex flex-col z-10 shrink-0 border-b border-[rgba(255,255,255,0.05)] bg-[var(--color-background)]">
+                <header className="flex flex-col z-10 shrink-0 border-b border-[var(--outline)] bg-[var(--surface)]">
                     
                     {/* Linha 1: Controles e Busca */}
                     <div className="flex items-center justify-between py-4 px-4 sm:px-8">
                         <div className="flex items-center gap-4">
                             <button
                                 onClick={() => setIsSidebarOpen(true)}
-                                className="lg:hidden p-2 rounded-lg text-white hover:bg-white/10 transition-colors"
+                                className="lg:hidden p-2 rounded-lg text-[var(--on-surface)] hover:bg-[var(--surface-container)] transition-colors"
                             >
                                 <Menu className="w-5 h-5" />
                             </button>
                             <div className="hidden md:flex items-center gap-3">
                                 <GlobalBackButton />
-                                <h2 className="text-xl font-black text-white tracking-tight border-l border-[rgba(255,255,255,0.1)] pl-3">
+                                <h2 className="text-xl font-black text-[var(--on-surface)] tracking-tight border-l border-[var(--outline)] pl-3">
                                     {customTitle || navItems.find(i => i.path === location.pathname)?.label || 'Painel'}
                                 </h2>
                             </div>
@@ -610,6 +568,24 @@ export default function DashboardLayout() {
                                                     Atender Própria Fazenda (Mesma Pessoa)
                                                 </button>
                                             </>
+                                        )}
+                                        <Link 
+                                            to="/dashboard/aparencia" 
+                                            onClick={() => setShowProfileMenu(false)}
+                                            className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-[var(--color-muted)] hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg transition-colors"
+                                        >
+                                            <Palette className="w-4 h-4" />
+                                            Aparência e Tema
+                                        </Link>
+                                        {(realRole === 'ADMIN' || canSwitchMode) && (
+                                            <Link
+                                                to="/portais"
+                                                onClick={() => setShowProfileMenu(false)}
+                                                className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-[var(--color-muted)] hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg transition-colors"
+                                            >
+                                                <LayoutDashboard className="w-4 h-4" />
+                                                Trocar Portal
+                                            </Link>
                                         )}
                                         <Link 
                                             to="/dashboard/configuracoes" 

@@ -409,6 +409,28 @@ export default function MonitoramentoScreen({ navigation }) {
                             </Text>
                         </TouchableOpacity>
                     </View>
+                    <TouchableOpacity
+                        style={{
+                            minHeight: 46,
+                            borderRadius: 12,
+                            backgroundColor: AGRO_COLORS.surface,
+                            borderWidth: 1,
+                            borderColor: AGRO_COLORS.border,
+                            paddingHorizontal: 14,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 10,
+                            marginTop: 10,
+                        }}
+                        onPress={() => navigation.navigate('ControlePragasArmadilhas')}
+                        accessibilityRole="button"
+                    >
+                        <Ionicons name="bug-outline" size={18} color={AGRO_COLORS.primary} />
+                        <Text style={{ flex: 1, fontSize: 13.5, fontWeight: '800', color: AGRO_COLORS.textPrimary }}>
+                            Pragas e Armadilhas
+                        </Text>
+                        <Ionicons name="chevron-forward" size={18} color={AGRO_COLORS.textMuted} />
+                    </TouchableOpacity>
                 </View>
             ) : null}
         </View>

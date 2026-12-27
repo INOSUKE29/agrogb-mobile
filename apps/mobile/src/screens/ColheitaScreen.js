@@ -270,6 +270,16 @@ export default function ColheitaScreen({ navigation }) {
                 onBack={() => navigation.goBack()}
                 state={loading ? 'loading' : 'success'}
             >
+                <TouchableOpacity
+                    style={styles.shortcutBtn}
+                    onPress={() => navigation.navigate('ChecklistPreColheita')}
+                    accessibilityRole="button"
+                >
+                    <Ionicons name="clipboard-outline" size={18} color={AGRO_COLORS.primary} />
+                    <Text style={styles.shortcutText}>Checklist Pré-Colheita</Text>
+                    <Ionicons name="chevron-forward" size={18} color={AGRO_COLORS.textMuted} />
+                </TouchableOpacity>
+
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsRow}>
                     {TABS.map((t) => {
                         const active = activeTab === t.id;
@@ -521,6 +531,19 @@ const styles = StyleSheet.create({
         backgroundColor: AGRO_COLORS.primary,
         borderColor: AGRO_COLORS.primary,
     },
+    shortcutBtn: {
+        minHeight: 48,
+        borderRadius: AGRO_RADIUS.input,
+        backgroundColor: AGRO_COLORS.surface,
+        borderWidth: 1,
+        borderColor: AGRO_COLORS.border,
+        paddingHorizontal: 14,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        marginBottom: 8,
+    },
+    shortcutText: { flex: 1, fontSize: 13.5, fontWeight: '800', color: AGRO_COLORS.textPrimary },
     tabText: { fontSize: 13, fontWeight: '700', color: AGRO_COLORS.textSecondary },
     tabTextActive: { color: AGRO_COLORS.textOnDark },
     formCard: { gap: 12 },

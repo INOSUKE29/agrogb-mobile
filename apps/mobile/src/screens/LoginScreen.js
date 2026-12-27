@@ -126,7 +126,7 @@ export function buildActionableLoginError(rawError) {
 
 export default function LoginScreen({ navigation }) {
     const { login, loadSession } = useAuth();
-    const { colors, metrics, touchTarget } = useTheme();
+    const { colors, metrics, touchTarget, isDark, setTheme } = useTheme();
 
     const [email, setEmail] = useState('');
     const [senha, setSenha] = useState('');
@@ -447,6 +447,19 @@ export default function LoginScreen({ navigation }) {
                 >
                     {/* 1. TOPO COM LOGO OFICIAL (SEM REPETIR NOME/SLOGAN EM JSX) */}
                     <View style={styles.headerSection}>
+                        <TouchableOpacity
+                            testID="login-theme-toggle"
+                            accessibilityRole="button"
+                            accessibilityLabel="Alternar tema claro ou escuro"
+                            onPress={() => setTheme(isDark ? 'solar' : 'dark')}
+                            style={styles.quickThemeBtn}
+                        >
+                            <Ionicons
+                                name={isDark ? 'sunny-outline' : 'moon-outline'}
+                                size={22}
+                                color="#FFFFFF"
+                            />
+                        </TouchableOpacity>
                         <View pointerEvents="none" style={[styles.logoGlow, { backgroundColor: colors.logoGlow }]} />
                         <View pointerEvents="none" style={[styles.logoGlowInner, { backgroundColor: colors.loginGlowInner }]} />
                         <Image
@@ -686,6 +699,20 @@ const styles = StyleSheet.create({
         paddingTop: 4,
         paddingBottom: 4,
         position: 'relative',
+    },
+    quickThemeBtn: {
+        position: 'absolute',
+        top: 0,
+        right: 0,
+        width: 48,
+        height: 48,
+        borderRadius: 14,
+        backgroundColor: 'rgba(255, 255, 255, 0.14)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.24)',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 10,
     },
     logoGlow: {
         position: 'absolute',

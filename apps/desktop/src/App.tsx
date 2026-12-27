@@ -1,6 +1,10 @@
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import LoginScreen from './screens/Auth/LoginScreen';
+import RegisterScreen from './screens/Auth/RegisterScreen';
+import ForgotPasswordScreen from './screens/Auth/ForgotPasswordScreen';
+import PortalSelectorScreen from './screens/Auth/PortalSelectorScreen';
 import DashboardLayout from './screens/Dashboard/DashboardLayout';
+import ThemeSettingsScreen from './screens/Dashboard/ThemeSettingsScreen';
 import OverviewScreen from './screens/Dashboard/OverviewScreen';
 import HarvestScreen from './screens/Dashboard/HarvestScreen';
 import FinancialScreen from './screens/Dashboard/FinancialScreen';
@@ -19,6 +23,9 @@ import VendasScreen from './screens/Dashboard/VendasScreen';
 import MonitoramentoScreen from './screens/Dashboard/MonitoramentoScreen';
 import EstoqueScreen from './screens/Dashboard/EstoqueScreen';
 import FrotaScreen from './screens/Dashboard/FrotaScreen';
+import ManutencaoCombustivelScreen from './screens/Dashboard/ManutencaoCombustivelScreen';
+import EquipeDiariasScreen from './screens/Dashboard/EquipeDiariasScreen';
+import SilosRastreabilidadeScreen from './screens/Dashboard/SilosRastreabilidadeScreen';
 import TarefasScreen from './screens/Dashboard/TarefasScreen';
 import CustosScreen from './screens/Dashboard/CustosScreen';
 import CategoriasDespesaScreen from './screens/Dashboard/CategoriasDespesaScreen';
@@ -71,10 +78,10 @@ function App() {
           position="top-right" 
           containerStyle={{ zIndex: 99999 }}
           toastOptions={{
-            className: 'glass text-white border border-[var(--color-border)]',
             style: {
-              background: 'var(--color-background)',
-              color: '#fff',
+              background: 'var(--surface-container)',
+              color: 'var(--on-surface)',
+              border: '1px solid var(--outline)',
               borderRadius: '12px',
             },
             success: {
@@ -88,8 +95,13 @@ function App() {
         <HashRouter>
           <ErrorBoundary>
           <Routes>
-            {/* Rota de Login */}
+            {/* Rotas Públicas de Autenticação */}
             <Route path="/" element={<LoginScreen />} />
+            <Route path="/criar-conta" element={<RegisterScreen />} />
+            <Route path="/recuperar-senha" element={<ForgotPasswordScreen />} />
+
+            {/* Seletor de Portais (Autenticado) */}
+            <Route path="/portais" element={<ProtectedRoute><PortalSelectorScreen /></ProtectedRoute>} />
             
             {/* Rotas Autenticadas */}
             <Route path="/dashboard" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
@@ -127,6 +139,9 @@ function App() {
               <Route path="cliente/vendas" element={<ProtectedRoute allowedRoles={PRODUCER_ROUTE_ROLES} blockFinancialForAgronomo><VendasScreen /></ProtectedRoute>} />
               <Route path="cliente/estoque" element={<ProtectedRoute allowedRoles={PRODUCER_ROUTE_ROLES}><EstoqueScreen /></ProtectedRoute>} />
               <Route path="cliente/frota" element={<ProtectedRoute allowedRoles={PRODUCER_ROUTE_ROLES}><FrotaScreen /></ProtectedRoute>} />
+              <Route path="cliente/frota/controle" element={<ProtectedRoute allowedRoles={PRODUCER_ROUTE_ROLES} blockFinancialForAgronomo><ManutencaoCombustivelScreen /></ProtectedRoute>} />
+              <Route path="cliente/equipe" element={<ProtectedRoute allowedRoles={PRODUCER_ROUTE_ROLES} blockFinancialForAgronomo><EquipeDiariasScreen /></ProtectedRoute>} />
+              <Route path="cliente/silos" element={<ProtectedRoute allowedRoles={PRODUCER_ROUTE_ROLES}><SilosRastreabilidadeScreen /></ProtectedRoute>} />
               <Route path="cliente/tarefas" element={<ProtectedRoute allowedRoles={PRODUCER_ROUTE_ROLES}><TarefasScreen /></ProtectedRoute>} />
               <Route path="cliente/custos" element={<ProtectedRoute allowedRoles={PRODUCER_ROUTE_ROLES} blockFinancialForAgronomo><CustosScreen /></ProtectedRoute>} />
               <Route path="cliente/categorias" element={<ProtectedRoute allowedRoles={PRODUCER_ROUTE_ROLES} blockFinancialForAgronomo><CategoriasDespesaScreen /></ProtectedRoute>} />
@@ -148,6 +163,7 @@ function App() {
               <Route path="usuarios" element={<ProtectedRoute allowedRoles={['ADMIN']}><UsersScreen /></ProtectedRoute>} />
               <Route path="agenda" element={<ProtectedRoute allowedRoles={[...PRODUCER_ROUTE_ROLES, 'AGRONOMO']}><TarefasScreen /></ProtectedRoute>} />
               <Route path="configuracoes" element={<SettingsScreen />} />
+              <Route path="aparencia" element={<ThemeSettingsScreen />} />
               <Route path="recomendacoes" element={<ProtectedRoute allowedRoles={[...PRODUCER_ROUTE_ROLES, 'AGRONOMO']}><RecomendacoesScreen /></ProtectedRoute>} />
               
               {/* Fallback Not Found dentro do Dashboard */}
@@ -164,10 +180,10 @@ function App() {
 
             {/* Global Fallback Not Found */}
             <Route path="*" element={
-                <div className="flex flex-col items-center justify-center p-12 text-[var(--color-muted)] h-screen w-screen bg-[#0D1711]">
-                  <h2 className="text-3xl font-black text-white mb-2">404 - Página Não Encontrada</h2>
+                <div className="flex flex-col items-center justify-center p-12 text-[var(--on-surface-variant)] h-screen w-screen bg-[var(--surface)]">
+                  <h2 className="text-3xl font-black text-[var(--on-surface)] mb-2">404 - Página Não Encontrada</h2>
                   <p>A rota acessada não existe na aplicação.</p>
-                  <button onClick={() => window.history.back()} className="mt-6 px-6 py-3 bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 text-white font-bold rounded-xl transition-all shadow-lg">
+                  <button onClick={() => window.history.back()} className="mt-6 px-6 py-3 bg-[var(--primary)] hover:opacity-95 text-white font-bold rounded-xl transition-all shadow-lg cursor-pointer">
                     ⬅ Voltar para a tela anterior
                   </button>
                 </div>
