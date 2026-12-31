@@ -1,6 +1,6 @@
 // LibraryServices.js - Centralized intelligence layer for autocompletes, recent selections, favorites, and quick add triggers
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { executeQuery } from '../database/database';
+import { executeQuery, insertCliente, insertCadastro, insertCultura } from '../database/database';
 import { v4 as uuidv4 } from 'uuid';
 
 // Helper for upper casing search/inputs to match the AgroGB DB constraints
@@ -67,10 +67,13 @@ const StorageHelper = {
 export const ClientLibraryService = {
     async search(query) {
         const cleanQuery = up(query);
-        const sql = `SELECT * FROM clientes WHERE is_deleted = 0 AND (nome LIKE ? OR telefone LIKE ?) ORDER BY nome ASC LIMIT 15`;
+        const sql = `SELECT * FROM v2_clientes WHERE is_deleted = 0 AND (nome LIKE ? OR telefone LIKE ?) ORDER BY nome ASC LIMIT 15`;
         const res = await executeQuery(sql, [`%${cleanQuery}%`, `%${cleanQuery}%`]);
         const rows = [];
-        for (let i = 0; i < res.rows.length; i++) rows.push(res.rows.item(i));
+        for (let i = 0; i < res.rows.length; i++) {
+            const row = res.rows.item(i);
+            rows.push({ ...row, uuid: row.uuid || row.id });
+        }
         return rows;
     },
 
@@ -93,9 +96,15 @@ export const ClientLibraryService = {
     async quickAdd(nome, telefone = '', endereco = '', cpfCnpj = '', observacao = '') {
         if (!nome) throw new Error('Nome do cliente é obrigatório');
         const uuid = uuidv4();
-        const sql = `INSERT INTO clientes (uuid, nome, telefone, endereco, cpf_cnpj, observacao, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)`;
-        await executeQuery(sql, [uuid, up(nome), telefone, up(endereco), cpfCnpj, up(observacao), new Date().toISOString()]);
-        return { uuid, nome: up(nome), telefone, endereco: up(endereco), cpf_cnpj: cpfCnpj, observacao: up(observacao) };
+        await insertCliente({
+            uuid,
+            nome: up(nome),
+            telefone,
+            endereco: up(endereco),
+            cpf_cnpj: cpfCnpj,
+            observacao: up(observacao),
+        });
+        return { uuid, id: uuid, nome: up(nome), telefone, endereco: up(endereco), cpf_cnpj: cpfCnpj, observacao: up(observacao) };
     }
 };
 
@@ -103,14 +112,14 @@ export const ClientLibraryService = {
 export const ProductLibraryService = {
     async search(query, filterType = null) {
         const cleanQuery = up(query);
-        let sql = `SELECT * FROM cadastro WHERE is_deleted = 0 AND (nome LIKE ? OR principio_ativo LIKE ?)`;
+        let sql = `SELECT id AS uuid, id, nome, categoria AS tipo, unidade_medida AS unidade, principio_ativo, fabricante, observacao, 0 AS preco_venda FROM v2_produtos WHERE is_deleted = 0 AND (nome LIKE ? OR principio_ativo LIKE ?)`;
         const params = [`%${cleanQuery}%`, `%${cleanQuery}%`];
-        
+
         if (filterType) {
-            sql += ` AND tipo = ?`;
+            sql += ` AND categoria = ?`;
             params.push(up(filterType));
         }
-        
+
         sql += ` ORDER BY nome ASC LIMIT 15`;
         const res = await executeQuery(sql, params);
         const rows = [];
@@ -134,22 +143,44 @@ export const ProductLibraryService = {
         return await StorageHelper.toggleFavorite('agrogb_favorites_products', item);
     },
 
-    async quickAdd(nome, tipo = 'INSUMO', unidade = 'KG', principioAtivo = '', precoVenda = 0, estocavel = 1, vendavel = 1) {
+    async quickAdd(nome, tipo = 'INSUMO', unidade = 'KG', principioAtivo = '', precoVenda = 0) {
         if (!nome) throw new Error('Nome do produto é obrigatório');
         const uuid = uuidv4();
-        const sql = `INSERT INTO cadastro (uuid, nome, unidade, tipo, principle_ativo, preco_venda, estocavel, vendavel, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`;
-        // Inserimos princípio_ativo em duas colunas devido a possíveis diferenças de nome de campo em schemas de migração
-        await executeQuery(
-            `INSERT INTO cadastro (uuid, nome, unidade, tipo, principio_ativo, preco_venda, estocavel, vendavel, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
-            [uuid, up(nome), up(unidade), up(tipo), up(principioAtivo), parseFloat(precoVenda) || 0, estocavel, vendavel, new Date().toISOString()]
-        );
+        const now = new Date().toISOString();
+        await insertCadastro({
+            uuid,
+            nome: up(nome),
+            tipo: up(tipo),
+            categoria: up(tipo),
+            unidade: up(unidade),
+            unidade_medida: up(unidade),
+            principio_ativo: up(principioAtivo),
+        });
+        try {
+            const payload = JSON.stringify({
+                id: uuid,
+                nome: up(nome),
+                categoria: up(tipo),
+                unidade_medida: up(unidade),
+                principio_ativo: up(principioAtivo),
+                last_updated: now,
+                is_deleted: 0,
+            });
+            await executeQuery(
+                `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, tentativas, criado_em) VALUES (?, 'v2_produtos', ?, 'INSERT', ?, 'PENDENTE', 0, ?)`,
+                [uuidv4(), uuid, payload, now],
+                { skipAudit: true }
+            );
+        } catch (e) {
+            console.log('Erro ao enfileirar v2_produtos no outbox:', e);
+        }
         // Garantir que exista no estoque
         try {
-            await executeQuery(`INSERT OR IGNORE INTO estoque (produto, quantidade, last_updated, is_deleted) VALUES (?, 0, ?, 0)`, [up(nome), new Date().toISOString()]);
+            await executeQuery(`INSERT OR IGNORE INTO estoque (produto, quantidade, last_updated, is_deleted) VALUES (?, 0, ?, 0)`, [up(nome), now]);
         } catch (e) {
             console.log('Erro ao criar estoque para novo cadastro:', e);
         }
-        return { uuid, nome: up(nome), unidade: up(unidade), tipo: up(tipo), principio_ativo: up(principioAtivo), preco_venda: precoVenda };
+        return { uuid, id: uuid, nome: up(nome), unidade: up(unidade), tipo: up(tipo), principio_ativo: up(principioAtivo), preco_venda: precoVenda };
     }
 };
 
@@ -237,6 +268,15 @@ export const TalhaoLibraryService = {
 export const CropLibraryService = {
     async search(query) {
         const cleanQuery = up(query);
+        try {
+            const sqlV2 = `SELECT id AS uuid, id, nome, variedade, unidade_medida AS unidade, status FROM v2_culturas WHERE is_deleted = 0 AND nome LIKE ? ORDER BY nome ASC LIMIT 15`;
+            const resV2 = await executeQuery(sqlV2, [`%${cleanQuery}%`]);
+            const rowsV2 = [];
+            for (let i = 0; i < resV2.rows.length; i++) rowsV2.push(resV2.rows.item(i));
+            if (rowsV2.length > 0) return rowsV2;
+        } catch (errV2) {
+            console.log('Fallback para culturas legado:', errV2.message);
+        }
         const sql = `SELECT * FROM culturas WHERE is_deleted = 0 AND nome LIKE ? ORDER BY nome ASC LIMIT 15`;
         const res = await executeQuery(sql, [`%${cleanQuery}%`]);
         const rows = [];
@@ -263,9 +303,23 @@ export const CropLibraryService = {
     async quickAdd(nome, observacao = '') {
         if (!nome) throw new Error('Nome da cultura é obrigatório');
         const uuid = uuidv4();
-        const sql = `INSERT INTO culturas (uuid, nome, observacao, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, 0, 0)`;
-        await executeQuery(sql, [uuid, up(nome), up(observacao), new Date().toISOString()]);
-        return { uuid, nome: up(nome), observacao: up(observacao) };
+        try {
+            await insertCultura({
+                uuid,
+                nome: up(nome),
+                variedade: up(observacao),
+                ciclo_dias: 0,
+                quantidade: 0,
+                unidade_medida: 'PÉS',
+                data_plantio: new Date().toISOString().split('T')[0],
+                status: 'ATIVO',
+            });
+        } catch (errV2) {
+            console.log('Fallback para insert em culturas legado:', errV2.message);
+            const sql = `INSERT INTO culturas (uuid, nome, observacao, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, 0, 0)`;
+            await executeQuery(sql, [uuid, up(nome), up(observacao), new Date().toISOString()]);
+        }
+        return { uuid, id: uuid, nome: up(nome), observacao: up(observacao) };
     }
 };
 
@@ -274,10 +328,10 @@ export const RecipeLibraryService = {
     async search(query) {
         const cleanQuery = up(query);
         const sql = `
-            SELECT DISTINCT c.* 
-            FROM cadastro c 
-            JOIN receitas r ON c.uuid = r.produto_pai_uuid 
-            WHERE c.is_deleted = 0 AND c.nome LIKE ? 
+            SELECT DISTINCT c.id AS uuid, c.id, c.nome, c.unidade_medida AS unidade, c.categoria AS tipo
+            FROM v2_produtos c
+            JOIN receitas r ON c.id = r.produto_pai_uuid
+            WHERE c.is_deleted = 0 AND c.nome LIKE ?
             ORDER BY c.nome ASC LIMIT 15
         `;
         const res = await executeQuery(sql, [`%${cleanQuery}%`]);
@@ -304,9 +358,9 @@ export const RecipeLibraryService = {
 
     async getRecipeItems(paiUuid) {
         const sql = `
-            SELECT r.*, c.nome as nome_filho, c.unidade as unidade_filho 
-            FROM receitas r 
-            JOIN cadastro c ON r.item_filho_uuid = c.uuid 
+            SELECT r.*, c.nome as nome_filho, c.unidade_medida as unidade_filho
+            FROM receitas r
+            JOIN v2_produtos c ON r.item_filho_uuid = c.id
             WHERE r.produto_pai_uuid = ?
         `;
         const res = await executeQuery(sql, [paiUuid]);
@@ -317,13 +371,15 @@ export const RecipeLibraryService = {
 
     async quickAdd(nomePai, itemsArray = []) {
         if (!nomePai) throw new Error('Nome da receita principal é obrigatório');
-        
+
         const uuid = uuidv4();
-        // 1. Criar o item Pai no Cadastro
-        await executeQuery(
-            `INSERT INTO cadastro (uuid, nome, unidade, tipo, estocavel, vendavel, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)`,
-            [uuid, up(nomePai), 'UNID', 'PRODUTO', 1, 1, new Date().toISOString()]
-        );
+        // 1. Criar o item Pai em v2_produtos via insertCadastro
+        await insertCadastro({
+            uuid,
+            nome: up(nomePai),
+            unidade_medida: 'UNID',
+            categoria: 'PRODUTO',
+        });
 
         // 2. Criar os itens filhos vinculados na receita
         for (const item of itemsArray) {
@@ -333,7 +389,7 @@ export const RecipeLibraryService = {
             );
         }
 
-        return { uuid, nome: up(nomePai), itemsCount: itemsArray.length };
+        return { uuid, id: uuid, nome: up(nomePai), itemsCount: itemsArray.length };
     }
 };
 

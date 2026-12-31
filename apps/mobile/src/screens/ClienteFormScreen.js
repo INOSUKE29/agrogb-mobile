@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { v4 as uuidv4 } from 'uuid';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { executeQuery } from '../database/database';
+import { insertCliente, updateCliente } from '../database/database';
 import { showToast } from '../components/ui/Toast';
 import {
     formatUfInput,
@@ -113,37 +113,11 @@ export default function ClienteFormScreen({ navigation, route }) {
                 ativo: ativo ? 1 : 0,
             };
             
-            const now = new Date().toISOString();
-
             if (isEditing) {
-                await executeQuery(
-                    `UPDATE v2_clientes SET nome=?, telefone=?, endereco=?, cpf_cnpj=?, observacao=?, tipo_cliente=?, email=?, telefone_secundario=?, cidade=?, estado=?, observacao_interna=?, ativo=?, updated_at=?, sync_status='pending' WHERE id=?`, 
-                    [clientData.nome, clientData.telefone, clientData.endereco, clientData.cpf_cnpj, clientData.observacao, clientData.tipo_cliente, clientData.email, clientData.telefone_secundario, clientData.cidade, clientData.estado, clientData.observacao_interna, clientData.ativo, now, clientData.id]
-                );
+                await updateCliente(clientData);
             } else {
-                await executeQuery(
-                    `INSERT INTO v2_clientes (id, nome, cpf_cnpj, telefone, telefone_secundario, email, cidade, estado, endereco, observacao, observacao_interna, tipo_cliente, ativo, created_at, sync_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
-                    [clientData.uuid, clientData.nome, clientData.cpf_cnpj, clientData.telefone, clientData.telefone_secundario, clientData.email, clientData.cidade, clientData.estado, clientData.endereco, clientData.observacao, clientData.observacao_interna, clientData.tipo_cliente, clientData.ativo, now]
-                );
+                await insertCliente(clientData);
             }
-            
-            // Queue sync (Outbox) - Using the actual V2 schema
-            const payload = JSON.stringify({
-                id: clientData.uuid,
-                nome: clientData.nome,
-                cpf_cnpj: clientData.cpf_cnpj,
-                telefone: clientData.telefone,
-                email: clientData.email,
-                cidade: clientData.cidade,
-                estado: clientData.estado,
-                endereco: clientData.endereco,
-                tipo_cliente: clientData.tipo_cliente,
-                ativo: clientData.ativo === 1
-            });
-            await executeQuery(
-                `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, criado_em) VALUES (?, ?, ?, ?, ?, 'PENDENTE', ?)`,
-                [uuidv4(), 'v2_clientes', clientData.uuid, isEditing ? 'UPDATE' : 'INSERT', payload, now]
-            );
 
             showToast(isEditing ? 'Cadastro editado com sucesso!' : 'Parceiro salvo com sucesso!');
 
@@ -258,11 +232,11 @@ export default function ClienteFormScreen({ navigation, route }) {
                     </View>
                     {renderInput('ENDEREÇO DE E-MAIL', email, setEmail, 'contato@email.com', 'email', false, false, 'email-address')}
 
-                    {/* Sessão 4: EndereÃ§amento */}
-                    <Text style={styles.groupTitleDivider}>LOGÃSTICA / ENDEREÇO</Text>
+                    {/* Sessão 4: Endereçamento */}
+                    <Text style={styles.groupTitleDivider}>LOGÍSTICA / ENDEREÇO</Text>
                     {renderInput('LOGRADOURO, NÚMERO E BAIRRO', endereco, setEndereco, 'Rua das Ostras, 10 - Centro', 'end')}
                     <View style={{ flexDirection: 'row', gap: 15 }}>
-                        {renderInput('MUNICÃPIO / CIDADE', cidade, setCidade, 'São Paulo', 'cidade', false, true)}
+                        {renderInput('MUNICÍPIO / CIDADE', cidade, setCidade, 'São Paulo', 'cidade', false, true)}
                         <View style={{ width: 80 }}>
                             {renderInput('UF', estado, setEstado, 'SP', 'estado', false)}
                         </View>

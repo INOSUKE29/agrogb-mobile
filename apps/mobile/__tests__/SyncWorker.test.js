@@ -535,4 +535,22 @@ describe('SyncWorker Real Connector', () => {
       { onConflict: 'uuid' }
     );
   });
+
+  it('deve limpar next_retry_at de itens PENDENTE quando includePendingBackoff=true em retryFailedItems (BUG-R173-03)', async () => {
+    executeQuery.mockResolvedValue({ rows: { length: 0 } });
+
+    const ok = await SyncWorker.retryFailedItems({ includePendingBackoff: true });
+
+    expect(ok).toBe(true);
+    expect(executeQuery).toHaveBeenCalledWith(
+      "UPDATE sync_outbox SET status = 'PENDENTE', tentativas = 0, last_error = NULL, next_retry_at = NULL WHERE status = 'FAILED'",
+      [],
+      { skipAudit: true }
+    );
+    expect(executeQuery).toHaveBeenCalledWith(
+      "UPDATE sync_outbox SET next_retry_at = NULL WHERE status = 'PENDENTE' AND next_retry_at IS NOT NULL",
+      [],
+      { skipAudit: true }
+    );
+  });
 });

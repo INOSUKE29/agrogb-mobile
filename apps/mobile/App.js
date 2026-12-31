@@ -65,6 +65,7 @@ import ScannerScreen from './src/screens/ScannerScreen';
 import CadernoCampoScreen from './src/screens/CadernoCampoScreen';
 import FrotaScreen from './src/screens/FrotaScreen';
 import MaquinaFormScreen from './src/screens/MaquinaFormScreen';
+import FornecedoresScreen from './src/screens/FornecedoresScreen';
 
 import VendaFormScreen from './src/screens/VendaFormScreen';
 import BibliotecaGlobalScreen from './src/screens/BibliotecaGlobalScreen';
@@ -345,6 +346,7 @@ function AppInner() {
                                 <Stack.Screen name="MaquinaForm" component={MaquinaFormScreen} />
                                 <Stack.Screen name="ManutencaoMaquinas" component={ManutencaoMaquinasScreen} />
                                 <Stack.Screen name="ControleCombustivel" component={ControleCombustivelScreen} />
+                                <Stack.Screen name="Fornecedores" component={FornecedoresScreen} />
                                 <Stack.Screen name="ContratosFornecedores" component={ContratosFornecedoresScreen} />
                             </>
                         )}

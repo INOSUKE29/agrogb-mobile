@@ -87,11 +87,14 @@ export default function NovaEncomendaScreen({ route }) {
 
     const loadData = async () => {
         try {
-            const resCli = await executeQuery('SELECT * FROM clientes WHERE is_deleted = 0 ORDER BY nome');
+            const resCli = await executeQuery('SELECT * FROM v2_clientes WHERE is_deleted = 0 ORDER BY nome');
             const dataCli = [];
-            for (let i = 0; i < resCli.rows.length; i++) dataCli.push(resCli.rows.item(i));
+            for (let i = 0; i < resCli.rows.length; i++) {
+                const row = resCli.rows.item(i);
+                dataCli.push({ ...row, uuid: row.uuid || row.id });
+            }
 
-            const resProd = await executeQuery('SELECT * FROM cadastro WHERE is_deleted = 0 AND vendavel = 1 ORDER BY nome');
+            const resProd = await executeQuery('SELECT id AS uuid, id, nome, categoria AS tipo, unidade_medida AS unidade FROM v2_produtos WHERE is_deleted = 0 ORDER BY nome');
             const dataProd = [];
             for (let i = 0; i < resProd.rows.length; i++) dataProd.push(resProd.rows.item(i));
 

@@ -314,7 +314,7 @@ export default function RegisterScreen({ navigation }) {
                         <AgroInput
                             label="Senha"
                             uppercaseLabel={false}
-                            placeholder="Mín. 8 caracteres, maiúscula e número"
+                            placeholder="Mín. 8 caracteres"
                             value={form.password}
                             secureTextEntry
                             onChangeText={(t) => setForm((prev) => ({ ...prev, password: t }))}

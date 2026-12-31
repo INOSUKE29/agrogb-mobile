@@ -709,14 +709,15 @@ class SyncWorkerService {
         }
     }
 
-    async retryFailedItems() {
+    async retryFailedItems({ includePendingBackoff = false } = {}) {
+        let resetOk = false;
         try {
             await executeQuery(
                 "UPDATE sync_outbox SET status = 'PENDENTE', tentativas = 0, last_error = NULL, next_retry_at = NULL WHERE status = 'FAILED'",
                 [],
                 { skipAudit: true }
             );
-            return true;
+            resetOk = true;
         } catch (_) {
             try {
                 await executeQuery(
@@ -724,7 +725,7 @@ class SyncWorkerService {
                     [],
                     { skipAudit: true }
                 );
-                return true;
+                resetOk = true;
             } catch (__) {
                 try {
                     await executeQuery(
@@ -732,13 +733,27 @@ class SyncWorkerService {
                         [],
                         { skipAudit: true }
                     );
-                    return true;
+                    resetOk = true;
                 } catch (error) {
                     console.error('[SyncWorker] Erro ao reabilitar itens FAILED:', error?.message || error);
                     return false;
                 }
             }
         }
+
+        if (includePendingBackoff) {
+            try {
+                await executeQuery(
+                    "UPDATE sync_outbox SET next_retry_at = NULL WHERE status = 'PENDENTE' AND next_retry_at IS NOT NULL",
+                    [],
+                    { skipAudit: true }
+                );
+            } catch (_) {
+                // Compatibilidade com bancos antigos sem coluna next_retry_at
+            }
+        }
+
+        return resetOk;
     }
 
     async processSyncQueue() {

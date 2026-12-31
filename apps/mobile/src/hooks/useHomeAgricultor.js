@@ -182,8 +182,8 @@ export function useHomeAgricultor({ user, role, weather }) {
     const weatherCondition = hasWeatherData
         ? (weather.description || weather.condition || 'Clima de campo')
         : isOnline
-        ? 'Ative o GPS para ver o clima'
-        : 'Clima indisponível offline';
+        ? 'Ative o GPS'
+        : 'Sem sinal';
     const rainChance =
         hasWeatherData && weather?.rainChance !== undefined && weather?.rainChance !== null
             ? `${Math.round(Number(weather.rainChance))}%`

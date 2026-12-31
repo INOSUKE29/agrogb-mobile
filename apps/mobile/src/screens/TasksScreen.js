@@ -57,8 +57,8 @@ export default function TasksScreen({ navigation }) {
             const query = `
                 SELECT t.*, f.nome as fazenda_nome, tal.nome as talhao_nome 
                 FROM v2_tarefas t
-                LEFT JOIN v2_fazendas f ON f.id = t.fazenda_id
-                LEFT JOIN v2_talhoes tal ON tal.id = t.talhao_id
+                LEFT JOIN farms f ON f.uuid = t.fazenda_id AND (f.is_deleted IS NULL OR f.is_deleted = 0)
+                LEFT JOIN fields tal ON tal.uuid = t.talhao_id AND (tal.is_deleted IS NULL OR tal.is_deleted = 0)
                 WHERE t.status = ?
                 ORDER BY t.data_agendada ASC
             `;

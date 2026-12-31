@@ -72,7 +72,7 @@ export default function SyncScreen({ navigation }) {
     const runManualSync = async () => {
         if (syncing) return;
         try {
-            await SyncWorker?.retryFailedItems?.();
+            await SyncWorker?.retryFailedItems?.({ includePendingBackoff: true });
             await SyncService.refreshOutboxCount?.();
             const result = await performSync();
             await countLixeira();

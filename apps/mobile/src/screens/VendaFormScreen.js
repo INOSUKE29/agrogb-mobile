@@ -92,10 +92,10 @@ export default function VendaFormScreen({ navigation }) {
                 <SmartEntitySelector
                     label="Comprador / Cooperativa / Frigorífico"
                     value={cliente}
-                    onSelect={setCliente}
+                    onSelect={(val) => setCliente(val ? (typeof val === 'string' ? val : val.nome || val.name || '') : '')}
                     service={ClientLibraryService}
                     placeholder="Selecione ou adicione novo..."
-                    createRoute="ClienteFormScreen"
+                    createRoute="ClienteForm"
                     icon="business-outline"
                 />
 
@@ -104,10 +104,10 @@ export default function VendaFormScreen({ navigation }) {
                 <SmartEntitySelector
                     label="O que você está vendendo?"
                     value={produto}
-                    onSelect={setProduto}
+                    onSelect={(val) => setProduto(val ? (typeof val === 'string' ? val : val.nome || val.name || '') : '')}
                     service={ProductLibraryService}
                     placeholder="Selecione o produto (ex: Soja, Milho)..."
-                    createRoute="ProdutoFormScreen"
+                    createRoute="Cadastro"
                     icon="leaf-outline"
                 />
 

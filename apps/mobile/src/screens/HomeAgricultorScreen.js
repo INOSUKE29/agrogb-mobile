@@ -20,7 +20,6 @@ import { MODULE_ICONS } from '../constants/iconMap';
 import SidebarDrawer from '../components/SidebarDrawer';
 import BottomDock from '../components/BottomDock';
 import ServicesSheet from '../components/ui/ServicesSheet';
-import OfflineBanner from '../components/OfflineBanner';
 import HomeSummaryCarousel from '../components/home/HomeSummaryCarousel';
 import QuickColheitaModal from '../components/QuickColheitaModal';
 import {
@@ -377,8 +376,6 @@ export default function HomeAgricultorScreen({ navigation }) {
                     </View>
                 </View>
 
-                {isOnline ? <OfflineBanner isOnline={isOnline} /> : null}
-
                 {/* 2. HERO VERDE-FLORESTA EM DEGRADÊ (#166534 -> #0D1B14) */}
                 <LinearGradient
                     colors={colors.heroGradientDuo}
@@ -495,8 +492,8 @@ export default function HomeAgricultorScreen({ navigation }) {
                 >
                     <View style={[styles.dragHandle, { backgroundColor: colors.inputBorder }]} />
 
-                    {/* BANNER OFFLINE AMIGÁVEL (FILA DE SYNC OCULTA PARA CLIENTE) */}
-                    {!isOnline || (showSyncQueueToUser && pendingSyncCount > 0) ? (
+                    {/* BANNER OFFLINE AMIGÁVEL (FILA DE SYNC RODA EM SEGUNDO PLANO) */}
+                    {!isOnline ? (
                         <View
                             testID="home-offline-banner"
                             style={[
