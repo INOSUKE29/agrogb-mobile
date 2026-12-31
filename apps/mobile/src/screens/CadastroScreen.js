@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { View, Text, StyleSheet, SectionList, TouchableOpacity, Modal, TextInput, Alert, ScrollView, Dimensions, FlatList, KeyboardAvoidingView, Platform, Animated, PanResponder } from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
 import { insertCadastro, getCadastro, deleteCadastro, updateCadastro, insertReceita, getReceita, deleteItemReceita, executeQuery, insertCultura } from '../database/database';
@@ -13,7 +13,7 @@ import Card from '../components/common/Card';
 import AgroButton from '../components/common/AgroButton';
 import AgroInput from '../components/common/AgroInput';
 import AgroOptionsModal from '../components/common/AgroOptionsModal';
-import { BaseInternalScreen, AgroAddButton, AgroStateView, AGRO_COLORS } from '../design-system';
+import { BaseInternalScreen, AgroAddButton, AgroStateView, useAgroColors } from '../design-system';
 
 const { width } = Dimensions.get('window');
 
@@ -128,6 +128,8 @@ const BottomSheet = ({ visible, onClose, children, title }) => {
     );
 };
 export default function CadastroScreen({ navigation, route = {} }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const { theme } = useTheme();
     const isDark = theme?.theme_mode === 'dark';
     const [items, setItems] = useState([]);
@@ -649,7 +651,7 @@ export default function CadastroScreen({ navigation, route = {} }) {
                                                     if (sug.dose_recomendada) setDosePadrao(String(sug.dose_recomendada).toUpperCase());
                                                     setGlobalSuggestions([]);
                                                 }}
-                                                style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: AGRO_COLORS.primarySoftBorder, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }}
+                                                style={{ backgroundColor: AGRO_COLORS.surface, borderWidth: 1, borderColor: AGRO_COLORS.primarySoftBorder, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }}
                                             >
                                                 <Text style={{ fontSize: 12, fontWeight: '700', color: AGRO_COLORS.textPrimary }}>{sug.nome}</Text>
                                                 {sug.fabricante ? <Text style={{ fontSize: 10, color: AGRO_COLORS.textMuted }}>{sug.fabricante}</Text> : null}
@@ -780,7 +782,7 @@ export default function CadastroScreen({ navigation, route = {} }) {
                                 )
                             })}
                             <TouchableOpacity style={styles.gridItem} onPress={() => { setCategoryModalVisible(false); Alert.alert('Solicitar', 'Sua solicitação de categoria foi enviada para análise!'); }}>
-                                <View style={[styles.gridIcon, { backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: '#E5E7EB', borderStyle: 'dashed' }]}>
+                                <View style={[styles.gridIcon, { backgroundColor: AGRO_COLORS.surfaceMuted, borderWidth: 1, borderColor: AGRO_COLORS.border, borderStyle: 'dashed' }]}>
                                     <Ionicons name="add" size={24} color="#9CA3AF" />
                                 </View>
                                 <Text style={[styles.gridLabel, { color: '#9CA3AF' }]}>Solicitar Categoria</Text>
@@ -981,7 +983,7 @@ export default function CadastroScreen({ navigation, route = {} }) {
     }
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     container: { flex: 1 },
     header: { paddingTop: 50, paddingBottom: 25, paddingHorizontal: 20, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
     headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
@@ -996,48 +998,48 @@ const styles = StyleSheet.create({
     compactListInner: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     compactItemName: { fontSize: 13, fontWeight: '700' },
     compactTagRow: { flexDirection: 'row', gap: 4 },
-    compactUnitBadge: { backgroundColor: 'rgba(107, 114, 128, 0.15)', paddingHorizontal: 4, paddingVertical: 2, borderRadius: 4 },
-    compactUnitText: { fontSize: 8, fontWeight: '900', color: '#6B7280' },
+    compactUnitBadge: { backgroundColor: AGRO_COLORS.surfaceMuted, paddingHorizontal: 4, paddingVertical: 2, borderRadius: 4 },
+    compactUnitText: { fontSize: 8, fontWeight: '900', color: AGRO_COLORS.textSecondary },
     compactTag: { paddingHorizontal: 4, paddingVertical: 2, borderRadius: 4 },
     compactTagText: { fontSize: 8, fontWeight: '900' },
     deleteBtn: { padding: 10 },
     topAddBtn: { marginBottom: 4 },
     overlay: { flex: 1, backgroundColor: AGRO_COLORS.modalOverlay, justifyContent: 'flex-end' },
-    modalContent: { backgroundColor: '#FFF', borderTopLeftRadius: 30, borderTopRightRadius: 30, flex: 1, maxHeight: '90%', padding: 25 },
+    modalContent: { backgroundColor: AGRO_COLORS.surface, borderTopLeftRadius: 30, borderTopRightRadius: 30, flex: 1, maxHeight: '90%', padding: 25 },
     modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-    modalTitle: { fontSize: 16, fontWeight: '900', color: '#1F2937', letterSpacing: 1 },
-    closeBtn: { backgroundColor: '#F3F4F6', padding: 8, borderRadius: 12 },
-    inputLabel: { fontSize: 10, fontWeight: '900', color: '#9CA3AF', marginBottom: 10, marginTop: 15, letterSpacing: 1 },
-    categorySelector: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12, borderWidth: 1, borderRadius: 15, backgroundColor: '#F9FAFB' },
+    modalTitle: { fontSize: 16, fontWeight: '900', color: AGRO_COLORS.textPrimary, letterSpacing: 1 },
+    closeBtn: { backgroundColor: AGRO_COLORS.surfaceMuted, padding: 8, borderRadius: 12 },
+    inputLabel: { fontSize: 10, fontWeight: '900', color: AGRO_COLORS.textMuted, marginBottom: 10, marginTop: 15, letterSpacing: 1 },
+    categorySelector: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12, borderWidth: 1, borderRadius: 15, backgroundColor: AGRO_COLORS.surfaceMuted },
     catInfo: { flexDirection: 'row', alignItems: 'center' },
     catIconBox: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
     catName: { fontSize: 14, fontWeight: '800' },
     unitSection: { marginTop: 5 },
     unitScroll: { flexDirection: 'row' },
-    unitChip: { paddingHorizontal: 15, paddingVertical: 10, borderRadius: 12, backgroundColor: '#F3F4F6', marginRight: 10, borderWidth: 1, borderColor: '#E5E7EB' },
-    unitChipText: { fontSize: 11, fontWeight: '900', color: '#6B7280' },
-    extraCard: { marginTop: 15, padding: 15, backgroundColor: '#F9FAFB', borderStyle: 'dashed' },
-    extraTitle: { fontSize: 10, fontWeight: '900', color: '#9CA3AF', marginBottom: 15 },
+    unitChip: { paddingHorizontal: 15, paddingVertical: 10, borderRadius: 12, backgroundColor: AGRO_COLORS.surfaceMuted, marginRight: 10, borderWidth: 1, borderColor: AGRO_COLORS.border },
+    unitChipText: { fontSize: 11, fontWeight: '900', color: AGRO_COLORS.textSecondary },
+    extraCard: { marginTop: 15, padding: 15, backgroundColor: AGRO_COLORS.surfaceSoft || AGRO_COLORS.surfaceMuted, borderStyle: 'dashed' },
+    extraTitle: { fontSize: 10, fontWeight: '900', color: AGRO_COLORS.textMuted, marginBottom: 15 },
     factorSection: { marginTop: 5 },
     factorRow: { flexDirection: 'row', gap: 10 },
-    factorInput: { flex: 1, backgroundColor: '#F9FAFB', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 15, padding: 12, fontSize: 15, fontWeight: '800', color: '#1F2937' },
+    factorInput: { flex: 1, backgroundColor: AGRO_COLORS.inputBg || '#FFFFFF', borderWidth: 1, borderColor: AGRO_COLORS.borderInput, borderRadius: 15, padding: 12, fontSize: 15, fontWeight: '800', color: AGRO_COLORS.inputText || '#0F172A' },
     stdBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15, borderRadius: 15, gap: 8 },
     stdBtnText: { color: '#FFF', fontWeight: '900', fontSize: 10 },
     toggleRow: { flexDirection: 'row', gap: 10, marginTop: 20 },
-    toggleBox: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 15, borderRadius: 15, backgroundColor: '#F3F4F6', gap: 8 },
-    toggleActive: { backgroundColor: '#10B981' },
-    toggleText: { fontSize: 11, fontWeight: '900', color: '#6B7280' },
+    toggleBox: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 15, borderRadius: 15, backgroundColor: AGRO_COLORS.surfaceMuted, gap: 8 },
+    toggleActive: { backgroundColor: '#15803D' },
+    toggleText: { fontSize: 11, fontWeight: '900', color: AGRO_COLORS.textSecondary },
     actionRow: { flexDirection: 'row', marginTop: 30 },
     overlayCenter: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 10 },
     gridModal: { padding: 15 },
-    modalTitleCenter: { fontSize: 16, fontWeight: '900', color: '#1F2937', textAlign: 'center', marginBottom: 25, letterSpacing: 1 },
+    modalTitleCenter: { fontSize: 16, fontWeight: '900', color: AGRO_COLORS.textPrimary, textAlign: 'center', marginBottom: 25, letterSpacing: 1 },
     catGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 25, justifyContent: 'center' },
-    gridItem: { width: (width - 70) / 3, backgroundColor: '#F9FAFB', padding: 10, borderRadius: 16, alignItems: 'center', borderWidth: 1, borderColor: '#F3F4F6' },
+    gridItem: { width: (width - 70) / 3, backgroundColor: AGRO_COLORS.surfaceMuted, padding: 10, borderRadius: 16, alignItems: 'center', borderWidth: 1, borderColor: AGRO_COLORS.border },
     gridIcon: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
-    gridLabel: { fontSize: 10, fontWeight: '800', color: '#4B5563', textAlign: 'center' },
+    gridLabel: { fontSize: 10, fontWeight: '800', color: AGRO_COLORS.textSecondary, textAlign: 'center' },
     stdModal: { padding: 25, maxHeight: '80%' },
-    stdRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
-    stdName: { fontSize: 14, fontWeight: '700', color: '#374151' },
-    stdBadge: { backgroundColor: '#F3F4F6', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
-    stdValue: { fontSize: 11, fontWeight: '900', color: '#10B981' }
+    stdRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: AGRO_COLORS.border },
+    stdName: { fontSize: 14, fontWeight: '700', color: AGRO_COLORS.textPrimary },
+    stdBadge: { backgroundColor: AGRO_COLORS.surfaceMuted, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
+    stdValue: { fontSize: 11, fontWeight: '900', color: AGRO_COLORS.primary }
 });

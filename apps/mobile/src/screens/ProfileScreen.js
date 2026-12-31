@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, Alert, TouchableOpacity, Image } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect } from '@react-navigation/native';
@@ -11,7 +11,7 @@ import {
     AgroCard,
     AgroButton,
     AgroInput,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
 } from '../design-system';
 
@@ -24,6 +24,8 @@ const formatRoleLabel = (rawRole, rawNivel) => {
 };
 
 export default function ProfileScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const { user: authUser, role: authRole, logout } = useAuth();
     const [loading, setLoading] = useState(true);
     const [isEditing, setIsEditing] = useState(false);
@@ -380,7 +382,7 @@ const InfoRow = ({ label, value, icon, isLast }) => (
     </View>
 );
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     editHeaderBtn: {
         width: 44,
         height: 44,

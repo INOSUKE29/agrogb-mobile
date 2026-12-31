@@ -8,11 +8,13 @@ import {
     AgroCard,
     AgroButton,
     AgroStateView,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
 } from '../design-system';
 
 export default function FinancialAccountsScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const [loading, setLoading] = useState(false);
     const [accounts, setAccounts] = useState([]);
     const [filter, setFilter] = useState('ALL');
@@ -186,7 +188,7 @@ export default function FinancialAccountsScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     flex: { flex: 1 },
     listWrap: { paddingTop: 10, paddingBottom: 0 },
     listContent: { paddingBottom: 40, gap: 12 },

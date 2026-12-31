@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,7 +18,7 @@ import {
     AgroButton,
     AgroInput,
     AgroStateView,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
 } from '../design-system';
 
@@ -29,6 +29,8 @@ const TABS = [
 ];
 
 export default function ColheitaScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const [activeTab, setActiveTab] = useState('COLHEITA');
 
     const [talhao, setTalhao] = useState('');
@@ -520,7 +522,7 @@ export default function ColheitaScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     flex: { flex: 1 },
     tabsRow: { gap: 8, paddingVertical: 2 },
     tabPill: {

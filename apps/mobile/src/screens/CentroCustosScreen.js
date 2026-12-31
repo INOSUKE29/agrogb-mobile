@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, Dimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { VictoryPie } from 'victory-native';
@@ -7,13 +7,15 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroStateView,
-    AGRO_COLORS,
+    useAgroColors,
 } from '../design-system';
 
 const { width } = Dimensions.get('window');
 const CHART_COLORS = ['#DC2626', '#D97706', '#0284C7', '#15803D', '#7C3AED', '#64748B'];
 
 export default function CentroCustosScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const [data, setData] = useState([]);
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
@@ -104,7 +106,7 @@ export default function CentroCustosScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     chartCard: { alignItems: 'center' },
     chartWrap: { alignItems: 'center', justifyContent: 'center', position: 'relative' },
     totalContainer: { position: 'absolute', alignItems: 'center' },

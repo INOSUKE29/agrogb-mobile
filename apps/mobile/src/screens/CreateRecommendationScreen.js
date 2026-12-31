@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity, TextInput, Alert, Share, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
@@ -11,7 +11,7 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroButton,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
 } from '../design-system';
 
@@ -22,6 +22,8 @@ const COMMON_PRODUCTS = [
 ];
 
 export default function CreateRecommendationScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const { user } = useAuth();
 
     const [clients, setClients] = useState([]);
@@ -499,7 +501,7 @@ export default function CreateRecommendationScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     sectionBlock: {
         gap: 8,
     },

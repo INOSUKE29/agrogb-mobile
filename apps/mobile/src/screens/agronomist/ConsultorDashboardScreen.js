@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -8,7 +8,7 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroButton,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
 } from '../../design-system';
 
@@ -28,6 +28,8 @@ const INITIAL_METRICS = {
 };
 
 export default function ConsultorDashboardScreen() {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const navigation = useNavigation();
     const { user } = useAuth();
 
@@ -240,7 +242,7 @@ export default function ConsultorDashboardScreen() {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     refreshBtn: {
         width: 44,
         height: 44,

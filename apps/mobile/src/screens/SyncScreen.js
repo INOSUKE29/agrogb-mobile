@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -12,13 +12,15 @@ import {
     AgroCard,
     AgroButton,
     AgroInput,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
 } from '../design-system';
 
 const BIO_STORE_ID = 'agrogb_biometric_credentials';
 
 export default function SyncScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const { theme, saveTheme } = useTheme();
 
     const [userLevel, setUserLevel] = useState('USUARIO');
@@ -544,7 +546,7 @@ export default function SyncScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     syncHeroCard: {
         gap: 12,
     },

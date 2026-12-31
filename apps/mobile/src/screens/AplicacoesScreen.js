@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, FlatList } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -10,11 +10,13 @@ import {
     AgroButton,
     AgroInput,
     AgroStateView,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
 } from '../design-system';
 
 export default function AplicacoesScreen({ navigation, isTabbed }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const [talhoes, setTalhoes] = useState([]);
     const [history, setHistory] = useState([]);
     const [modalTalhao, setModalTalhao] = useState(false);
@@ -280,7 +282,7 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     flex: { flex: 1 },
     tabbedContainer: { flex: 1, backgroundColor: AGRO_COLORS.background },
     tabbedBody: { padding: 18, paddingBottom: 40, gap: 14 },

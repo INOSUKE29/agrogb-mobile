@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { insertCliente, updateCliente } from '../database/database';
 import { showToast } from '../components/ui/Toast';
+import { useTheme } from '../theme/ThemeContext';
 import {
     formatUfInput,
     formatUpperInput,
@@ -23,6 +24,7 @@ import {
 } from '../utils/formStandard';
 
 export default function ClienteFormScreen({ navigation, route }) {
+    const { colors, isDark } = useTheme();
     const { cliente, returnTo } = route.params || {};
     const isEditing = !!cliente;
     const [loading, setLoading] = useState(false);
@@ -164,28 +166,28 @@ export default function ClienteFormScreen({ navigation, route }) {
     };
 
     return (
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.container}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={[styles.container, { backgroundColor: colors.background }]}>
             
-            <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+            <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
 
             <SafeAreaView style={{ flex: 1 }}>
                 
                 {/* Header Premium */}
-                <View style={styles.header}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-                        <Ionicons name="chevron-back" size={28} color="#FFF" />
+                <View style={[styles.header, { backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }]}>
+                    <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.backButton, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                        <Ionicons name="chevron-back" size={28} color={colors.textPrimary} />
                     </TouchableOpacity>
                     <View style={{ flex: 1 }}>
-                        <Text style={styles.headerTitle}>{isEditing ? 'EDITAR DADOS' : 'NOVO REGISTRO'}</Text>
-                        <Text style={styles.headerSub}>CRM do Sistema</Text>
+                        <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>{isEditing ? 'EDITAR DADOS' : 'NOVO REGISTRO'}</Text>
+                        <Text style={[styles.headerSub, { color: colors.primary }]}>CRM do Sistema</Text>
                     </View>
                 </View>
 
                 <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
                     
                     {/* Sessão 1: Controle/Status */}
-                    <View style={styles.groupCard}>
-                        <Text style={styles.sectionHeader}>CLASSIFICAÇÃO DO REGISTRO</Text>
+                    <View style={[styles.groupCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                        <Text style={[styles.sectionHeader, { color: colors.textMuted }]}>CLASSIFICAÇÃO DO REGISTRO</Text>
                         
                         <View style={styles.pillContainer}>
                             {[
@@ -208,8 +210,8 @@ export default function ClienteFormScreen({ navigation, route }) {
                             })}
                         </View>
 
-                        <View style={styles.toggleRow}>
-                            <Text style={styles.toggleText}>Status Operacional na Base</Text>
+                        <View style={[styles.toggleRow, { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border }]}>
+                            <Text style={[styles.toggleText, { color: colors.textPrimary }]}>Status Operacional na Base</Text>
                             <TouchableOpacity 
                                 style={[styles.toggleBtn, ativo ? styles.toggleActive : styles.toggleInactive]}
                                 onPress={() => setAtivo(!ativo)}

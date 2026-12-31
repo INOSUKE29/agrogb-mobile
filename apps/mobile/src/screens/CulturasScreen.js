@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
     View,
     Text,
@@ -28,14 +28,14 @@ import {
     AgroAddButton,
     AgroInput,
     AgroStateView,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
 } from '../design-system';
 
 const STATUS_OPCOES = ['SEMENTE', 'DESENVOLVIMENTO', 'PRODUÇÃO', 'FINALIZADO'];
 const FILTROS = ['TODAS', ...STATUS_OPCOES];
 
-const getStatusColor = (st) => {
+const getStatusColor = (st, AGRO_COLORS) => {
     switch (st) {
         case 'SEMENTE':
             return AGRO_COLORS.amber;
@@ -51,6 +51,8 @@ const getStatusColor = (st) => {
 };
 
 export default function CulturasScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const [plantings, setPlantings] = useState([]);
     const [fields, setFields] = useState([]);
     const [stats, setStats] = useState({ totalCulturas: 0, areaTotal: 0, emProducao: 0 });
@@ -216,7 +218,7 @@ export default function CulturasScreen({ navigation }) {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filtersRow}>
                 {FILTROS.map((f) => {
                     const active = filterStatus === f;
-                    const color = f === 'TODAS' ? AGRO_COLORS.primary : getStatusColor(f);
+                    const color = f === 'TODAS' ? AGRO_COLORS.primary : getStatusColor(f, AGRO_COLORS);
                     return (
                         <TouchableOpacity
                             key={f}
@@ -263,7 +265,7 @@ export default function CulturasScreen({ navigation }) {
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={styles.listContent}
                     renderItem={({ item }) => {
-                        const statusColor = getStatusColor(item.status);
+                        const statusColor = getStatusColor(item.status, AGRO_COLORS);
                         return (
                             <TouchableOpacity
                                 activeOpacity={0.85}
@@ -402,7 +404,7 @@ export default function CulturasScreen({ navigation }) {
                                     <View style={styles.statusSelectRow}>
                                         {STATUS_OPCOES.map((st) => {
                                             const active = status === st;
-                                            const col = getStatusColor(st);
+                                            const col = getStatusColor(st, AGRO_COLORS);
                                             return (
                                                 <TouchableOpacity
                                                     key={st}
@@ -470,7 +472,7 @@ export default function CulturasScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     root: { flex: 1 },
     listWrap: { paddingTop: 10, paddingBottom: 0 },
     listContent: { paddingBottom: 100, gap: 12 },

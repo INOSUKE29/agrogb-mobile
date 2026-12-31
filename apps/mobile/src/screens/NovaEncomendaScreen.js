@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { StyleSheet, View, Text, Alert } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { executeQuery } from '../database/database';
@@ -10,7 +10,7 @@ import {
     AgroCard,
     AgroInput,
     AgroButton,
-    AGRO_COLORS,
+    useAgroColors,
 } from '../design-system';
 
 const UNIDADES_DATA = [
@@ -36,6 +36,8 @@ const unidadeService = {
 };
 
 export default function NovaEncomendaScreen({ route }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const navigation = useNavigation();
 
     const [clienteVal, setClienteVal] = useState(null);
@@ -319,7 +321,7 @@ export default function NovaEncomendaScreen({ route }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     formCard: {
         gap: 16,
     },

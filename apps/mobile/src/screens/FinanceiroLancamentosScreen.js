@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { StyleSheet, View, Text, FlatList, TouchableOpacity, Modal, Alert, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -11,7 +11,8 @@ import AgroInput from '../components/common/AgroInput';
 import FriendlyModal from '../components/common/FriendlyModal';
 
 export default function FinanceiroLancamentosScreen({ navigation }) {
-    const { theme } = useTheme();
+    const { theme, colors } = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
     const [tab, setTab] = useState('PAGAR'); // 'PAGAR' ou 'RECEBER'
     const [transacoes, setTransacoes] = useState([]);
 
@@ -197,32 +198,32 @@ export default function FinanceiroLancamentosScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
     container: { flex: 1 },
     header: { paddingTop: 60, paddingBottom: 20, paddingHorizontal: 20, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
     headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
     headerTitle: { fontSize: 16, fontWeight: '900', color: '#FFF', letterSpacing: 1 },
     tabRow: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 15, padding: 5 },
     tab: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 12 },
-    tabActive: { backgroundColor: '#FFF' },
+    tabActive: { backgroundColor: colors.surface },
     tabText: { fontSize: 11, fontWeight: '900', color: 'rgba(255,255,255,0.6)' },
-    tabTextActive: { color: '#1E2937' },
+    tabTextActive: { color: colors.textPrimary },
     list: { padding: 20 },
     itemCard: { marginBottom: 12, padding: 15 },
     itemHeader: { flexDirection: 'row', alignItems: 'center' },
     iconContainer: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 15 },
-    itemName: { fontSize: 14, fontWeight: '800', color: '#1F2937' },
-    itemSub: { fontSize: 11, color: '#6B7280', marginTop: 2, fontWeight: '600' },
+    itemName: { fontSize: 14, fontWeight: '800', color: colors.textPrimary },
+    itemSub: { fontSize: 11, color: colors.textMuted, marginTop: 2, fontWeight: '600' },
     valueContainer: { alignItems: 'flex-end' },
     itemValue: { fontSize: 15, fontWeight: '900' },
-    baixaBtn: { backgroundColor: '#1E2937', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, marginTop: 5 },
-    baixaText: { fontSize: 10, color: '#FFF', fontWeight: '900' },
+    baixaBtn: { backgroundColor: colors.primary, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, marginTop: 5 },
+    baixaText: { fontSize: 10, color: colors.onPrimary || '#FFF', fontWeight: '900' },
     pagoBadge: { flexDirection: 'row', alignItems: 'center', marginTop: 5 },
     pagoText: { fontSize: 10, color: '#10B981', fontWeight: '900', marginLeft: 4 },
-    empty: { textAlign: 'center', marginTop: 50, color: '#9CA3AF', fontWeight: '600' },
-    overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 25 },
-    modal: { backgroundColor: '#FFF', borderRadius: 25, padding: 25 },
-    modalTitle: { fontSize: 16, fontWeight: '900', color: '#1F2937', marginBottom: 20, textAlign: 'center' },
+    empty: { textAlign: 'center', marginTop: 50, color: colors.textMuted, fontWeight: '600' },
+    overlay: { flex: 1, backgroundColor: colors.modalOverlay || 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 25 },
+    modal: { backgroundColor: colors.surface, borderRadius: 25, padding: 25 },
+    modalTitle: { fontSize: 16, fontWeight: '900', color: colors.textPrimary, marginBottom: 20, textAlign: 'center' },
     modalButtons: { flexDirection: 'row', marginTop: 20, marginBottom: 10 },
     row: { flexDirection: 'row' }
 });

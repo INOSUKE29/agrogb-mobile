@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, Alert, ScrollView } from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,7 +16,7 @@ import {
     AgroButton,
     AgroInput,
     AgroStateView,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
     AGRO_SHADOWS,
 } from '../design-system';
@@ -26,7 +26,7 @@ const FILTROS = ['TODAS', 'A PAGAR', 'A RECEBER', 'PAGAS'];
 const formatCurrency = (val) =>
     Number(val || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-const getDynamicStatus = (item) => {
+const getDynamicStatus = (item, AGRO_COLORS) => {
     if (item.status === 'PAGO') return { label: 'PAGO', color: AGRO_COLORS.info, icon: 'checkmark-circle', variant: 'default' };
     if (item.status === 'CANCELADO') return { label: 'CANCELADO', color: AGRO_COLORS.textMuted, icon: 'close-circle', variant: 'default' };
 
@@ -43,6 +43,8 @@ const getDynamicStatus = (item) => {
 };
 
 export default function FinanceiroScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const [transacoes, setTransacoes] = useState([]);
     const [stats, setStats] = useState({ saldoReal: 0, aPagar: 0, aReceber: 0 });
     const [loading, setLoading] = useState(true);
@@ -210,7 +212,7 @@ export default function FinanceiroScreen({ navigation }) {
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={styles.listContent}
                     renderItem={({ item }) => {
-                        const dyn = getDynamicStatus(item);
+                        const dyn = getDynamicStatus(item, AGRO_COLORS);
                         const isReceber = item.tipo === 'RECEBER';
                         return (
                             <TouchableOpacity
@@ -399,7 +401,7 @@ export default function FinanceiroScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     root: { flex: 1 },
     flex: { flex: 1 },
     listWrap: { paddingTop: 10, paddingBottom: 0 },

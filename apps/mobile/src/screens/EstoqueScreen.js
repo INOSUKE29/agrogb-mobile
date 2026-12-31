@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, Alert, ScrollView } from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
 import { useFocusEffect } from '@react-navigation/native';
@@ -13,19 +13,21 @@ import {
     AgroAddButton,
     AgroInput,
     AgroStateView,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
 } from '../design-system';
 
 const FILTROS = ['TODOS', 'BAIXO', 'ACABOU'];
 
-const getDynamicStatus = (qtd) => {
+const getDynamicStatus = (qtd, AGRO_COLORS) => {
     if (qtd <= 0) return { label: 'ESGOTADO', color: AGRO_COLORS.danger, icon: 'close-circle', variant: 'danger' };
     if (qtd <= 10) return { label: 'BAIXO', color: AGRO_COLORS.amberDark, icon: 'warning', variant: 'amber' };
     return { label: 'NORMAL', color: AGRO_COLORS.primary, icon: 'checkmark-circle', variant: 'accent' };
 };
 
 export default function EstoqueScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const [originalItems, setOriginalItems] = useState([]);
     const [filteredItems, setFilteredItems] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -227,7 +229,7 @@ export default function EstoqueScreen({ navigation }) {
                     showsVerticalScrollIndicator={false}
                     contentContainerStyle={styles.listContent}
                     renderItem={({ item }) => {
-                        const dyn = getDynamicStatus(item.quantidade);
+                        const dyn = getDynamicStatus(item.quantidade, AGRO_COLORS);
                         return (
                             <TouchableOpacity
                                 activeOpacity={0.85}
@@ -366,7 +368,7 @@ export default function EstoqueScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     root: { flex: 1 },
     listWrap: { paddingTop: 10, paddingBottom: 0 },
     listContent: { paddingBottom: 100, gap: 12 },

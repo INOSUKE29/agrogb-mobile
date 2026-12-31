@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, Alert } from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,12 +10,12 @@ import {
     AgroButton,
     AgroInput,
     AgroStateView,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
     AGRO_SHADOWS,
 } from '../design-system';
 
-const getStatusStyle = (h, r) => {
+const getStatusStyle = (h, r, AGRO_COLORS) => {
     const diff = r - h;
     if (diff < 0) {
         return {
@@ -45,6 +45,8 @@ const getStatusStyle = (h, r) => {
 };
 
 export default function FrotaScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
 
@@ -188,7 +190,7 @@ export default function FrotaScreen({ navigation }) {
                     renderItem={({ item }) => {
                         const isCar = ['CARRO', 'CAMINHAO', 'UTILITARIO'].includes(item.tipo);
                         const unit = isCar ? 'KM' : 'H';
-                        const st = getStatusStyle(item.horimetro_atual, item.intervalo_revisao);
+                        const st = getStatusStyle(item.horimetro_atual, item.intervalo_revisao, AGRO_COLORS);
                         const pct = Math.min(1, Math.max(0, item.horimetro_atual / (item.intervalo_revisao || 1)));
                         const remaining = item.intervalo_revisao - item.horimetro_atual;
 
@@ -348,7 +350,7 @@ export default function FrotaScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     root: { flex: 1 },
     listWrap: { paddingTop: 10, paddingBottom: 0 },
     listContent: { paddingBottom: 100, gap: 12 },

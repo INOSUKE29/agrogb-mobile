@@ -205,10 +205,10 @@ export default function HomeAgricultorScreen({ navigation }) {
                 <Ionicons
                     name={item.icon}
                     size={item.isAlt ? 24 : 26}
-                    color={item.isAlt ? colors.greenMint : colors.textOnPrimary}
+                    color={item.isAlt ? colors.greenMint : colors.white}
                 />
             </LinearGradient>
-            <Text style={[styles.shortcutLabel, { color: colors.textOnPrimary }]} numberOfLines={1}>
+            <Text style={[styles.shortcutLabel, { color: colors.white }]} numberOfLines={1}>
                 {item.label}
             </Text>
         </TouchableOpacity>
@@ -267,9 +267,9 @@ export default function HomeAgricultorScreen({ navigation }) {
                                     { borderColor: colors.miniLogoBorder },
                                 ]}
                             >
-                                <Ionicons name="leaf" size={14} color={colors.textOnPrimary} />
+                                <Ionicons name="leaf" size={14} color={colors.white} />
                             </LinearGradient>
-                            <Text style={[styles.brandText, { color: colors.textOnPrimary }]}>
+                            <Text style={[styles.brandText, { color: colors.white }]}>
                                 Agro
                                 <Text style={{ color: colors.accent }}>GB</Text>
                             </Text>
@@ -334,7 +334,7 @@ export default function HomeAgricultorScreen({ navigation }) {
                             <Ionicons
                                 name={stats.alertasPendentes > 0 ? 'notifications' : 'notifications-outline'}
                                 size={22}
-                                color={colors.textOnPrimary}
+                                color={colors.white}
                             />
                             {stats.alertasPendentes > 0 ? (
                                 <View style={[styles.bellBadge, { backgroundColor: colors.accent }]}>
@@ -413,7 +413,7 @@ export default function HomeAgricultorScreen({ navigation }) {
                             </View>
                             <View style={styles.weatherTextWrap}>
                                 <Text
-                                    style={[styles.weatherTemp, { color: colors.textOnPrimary }]}
+                                    style={[styles.weatherTemp, { color: colors.white }]}
                                     numberOfLines={1}
                                 >
                                     {tempValue} • {weatherCondition}
@@ -467,13 +467,15 @@ export default function HomeAgricultorScreen({ navigation }) {
                                 styles.allServicesBtn,
                                 {
                                     backgroundColor: colors.card,
+                                    borderWidth: 1,
+                                    borderColor: colors.border,
                                     shadowColor: colors.loginBg,
                                     minHeight: minTouchHeight,
                                 },
                             ]}
                         >
-                            <Ionicons name="chevron-down" size={16} color={colors.loginBg} />
-                            <Text style={[styles.allServicesText, { color: colors.loginBg }]}>
+                            <Ionicons name="chevron-down" size={16} color={colors.textPrimary} />
+                            <Text style={[styles.allServicesText, { color: colors.textPrimary }]}>
                                 Ver todos os serviços
                             </Text>
                         </TouchableOpacity>

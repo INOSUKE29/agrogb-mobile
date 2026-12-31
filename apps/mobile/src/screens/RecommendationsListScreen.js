@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity, Alert, Share, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { isProducerRole, isAgronomoRole } from '@agrogb/types';
@@ -9,12 +9,12 @@ import {
     AgroCard,
     AgroButton,
     AgroStateView,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
     AGRO_SHADOWS,
 } from '../design-system';
 
-const getStatusStyle = (status) => {
+const getStatusStyle = (status, AGRO_COLORS) => {
     switch (status) {
         case 'APPLIED':
             return { bg: AGRO_COLORS.primarySoftBadge, text: AGRO_COLORS.primary, label: 'APLICADO', variant: 'accent' };
@@ -26,6 +26,8 @@ const getStatusStyle = (status) => {
 };
 
 export default function RecommendationsListScreen({ navigation, isTabbed }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const { user, role } = useAuth();
     const [recommendations, setRecommendations] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -147,7 +149,7 @@ export default function RecommendationsListScreen({ navigation, isTabbed }) {
             ) : (
                 recommendations.map((item) => {
                     const isExpanded = expandedId === item.uuid;
-                    const status = getStatusStyle(item.status);
+                    const status = getStatusStyle(item.status, AGRO_COLORS);
                     const dateStr = item.last_updated ? new Date(item.last_updated).toLocaleDateString('pt-BR') : '--';
 
                     return (
@@ -284,7 +286,7 @@ export default function RecommendationsListScreen({ navigation, isTabbed }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     root: { flex: 1 },
     tabbedRoot: { flex: 1, backgroundColor: AGRO_COLORS.background, paddingHorizontal: 18 },
     listWrap: { paddingTop: 10, paddingBottom: 0 },

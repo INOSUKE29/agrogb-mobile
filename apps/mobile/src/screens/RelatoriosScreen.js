@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,11 +10,13 @@ import {
     AgroCard,
     AgroButton,
     AgroInput,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
 } from '../design-system';
 
 export default function RelatoriosScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const [loading, setLoading] = useState(true);
     const [data, setData] = useState({ prod: 0, vendas: 0, custos: 0, perdas: 0 });
     const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
@@ -205,7 +207,7 @@ export default function RelatoriosScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     flex: { flex: 1 },
     refreshBtn: {
         width: 38,

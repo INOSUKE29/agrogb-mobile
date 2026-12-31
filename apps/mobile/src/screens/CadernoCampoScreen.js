@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
     View,
     Text,
@@ -17,12 +17,12 @@ import {
     AgroCard,
     AgroButton,
     AgroInput,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
     AGRO_SHADOWS,
 } from '../design-system';
 
-const getIconMeta = (tipo) => {
+const getIconMeta = (tipo, AGRO_COLORS) => {
     switch (tipo) {
         case 'COLHEITA':
         case 'ADUBAÇÃO':
@@ -41,6 +41,8 @@ const getIconMeta = (tipo) => {
 };
 
 export default function CadernoCampoScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const [timeline, setTimeline] = useState([]);
     const [loading, setLoading] = useState(true);
     const [modalVisible, setModalVisible] = useState(false);
@@ -127,7 +129,7 @@ export default function CadernoCampoScreen({ navigation }) {
                 contentContainerStyle={styles.scrollContent}
             >
                 {timeline.map((item, index) => {
-                    const iconCfg = getIconMeta(item.tipo);
+                    const iconCfg = getIconMeta(item.tipo, AGRO_COLORS);
                     const date = item.data?.includes('T') ? item.data.split('T')[0] : item.data;
                     const formattedDate = date ? date.split('-').reverse().join('/') : '--/--/--';
 
@@ -200,7 +202,7 @@ export default function CadernoCampoScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     root: { flex: 1 },
     scrollContent: { paddingBottom: 100, gap: 0 },
     timelineRow: { flexDirection: 'row' },

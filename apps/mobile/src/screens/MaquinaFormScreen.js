@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, Alert, TouchableOpacity } from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
 import { insertMaquina, updateMaquinaRevisao } from '../database/database';
@@ -9,7 +9,7 @@ import {
     AgroCard,
     AgroInput,
     AgroButton,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
 } from '../design-system';
 
@@ -21,6 +21,8 @@ const TIPOS = [
 ];
 
 export default function MaquinaFormScreen({ navigation, route }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const editItem = route.params?.editItem;
 
     const [nome, setNome] = useState('');
@@ -170,7 +172,7 @@ export default function MaquinaFormScreen({ navigation, route }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     formCard: {
         gap: 16,
     },

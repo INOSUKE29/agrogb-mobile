@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, TextInput, FlatList, Modal, Alert, StyleSheet, Dimensions, StatusBar, SafeAreaView } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -19,11 +19,13 @@ import AgroButton from '../components/common/AgroButton';
 import AgroInput from '../components/common/AgroInput';
 import SmartAutocomplete from '../components/common/SmartAutocomplete';
 import { TalhaoLibraryService } from '../services/LibraryServices';
-import { AgroHeader, AGRO_COLORS } from '../design-system';
+import { AgroHeader, useAgroColors } from '../design-system';
 
 const { width } = Dimensions.get('window');
 
 export default function MonitoramentoScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const { theme } = useTheme();
     const activeColors = theme?.colors || {};
     
@@ -769,7 +771,7 @@ export default function MonitoramentoScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     container: { flex: 1 },
     header: { paddingTop: 50, paddingBottom: 20, paddingHorizontal: 20, borderBottomLeftRadius: 30, borderBottomRightRadius: 30 },
     headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -784,7 +786,7 @@ const styles = StyleSheet.create({
     },
     tabBar: { flexDirection: 'row', marginTop: 20, backgroundColor: 'rgba(0,0,0,0.15)', borderRadius: 15, padding: 5 },
     tabItem: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 10 },
-    tabItemActive: { backgroundColor: '#FFF' },
+    tabItemActive: { backgroundColor: AGRO_COLORS.surface },
     tabItemActiveDark: { backgroundColor: 'rgba(255,255,255,0.15)' },
     tabText: { fontSize: 10, fontWeight: '900', color: 'rgba(255,255,255,0.7)', letterSpacing: 0.5 },
     tabTextActive: { color: '#065F46' },

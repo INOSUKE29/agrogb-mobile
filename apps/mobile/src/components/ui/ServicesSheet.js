@@ -143,10 +143,10 @@ export default function ServicesSheet({ visible, onClose, onSelectScreen, onSele
                                     <Ionicons
                                         name="chevron-back"
                                         size={22}
-                                        color={colors.textOnPrimary}
+                                        color={colors.white}
                                     />
                                 </TouchableOpacity>
-                                <Text style={[styles.headerTitle, { color: colors.textOnPrimary }]}>
+                                <Text style={[styles.headerTitle, { color: colors.white }]}>
                                     Serviços
                                 </Text>
                             </View>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert } from 'react-native';
 import { executeQuery } from '../database/database';
 import { useAuth } from '../context/AuthContext';
@@ -8,11 +8,13 @@ import {
     AgroCard,
     AgroInput,
     AgroButton,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
 } from '../design-system';
 
 export default function TaskFormScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const { user } = useAuth();
 
     const [titulo, setTitulo] = useState('');
@@ -198,7 +200,7 @@ export default function TaskFormScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     formCard: {
         gap: 16,
     },

@@ -482,7 +482,7 @@ export default function SidebarDrawer({ visible, onClose, navigation: navigation
 
                                 <View style={styles.profileInfo}>
                                     <Text
-                                        style={[styles.userName, { color: colors.textOnPrimary }]}
+                                        style={[styles.userName, { color: colors.white }]}
                                         numberOfLines={1}
                                     >
                                         {profile.nome}
@@ -519,7 +519,7 @@ export default function SidebarDrawer({ visible, onClose, navigation: navigation
                                     },
                                 ]}
                             >
-                                <Ionicons name="close" size={22} color={colors.textOnPrimary} />
+                                <Ionicons name="close" size={22} color={colors.white} />
                             </TouchableOpacity>
                         </View>
 
@@ -536,8 +536,8 @@ export default function SidebarDrawer({ visible, onClose, navigation: navigation
                             ]}
                             activeOpacity={0.8}
                         >
-                            <Ionicons name="create-outline" size={14} color={colors.textOnPrimary} />
-                            <Text style={[styles.editProfileText, { color: colors.textOnPrimary }]}>
+                            <Ionicons name="create-outline" size={14} color={colors.white} />
+                            <Text style={[styles.editProfileText, { color: colors.white }]}>
                                 Editar perfil
                             </Text>
                         </TouchableOpacity>

@@ -254,7 +254,7 @@ export default function ClimaScreen() {
                                 <LinearGradient colors={colors.headerGradient} style={styles.heroCard}>
                                     <View style={styles.heroTop}>
                                         <View style={styles.heroTitleCol}>
-                                            <Text style={[styles.cityName, { color: colors.textOnPrimary }]}>
+                                            <Text style={[styles.cityName, { color: colors.white }]}>
                                                 {resolvedLocation}
                                             </Text>
                                             <Text style={[styles.weatherDesc, { color: colors.weatherSub }]}>
@@ -269,7 +269,7 @@ export default function ClimaScreen() {
                                     </View>
 
                                     <View style={styles.tempContainer}>
-                                        <Text style={[styles.tempMain, { color: colors.textOnPrimary }]}>
+                                        <Text style={[styles.tempMain, { color: colors.white }]}>
                                             {weather.temp}°
                                         </Text>
                                         <View style={styles.tempMinMax}>

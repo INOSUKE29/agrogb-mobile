@@ -1,4 +1,4 @@
-﻿import React, { useState, useCallback } from 'react';
+﻿import React, { useState, useCallback, useMemo } from 'react';
 import {
     StyleSheet,
     View,
@@ -48,7 +48,8 @@ import {
 } from '../utils/formStandard';
 
 export default function ProfileEditScreen({ navigation }) {
-    const { theme, setTheme } = useTheme();
+    const { theme, setTheme, colors, isDark } = useTheme();
+    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
     const [loading, setLoading] = useState(false);
     const [errors, setErrors] = useState({});
     const [user, setUser] = useState({
@@ -362,8 +363,8 @@ export default function ProfileEditScreen({ navigation }) {
 
     return (
         <AppContainer>
-            <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: '#F8FAFC' }]} />
+            <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} translucent backgroundColor="transparent" />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
             <ScreenHeader title="Minha Conta" onBack={() => navigation.goBack()} />
 
             <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
@@ -625,7 +626,7 @@ export default function ProfileEditScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors, isDark) => StyleSheet.create({
     scrollContent: { padding: 20, paddingBottom: 60 },
     avatarContainer: { alignItems: 'center', marginBottom: 24, marginTop: 8 },
     avatarWrapper: {
@@ -652,34 +653,34 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         alignItems: 'center',
         borderWidth: 2,
-        borderColor: '#FFFFFF',
+        borderColor: colors.surface,
     },
-    roleText: { color: '#15803D', fontSize: 13, fontWeight: '900', letterSpacing: 1.2, marginTop: 12 },
+    roleText: { color: colors.primary, fontSize: 13, fontWeight: '900', letterSpacing: 1.2, marginTop: 12 },
     sectionCard: {
         borderRadius: 18,
         padding: 18,
         borderWidth: 1,
-        borderColor: '#E2E8F0',
-        backgroundColor: '#FFFFFF',
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
     },
-    sectionTitle: { color: '#15803D', fontSize: 13, fontWeight: '900', letterSpacing: 1, marginBottom: 16 },
+    sectionTitle: { color: colors.primary, fontSize: 13, fontWeight: '900', letterSpacing: 1, marginBottom: 16 },
     inputBlock: { marginBottom: 16 },
     inputLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
-    inputLabel: { color: '#0F172A', fontSize: 13, fontWeight: '800', letterSpacing: 0.4 },
+    inputLabel: { color: colors.textPrimary, fontSize: 13, fontWeight: '800', letterSpacing: 0.4 },
     textInput: {
         minHeight: 52,
         borderRadius: 12,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: colors.inputBg || '#FFFFFF',
         borderWidth: 1.5,
-        borderColor: '#CBD5E1',
+        borderColor: colors.inputBorder || '#CBD5E1',
         paddingHorizontal: 14,
-        color: '#0F172A',
+        color: colors.inputText || '#0F172A',
         fontSize: 16,
         fontWeight: '600',
     },
-    textInputError: { borderColor: '#DC2626' },
-    errorText: { color: '#DC2626', fontSize: 13, fontWeight: '600', marginTop: 6 },
-    infoNote: { color: '#64748B', fontSize: 13, marginTop: 4, lineHeight: 18 },
+    textInputError: { borderColor: colors.danger },
+    errorText: { color: colors.danger, fontSize: 13, fontWeight: '600', marginTop: 6 },
+    infoNote: { color: colors.textMuted, fontSize: 13, marginTop: 4, lineHeight: 18 },
     rowFields: { flexDirection: 'row', gap: 10 },
     toggleRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
     toggleBtn: {
@@ -687,29 +688,29 @@ const styles = StyleSheet.create({
         minHeight: 48,
         borderRadius: 12,
         borderWidth: 1.5,
-        borderColor: '#CBD5E1',
-        backgroundColor: '#FFFFFF',
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
         justifyContent: 'center',
         alignItems: 'center',
     },
-    toggleBtnActive: { backgroundColor: '#15803D', borderColor: '#15803D' },
-    toggleText: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
-    toggleTextActive: { color: '#FFFFFF' },
+    toggleBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    toggleText: { fontSize: 14, fontWeight: '800', color: colors.textPrimary },
+    toggleTextActive: { color: colors.onPrimary || '#FFFFFF' },
     appearanceGrid: { flexDirection: 'row', gap: 10 },
     themeBtn: {
         flex: 1,
         minHeight: 72,
         borderRadius: 14,
-        backgroundColor: '#F8FAFC',
+        backgroundColor: colors.background,
         borderWidth: 1.5,
-        borderColor: '#E2E8F0',
+        borderColor: colors.border,
         justifyContent: 'center',
         alignItems: 'center',
         gap: 6,
     },
-    themeBtnActive: { backgroundColor: '#DCFCE7', borderColor: '#15803D' },
-    themeBtnText: { color: '#64748B', fontSize: 13, fontWeight: '700' },
+    themeBtnActive: { backgroundColor: isDark ? '#14532D' : '#DCFCE7', borderColor: colors.primary },
+    themeBtnText: { color: colors.textMuted, fontSize: 13, fontWeight: '700' },
     saveBtn: { marginTop: 22, borderRadius: 14, overflow: 'hidden' },
-    saveSolid: { minHeight: 56, justifyContent: 'center', alignItems: 'center', backgroundColor: '#15803D' },
-    saveBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '900', letterSpacing: 0.8 },
+    saveSolid: { minHeight: 56, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.primary },
+    saveBtnText: { color: colors.onPrimary || '#FFFFFF', fontSize: 16, fontWeight: '900', letterSpacing: 0.8 },
 });

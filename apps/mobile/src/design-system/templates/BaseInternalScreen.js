@@ -1,16 +1,12 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, ScrollView, StyleSheet, StatusBar } from 'react-native';
-import { AGRO_COLORS, AGRO_SPACING } from '../tokens';
+import { AGRO_SPACING, useAgroColors } from '../tokens';
 import { AgroHeader } from '../components/AgroHeader';
 import { AgroStateView } from '../components/AgroStateView';
 
 /**
  * BaseInternalScreen — Molde oficial para todas as +40 telas internas do AgroGB.
- * Implementa fielmente 00-tela-interna-base.html:
- *   - AgroHeader verde-floresta + onda SVG dupla
- *   - Corpo claro de alto contraste (#F8FAFC) com rolagem vertical única
- *   - Suporte nativo aos 5 estados: loading | success | empty | error | offline
- *   - Slot opcional para footer ou BottomDock
+ * Reativo ao tema ativo (Claro / Solar / Escuro) via useAgroColors().
  */
 export function BaseInternalScreen({
   title,
@@ -28,6 +24,8 @@ export function BaseInternalScreen({
   contentContainerStyle,
   children,
 }) {
+  const colors = useAgroColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const showStateView = state && state !== 'success';
 
   const bodyContent = showStateView ? (
@@ -44,7 +42,7 @@ export function BaseInternalScreen({
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={AGRO_COLORS.forestDark} />
+      <StatusBar barStyle="light-content" backgroundColor={colors.forestDark} />
 
       <AgroHeader
         title={title}
@@ -52,6 +50,7 @@ export function BaseInternalScreen({
         roleLabel={roleLabel}
         onBack={onBack}
         rightSlot={rightSlot}
+        waveColor={colors.background}
       />
 
       {scrollable ? (
@@ -74,25 +73,26 @@ export function BaseInternalScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: AGRO_COLORS.background,
-  },
-  flex: {
-    flex: 1,
-  },
-  body: {
-    paddingHorizontal: AGRO_SPACING.screenX,
-    paddingTop: 14,
-    paddingBottom: 32,
-    gap: 14,
-  },
-  footer: {
-    backgroundColor: AGRO_COLORS.surface,
-    borderTopWidth: 1,
-    borderColor: AGRO_COLORS.border,
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    flex: {
+      flex: 1,
+    },
+    body: {
+      paddingHorizontal: AGRO_SPACING.screenX,
+      paddingTop: 14,
+      paddingBottom: 32,
+      gap: 14,
+    },
+    footer: {
+      backgroundColor: colors.surface,
+      borderTopWidth: 1,
+      borderColor: colors.border,
+    },
+  });
 
 export default BaseInternalScreen;

@@ -8,12 +8,12 @@ import {
     AgroCard,
     AgroButton,
     AgroStateView,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
     AGRO_SHADOWS,
 } from '../design-system';
 
-const statusConfig = (status) => {
+const statusConfig = (status, AGRO_COLORS) => {
     switch (status) {
         case 'PENDENTE':
             return { color: AGRO_COLORS.amberDark, bg: AGRO_COLORS.amberSoft, icon: 'time', label: 'PENDENTE', variant: 'amber' };
@@ -29,6 +29,8 @@ const statusConfig = (status) => {
 };
 
 export default function EncomendasScreen() {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const navigation = useNavigation();
     const [filter, setFilter] = useState('TODOS');
     const [encomendas, setEncomendas] = useState([]);
@@ -133,7 +135,7 @@ export default function EncomendasScreen() {
                     />
                 ) : (
                     filteredData.map((item) => {
-                        const cfg = statusConfig(item.status);
+                        const cfg = statusConfig(item.status, AGRO_COLORS);
                         const total = item.quantidade_total * (item.valor_unitario || 0);
                         return (
                             <AgroCard key={String(item.id || item.uuid)} variant={cfg.variant} style={styles.orderCard}>
@@ -218,7 +220,7 @@ export default function EncomendasScreen() {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     root: { flex: 1 },
     flex: { flex: 1 },
     body: { paddingBottom: 100 },

@@ -1,36 +1,12 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { AGRO_COLORS, AGRO_RADIUS, AGRO_TYPOGRAPHY } from '../tokens';
+import { AGRO_RADIUS, AGRO_TYPOGRAPHY, useAgroColors } from '../tokens';
 import { AgroButton } from './AgroButton';
 import { AgroAddButton } from './AgroAddButton';
 
-const STATE_CONFIG = {
-  empty: {
-    icon: 'leaf-outline',
-    color: AGRO_COLORS.primary,
-    bg: AGRO_COLORS.primarySoftBg,
-    title: 'Nenhum registro ainda',
-    description: 'Adicione o primeiro item para começar.',
-  },
-  error: {
-    icon: 'alert-circle-outline',
-    color: AGRO_COLORS.danger,
-    bg: AGRO_COLORS.dangerBg,
-    title: 'Não foi possível carregar',
-    description: 'Verifique os dados e tente novamente.',
-  },
-  offline: {
-    icon: 'cloud-offline-outline',
-    color: AGRO_COLORS.amberDark,
-    bg: AGRO_COLORS.amberSoft,
-    title: 'Modo Offline Ativo',
-    description: 'Seus registros serão salvos localmente e sincronizados quando voltar a conexão.',
-  },
-};
-
 /**
- * AgroStateView — Padroniza os estados Loading, Empty, Error e Offline nas +40 telas.
+ * AgroStateView — Padroniza os estados Loading, Empty, Error e Offline com suporte a Claro/Solar/Escuro.
  */
 export function AgroStateView({
   state = 'empty',
@@ -39,16 +15,43 @@ export function AgroStateView({
   actionLabel,
   onAction,
 }) {
+  const colors = useAgroColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
+  const stateConfig = {
+    empty: {
+      icon: 'leaf-outline',
+      color: colors.primary,
+      bg: colors.primarySoftBg,
+      title: 'Nenhum registro ainda',
+      description: 'Adicione o primeiro item para começar.',
+    },
+    error: {
+      icon: 'alert-circle-outline',
+      color: colors.danger,
+      bg: colors.dangerBg,
+      title: 'Não foi possível carregar',
+      description: 'Verifique os dados e tente novamente.',
+    },
+    offline: {
+      icon: 'cloud-offline-outline',
+      color: colors.amberDark,
+      bg: colors.amberSoft,
+      title: 'Modo Offline Ativo',
+      description: 'Seus registros serão salvos localmente e sincronizados quando voltar a conexão.',
+    },
+  };
+
   if (state === 'loading') {
     return (
       <View style={styles.wrap}>
-        <ActivityIndicator size="large" color={AGRO_COLORS.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.title}>{title || 'Carregando dados...'}</Text>
       </View>
     );
   }
 
-  const cfg = STATE_CONFIG[state] || STATE_CONFIG.empty;
+  const cfg = stateConfig[state] || stateConfig.empty;
 
   return (
     <View style={styles.wrap}>
@@ -77,38 +80,39 @@ export function AgroStateView({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 36,
-    paddingHorizontal: 24,
-    gap: 10,
-  },
-  iconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: AGRO_RADIUS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  title: {
-    fontSize: AGRO_TYPOGRAPHY.sectionTitle,
-    fontWeight: '800',
-    color: AGRO_COLORS.textPrimary,
-    textAlign: 'center',
-  },
-  desc: {
-    fontSize: AGRO_TYPOGRAPHY.body,
-    color: AGRO_COLORS.textSecondary,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  actionBtn: {
-    marginTop: 8,
-    minWidth: 180,
-  },
-});
+const createStyles = (colors) =>
+  StyleSheet.create({
+    wrap: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 36,
+      paddingHorizontal: 24,
+      gap: 10,
+    },
+    iconCircle: {
+      width: 60,
+      height: 60,
+      borderRadius: AGRO_RADIUS.pill,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 4,
+    },
+    title: {
+      fontSize: AGRO_TYPOGRAPHY.sectionTitle,
+      fontWeight: '800',
+      color: colors.textPrimary,
+      textAlign: 'center',
+    },
+    desc: {
+      fontSize: AGRO_TYPOGRAPHY.body,
+      color: colors.textSecondary,
+      textAlign: 'center',
+      lineHeight: 20,
+    },
+    actionBtn: {
+      marginTop: 8,
+      minWidth: 180,
+    },
+  });
 
 export default AgroStateView;

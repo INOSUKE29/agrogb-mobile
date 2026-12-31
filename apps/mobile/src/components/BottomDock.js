@@ -73,7 +73,7 @@ export default function BottomDock({ activeTab = 'inicio', onSelectTab }) {
                     activeOpacity={0.85}
                 >
                     <LinearGradient
-                        colors={colors.miniLogoGrad || [colors.accent, colors.primary]}
+                        colors={colors.buttonGradient || [colors.accent, colors.primary]}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
                         style={[styles.centerFab, { shadowColor: colors.primary }]}
@@ -81,13 +81,13 @@ export default function BottomDock({ activeTab = 'inicio', onSelectTab }) {
                         <Ionicons
                             name={MODULE_ICONS.monitorar}
                             size={25}
-                            color={colors.textOnPrimary}
+                            color={colors.onPrimary || colors.textOnPrimary}
                         />
                     </LinearGradient>
                     <Text
                         style={[
                             styles.centerLabel,
-                            { color: isMonitorActive ? colors.primaryDark : colors.primary },
+                            { color: colors.primary, fontWeight: isMonitorActive ? '900' : '800' },
                         ]}
                         numberOfLines={1}
                     >

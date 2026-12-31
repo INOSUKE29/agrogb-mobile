@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
@@ -8,7 +8,7 @@ import {
     AgroCard,
     AgroStateView,
     AgroAddButton,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
 } from '../design-system';
 
@@ -22,7 +22,7 @@ const formatRoleLabel = (rawRole) => {
     return 'Produtor';
 };
 
-const getPriorityMeta = (prioridade) => {
+const getPriorityMeta = (prioridade, AGRO_COLORS) => {
     switch (prioridade) {
         case 'URGENTE':
             return { color: AGRO_COLORS.danger, variant: 'danger' };
@@ -47,6 +47,8 @@ const getIconForType = (tipo) => {
 };
 
 export default function TasksScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const { role } = useAuth();
     const [tasks, setTasks] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -102,7 +104,7 @@ export default function TasksScreen({ navigation }) {
     const canCreate = ALLOWED_CREATE_ROLES.has(String(role || '').toUpperCase());
 
     const renderTaskCard = ({ item }) => {
-        const meta = getPriorityMeta(item.prioridade);
+        const meta = getPriorityMeta(item.prioridade, AGRO_COLORS);
         const isDone = item.status === 'CONCLUIDO';
         return (
             <AgroCard variant={meta.variant} style={styles.card}>
@@ -210,7 +212,7 @@ export default function TasksScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     root: { flex: 1 },
     listWrap: { paddingTop: 10, paddingBottom: 0 },
     listContent: { paddingBottom: 40, gap: 12 },

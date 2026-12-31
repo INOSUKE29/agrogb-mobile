@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, Alert } from 'react-native';
 import { insertCost, getCostCategories, getCosts } from '../database/database';
 import SmartEntitySelector from '../components/common/SmartEntitySelector';
@@ -8,11 +8,13 @@ import {
     AgroCard,
     AgroButton,
     AgroInput,
-    AGRO_COLORS,
+    useAgroColors,
     AGRO_RADIUS,
 } from '../design-system';
 
 export default function CustosScreen({ navigation }) {
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const [categoria, setCategoria] = useState(null);
     const [quantidade, setQuantidade] = useState('1');
     const [valorUnitario, setValorUnitario] = useState('');
@@ -142,7 +144,7 @@ export default function CustosScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (AGRO_COLORS) => StyleSheet.create({
     summaryCard: { alignItems: 'center', paddingVertical: 14 },
     summaryLabel: { fontSize: 10.5, fontWeight: '800', color: AGRO_COLORS.danger },
     summaryValue: { fontSize: 24, fontWeight: '800', color: AGRO_COLORS.textPrimary, marginTop: 4 },
