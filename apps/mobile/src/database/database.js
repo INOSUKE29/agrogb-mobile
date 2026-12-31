@@ -1526,15 +1526,17 @@ export const getColheitasRecentes = async () => {
 };
 
 export const insertVenda = async (v) => {
+    const now = new Date().toISOString();
     await executeQuery(
         `INSERT INTO vendas (uuid, cliente, produto, quantidade, valor, data, observacao, last_updated, sync_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [v.uuid, up(v.cliente), up(v.produto), v.quantidade, v.valor, v.data, up(v.observacao), new Date().toISOString(), 0]
+        [v.uuid, up(v.cliente), up(v.produto), v.quantidade, v.valor, v.data, up(v.observacao), now, 0]
     );
 
-    // LÓGICA V4.1: BAIXA DE ESTOQUE POR RECEITA
+    // LÓGICA V4.1: BAIXA DE ESTOQUE POR RECEITA (unificada em v2_produtos)
+    let resEstoque = null;
     try {
-        // 1. Descobrir UUID do produto vendido pelo Nome
-        const prodRes = await executeQuery('SELECT uuid FROM cadastro WHERE nome = ?', [up(v.produto)]);
+        // 1. Descobrir ID do produto vendido pelo Nome em v2_produtos
+        const prodRes = await executeQuery('SELECT id AS uuid FROM v2_produtos WHERE nome = ? AND is_deleted = 0', [up(v.produto)]);
         if (prodRes.rows.length > 0) {
             const paiUuid = prodRes.rows.item(0).uuid;
 
@@ -1549,7 +1551,7 @@ export const insertVenda = async (v) => {
                     const qtdIngrediente = ingrediente.quantidade * v.quantidade; // Qtd Receita * Qtd Venda
 
                     // Descobrir nome do filho para baixar estoque
-                    const filhoRes = await executeQuery('SELECT nome FROM cadastro WHERE uuid = ?', [ingrediente.item_filho_uuid]);
+                    const filhoRes = await executeQuery('SELECT nome FROM v2_produtos WHERE id = ?', [ingrediente.item_filho_uuid]);
                     if (filhoRes.rows.length > 0) {
                         const nomeFilho = filhoRes.rows.item(0).nome;
                         await atualizarEstoque(nomeFilho, -qtdIngrediente, v.data);
@@ -1558,17 +1560,98 @@ export const insertVenda = async (v) => {
                 }
             } else {
                 // SEM RECEITA: Baixa o produto direto (Comportamento Clássico)
-                await atualizarEstoque(v.produto, -v.quantidade, v.data);
+                resEstoque = await atualizarEstoque(v.produto, -v.quantidade, v.data);
             }
         } else {
             // Produto não cadastrado (Avulso): Baixa direto pelo nome
-            await atualizarEstoque(v.produto, -v.quantidade, v.data);
+            resEstoque = await atualizarEstoque(v.produto, -v.quantidade, v.data);
         }
     } catch (e) {
         console.error("Erro na baixa de estoque receita:", e);
         // Fallback: tenta baixar o principal se der erro
-        await atualizarEstoque(v.produto, -v.quantidade, v.data);
+        resEstoque = await atualizarEstoque(v.produto, -v.quantidade, v.data);
     }
+    return resEstoque;
+};
+
+/**
+ * Baixa automática de encomendas (v2_encomendas) vinculadas à venda (FIFO por data prevista).
+ * Funciona tanto quando vindo de "Dar Baixa" (orderId) quanto por correspondência Cliente + Produto.
+ */
+export const deduzirEncomendasDaVenda = async ({
+    orderId = null,
+    cliente,
+    produto,
+    quantidade,
+    nowIso = new Date().toISOString(),
+}) => {
+    const qtyToDeduct = Number(quantidade) || 0;
+    if (qtyToDeduct <= 0) {
+        return { totalDescontado: 0, encomendasAtualizadas: 0 };
+    }
+
+    const cleanCliente = up(cliente);
+    const cleanProduto = up(produto);
+    let candidateOrders = [];
+
+    if (orderId) {
+        const resById = await executeQuery(
+            `SELECT * FROM v2_encomendas WHERE id = ? AND is_deleted = 0 AND status IN ('PENDENTE', 'PARCIAL') AND quantidade_restante > 0`,
+            [orderId]
+        );
+        for (let i = 0; i < resById.rows.length; i++) candidateOrders.push(resById.rows.item(i));
+    }
+
+    if (candidateOrders.length === 0 && cleanCliente && cleanProduto) {
+        const resMatch = await executeQuery(
+            `SELECT * FROM v2_encomendas
+             WHERE is_deleted = 0
+               AND status IN ('PENDENTE', 'PARCIAL')
+               AND quantidade_restante > 0
+               AND UPPER(TRIM(cliente_nome)) = ?
+               AND UPPER(TRIM(produto_nome)) = ?
+             ORDER BY data_prevista ASC, created_at ASC`,
+            [cleanCliente, cleanProduto]
+        );
+        for (let i = 0; i < resMatch.rows.length; i++) candidateOrders.push(resMatch.rows.item(i));
+    }
+
+    let restante = qtyToDeduct;
+    let totalDescontado = 0;
+    let encomendasAtualizadas = 0;
+
+    for (const enc of candidateOrders) {
+        if (restante <= 0) break;
+        const saldoAtual = Number(enc.quantidade_restante) || 0;
+        if (saldoAtual <= 0) continue;
+
+        const abate = Math.min(restante, saldoAtual);
+        const novaRestante = Math.max(0, saldoAtual - abate);
+        const novoStatus = novaRestante <= 0 ? 'CONCLUIDA' : 'PARCIAL';
+
+        await executeQuery(
+            `UPDATE v2_encomendas SET quantidade_restante = ?, status = ?, last_updated = ?, sync_status = 0 WHERE id = ?`,
+            [novaRestante, novoStatus, nowIso, enc.id]
+        );
+
+        const payload = JSON.stringify({
+            id: enc.id,
+            quantidade_restante: novaRestante,
+            status: novoStatus,
+            last_updated: nowIso,
+        });
+        await executeQuery(
+            `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, tentativas, criado_em) VALUES (?, 'v2_encomendas', ?, 'UPDATE', ?, 'PENDENTE', 0, ?)`,
+            [uuidv4(), enc.id, payload, nowIso],
+            { skipAudit: true }
+        );
+
+        restante -= abate;
+        totalDescontado += abate;
+        encomendasAtualizadas += 1;
+    }
+
+    return { totalDescontado, encomendasAtualizadas };
 };
 
 export const updateVenda = async (uuid, v) => {

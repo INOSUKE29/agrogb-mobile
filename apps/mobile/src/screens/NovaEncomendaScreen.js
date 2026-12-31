@@ -231,10 +231,9 @@ export default function NovaEncomendaScreen({ route }) {
                     title="SELECIONAR PRODUTO"
                     placeholder="O que vamos entregar?..."
                     icon="cube-outline"
-                    quickAddFields={[
-                        { key: 'nome', label: 'Nome do Produto', placeholder: 'Ex: Morango Padrão' },
-                        { key: 'tipo', label: 'Tipo', placeholder: 'Ex: PRODUTO', defaultValue: 'PRODUTO' },
-                    ]}
+                    createRoute="Cadastro"
+                    createParams={{ initialTipo: 'PRODUTO' }}
+                    entityLabel="Novo produto"
                 />
 
                 <View style={styles.row}>

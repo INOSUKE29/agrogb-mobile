@@ -1,6 +1,7 @@
 // LibraryServices.js - Centralized intelligence layer for autocompletes, recent selections, favorites, and quick add triggers
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { executeQuery, insertCliente, insertCadastro, insertCultura } from '../database/database';
+import { getSupabase } from './supabase';
 import { v4 as uuidv4 } from 'uuid';
 
 // Helper for upper casing search/inputs to match the AgroGB DB constraints
@@ -112,7 +113,7 @@ export const ClientLibraryService = {
 export const ProductLibraryService = {
     async search(query, filterType = null) {
         const cleanQuery = up(query);
-        let sql = `SELECT id AS uuid, id, nome, categoria AS tipo, unidade_medida AS unidade, principio_ativo, fabricante, observacao, 0 AS preco_venda FROM v2_produtos WHERE is_deleted = 0 AND (nome LIKE ? OR principio_ativo LIKE ?)`;
+        let sql = `SELECT id AS uuid, id, nome, categoria AS tipo, unidade_medida AS unidade, principio_ativo, fabricante, observacao, fator_conversao, is_global, 0 AS preco_venda FROM v2_produtos WHERE is_deleted = 0 AND (nome LIKE ? OR principio_ativo LIKE ?)`;
         const params = [`%${cleanQuery}%`, `%${cleanQuery}%`];
 
         if (filterType) {
@@ -123,8 +124,86 @@ export const ProductLibraryService = {
         sql += ` ORDER BY nome ASC LIMIT 15`;
         const res = await executeQuery(sql, params);
         const rows = [];
-        for (let i = 0; i < res.rows.length; i++) rows.push(res.rows.item(i));
+        const seen = new Set();
+        for (let i = 0; i < res.rows.length; i++) {
+            const r = res.rows.item(i);
+            const key = up(r.nome);
+            if (key) seen.add(key);
+            rows.push(r);
+        }
+
+        // Mescla referências da Biblioteca Global (kb_products) quando houver busca e espaço na lista
+        if (cleanQuery.length >= 2 && rows.length < 10) {
+            try {
+                const remote = await this.searchGlobal(cleanQuery, filterType);
+                for (const item of remote) {
+                    const key = up(item.nome);
+                    if (!key || seen.has(key)) continue;
+                    seen.add(key);
+                    rows.push(item);
+                    if (rows.length >= 15) break;
+                }
+            } catch {
+                // Offline — mantém resultados locais
+            }
+        }
         return rows;
+    },
+
+    async searchGlobal(query, filterType = null) {
+        const cleanQuery = up(query);
+        try {
+            const supabase = getSupabase();
+            if (!supabase) return [];
+            let q = supabase
+                .from('kb_products')
+                .select('id, name, category, manufacturer, principio_ativo, recommended_dose')
+                .eq('scope', 'GLOBAL')
+                .order('name', { ascending: true })
+                .limit(15);
+            if (cleanQuery) q = q.ilike('name', `%${cleanQuery}%`);
+            if (filterType) q = q.eq('category', up(filterType));
+            const { data, error } = await q;
+            if (error || !Array.isArray(data)) return [];
+            return data.map((row) => ({
+                uuid: String(row.id),
+                id: String(row.id),
+                kb_product_id: String(row.id),
+                nome: up(row.name),
+                tipo: up(row.category || 'INSUMO'),
+                unidade: 'UN',
+                fabricante: up(row.manufacturer || ''),
+                principio_ativo: up(row.principio_ativo || ''),
+                dose_recomendada: row.recommended_dose || '',
+                is_global: 1,
+                preco_venda: 0,
+            }));
+        } catch {
+            return [];
+        }
+    },
+
+    async importEntity(item) {
+        if (!item?.nome) return item;
+        const now = new Date().toISOString();
+        const id = String(item.id || item.uuid || uuidv4());
+        try {
+            await insertCadastro({
+                uuid: id,
+                nome: up(item.nome),
+                categoria: up(item.tipo || item.categoria || 'INSUMO'),
+                unidade_medida: up(item.unidade || item.unidade_medida || 'UN'),
+                fabricante: up(item.fabricante || ''),
+                principio_ativo: up(item.principio_ativo || ''),
+                dose_recomendada: item.dose_recomendada || '',
+                is_global: 1,
+                status_aprovacao: 'APROVADO',
+                created_at: now,
+            });
+        } catch {
+            // Item já existe localmente
+        }
+        return { ...item, uuid: id, id };
     },
 
     async getRecents() {
@@ -188,6 +267,8 @@ export const ProductLibraryService = {
 export const TalhaoLibraryService = {
     async search(query) {
         const cleanQuery = up(query);
+        const rows = [];
+        const seen = new Set();
         try {
             // Busca prioritária na entidade canônica V2 (fields + farms)
             const sqlFields = `
@@ -198,18 +279,41 @@ export const TalhaoLibraryService = {
                 ORDER BY fl.nome ASC LIMIT 15
             `;
             const resFields = await executeQuery(sqlFields, [`%${cleanQuery}%`]);
-            const rows = [];
-            for (let i = 0; i < resFields.rows.length; i++) rows.push(resFields.rows.item(i));
-            
-            if (rows.length > 0) return rows;
+            for (let i = 0; i < resFields.rows.length; i++) {
+                const r = resFields.rows.item(i);
+                const key = up(r.nome);
+                if (key && !seen.has(key)) {
+                    seen.add(key);
+                    rows.push(r);
+                }
+            }
         } catch (errFields) {
             console.log('Fallback para talhoes legado:', errFields.message);
         }
 
-        // Fallback: lê da tabela legada talhoes se fields estiver vazia
+        // Mescla áreas cadastradas via Cadastro Geral (v2_produtos categoria='AREA')
+        try {
+            const resCadArea = await executeQuery(
+                `SELECT id AS uuid, id, nome, fator_conversao AS area_ha, 'cadastro' AS origem FROM v2_produtos WHERE is_deleted = 0 AND categoria = 'AREA' AND nome LIKE ? ORDER BY nome ASC LIMIT 15`,
+                [`%${cleanQuery}%`]
+            );
+            for (let i = 0; i < resCadArea.rows.length; i++) {
+                const r = resCadArea.rows.item(i);
+                const key = up(r.nome);
+                if (key && !seen.has(key)) {
+                    seen.add(key);
+                    rows.push(r);
+                }
+            }
+        } catch {
+            // Ignora caso coluna não exista
+        }
+
+        if (rows.length > 0) return rows;
+
+        // Fallback: lê da tabela legada talhoes se fields e cadastro estiverem vazios
         const sql = `SELECT uuid, nome, area_ha, observacao, 'talhao' as origem FROM talhoes WHERE is_deleted = 0 AND nome LIKE ? ORDER BY nome ASC LIMIT 15`;
         const res = await executeQuery(sql, [`%${cleanQuery}%`]);
-        const rows = [];
         for (let i = 0; i < res.rows.length; i++) rows.push(res.rows.item(i));
         return rows;
     },
@@ -268,18 +372,41 @@ export const TalhaoLibraryService = {
 export const CropLibraryService = {
     async search(query) {
         const cleanQuery = up(query);
+        const rows = [];
+        const seen = new Set();
         try {
             const sqlV2 = `SELECT id AS uuid, id, nome, variedade, unidade_medida AS unidade, status FROM v2_culturas WHERE is_deleted = 0 AND nome LIKE ? ORDER BY nome ASC LIMIT 15`;
             const resV2 = await executeQuery(sqlV2, [`%${cleanQuery}%`]);
-            const rowsV2 = [];
-            for (let i = 0; i < resV2.rows.length; i++) rowsV2.push(resV2.rows.item(i));
-            if (rowsV2.length > 0) return rowsV2;
+            for (let i = 0; i < resV2.rows.length; i++) {
+                const r = resV2.rows.item(i);
+                const key = up(r.nome);
+                if (key && !seen.has(key)) {
+                    seen.add(key);
+                    rows.push(r);
+                }
+            }
         } catch (errV2) {
             console.log('Fallback para culturas legado:', errV2.message);
         }
+        // Mescla culturas e sementes cadastradas via Cadastro Geral
+        try {
+            const sqlProd = `SELECT id AS uuid, id, nome, categoria AS tipo, unidade_medida AS unidade FROM v2_produtos WHERE is_deleted = 0 AND categoria IN ('CULTURA', 'SEMENTES') AND nome LIKE ? ORDER BY nome ASC LIMIT 15`;
+            const resProd = await executeQuery(sqlProd, [`%${cleanQuery}%`]);
+            for (let i = 0; i < resProd.rows.length; i++) {
+                const r = resProd.rows.item(i);
+                const key = up(r.nome);
+                if (key && !seen.has(key)) {
+                    seen.add(key);
+                    rows.push(r);
+                }
+            }
+        } catch {
+            // Ignora
+        }
+        if (rows.length > 0) return rows;
+
         const sql = `SELECT * FROM culturas WHERE is_deleted = 0 AND nome LIKE ? ORDER BY nome ASC LIMIT 15`;
         const res = await executeQuery(sql, [`%${cleanQuery}%`]);
-        const rows = [];
         for (let i = 0; i < res.rows.length; i++) rows.push(res.rows.item(i));
         return rows;
     },

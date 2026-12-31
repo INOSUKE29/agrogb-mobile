@@ -190,7 +190,8 @@ export default function PlantioScreen({ navigation }) {
                     placeholder="Selecionar área..."
                     entityLabel="Nova área"
                     icon="map-outline"
-                    createRoute="Areas"
+                    createRoute="Cadastro"
+                    createParams={{ initialTipo: 'AREA' }}
                 />
 
                 <SmartEntitySelector
@@ -205,7 +206,8 @@ export default function PlantioScreen({ navigation }) {
                     placeholder="Selecionar cultura..."
                     entityLabel="Nova cultura"
                     icon="leaf-outline"
-                    createRoute="Culturas"
+                    createRoute="Cadastro"
+                    createParams={{ initialTipo: 'CULTURA' }}
                 />
 
                 <AgroInput

@@ -20,6 +20,7 @@ import BottomDock from '../BottomDock';
 
 const SERVICE_ITEMS = [
     { id: 'agenda', label: 'Agenda', icon: MODULE_ICONS.agenda, screen: 'Tasks' },
+    { id: 'insumos', label: 'Cadastro', icon: MODULE_ICONS.insumos, screen: 'Cadastro' },
     { id: 'clientes', label: 'Clientes', icon: MODULE_ICONS.clientes, screen: 'Clientes' },
     { id: 'clima', label: 'Clima', icon: MODULE_ICONS.clima, screen: 'Clima' },
     { id: 'colheita', label: 'Colheita', icon: MODULE_ICONS.colheita, screen: 'Colheita' },
@@ -54,7 +55,6 @@ const SERVICE_ITEMS = [
         screen: 'Frota',
         financial: true,
     },
-    { id: 'insumos', label: 'Insumos', icon: MODULE_ICONS.insumos, screen: 'Cadastro' },
     { id: 'monitorar', label: 'Monitorar', icon: MODULE_ICONS.monitorar, screen: 'Monitoramento' },
     { id: 'pedidos', label: 'Pedidos', icon: MODULE_ICONS.pedidos, screen: 'Encomendas' },
     { id: 'plantio', label: 'Plantio', icon: MODULE_ICONS.plantio, screen: 'Plantio' },
@@ -67,6 +67,13 @@ const SERVICE_ITEMS = [
         financial: true,
     },
     { id: 'talhoes', label: 'Talhões', icon: MODULE_ICONS.talhoes, screen: 'Areas' },
+    {
+        id: 'vendas',
+        label: 'Vendas',
+        icon: 'cash-outline',
+        screen: 'Vendas',
+        financial: true,
+    },
 ];
 
 export default function ServicesSheet({ visible, onClose, onSelectScreen, onSelectDockTab }) {

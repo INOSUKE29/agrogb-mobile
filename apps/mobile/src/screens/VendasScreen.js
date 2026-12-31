@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,7 +9,7 @@ import {
     deleteVenda,
     updateVenda,
     executeQuery,
-    atualizarEstoque,
+    deduzirEncomendasDaVenda,
     inserirAlerta,
 } from '../database/database';
 import { SyncWorker } from '../sync';
@@ -25,17 +25,27 @@ import {
     AGRO_RADIUS,
 } from '../design-system';
 
-export default function VendasScreen({ navigation }) {
+export default function VendasScreen({ navigation, route = {} }) {
     const [cliente, setCliente] = useState('');
     const [produto, setProduto] = useState('');
     const [quantidade, setQuantidade] = useState('');
     const [valor, setValor] = useState('');
     const [observacao, setObservacao] = useState('');
     const [editingUuid, setEditingUuid] = useState(null);
+    const [linkedOrderId, setLinkedOrderId] = useState(null);
 
     const [history, setHistory] = useState([]);
     const [summary, setSummary] = useState({ total: 0, count: 0 });
     const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        const params = route?.params;
+        if (!params?.autoFill) return;
+        if (params.cliente) setCliente(String(params.cliente).toUpperCase());
+        if (params.produto) setProduto(String(params.produto).toUpperCase());
+        if (params.quantidade) setQuantidade(String(params.quantidade));
+        setLinkedOrderId(params.order_id || null);
+    }, [route?.params?.autoFill, route?.params?.order_id, route?.params?.cliente, route?.params?.produto, route?.params?.quantidade]);
 
     const loadData = useCallback(async () => {
         setLoading(true);
@@ -61,8 +71,10 @@ export default function VendasScreen({ navigation }) {
     );
 
     const salvar = async () => {
-        if (!produto || !quantidade || !valor) {
-            Alert.alert('Atenção', 'Produto, Qtd e Valor são obrigatórios.');
+        const qtdNum = parseFloat(String(quantidade).replace(',', '.'));
+        const valNum = parseFloat(String(valor).replace(',', '.'));
+        if (!produto || !Number.isFinite(qtdNum) || qtdNum <= 0 || !Number.isFinite(valNum) || valNum <= 0) {
+            Alert.alert('Atenção', 'Produto, Qtd e Valor válidos são obrigatórios.');
             return;
         }
 
@@ -70,8 +82,8 @@ export default function VendasScreen({ navigation }) {
             uuid: editingUuid || uuidv4(),
             cliente: (cliente || 'BALCÃO').toUpperCase(),
             produto: produto.toUpperCase(),
-            quantidade: parseFloat(quantidade),
-            valor: parseFloat(valor),
+            quantidade: qtdNum,
+            valor: valNum,
             observacao: observacao.toUpperCase(),
             data: new Date().toISOString().split('T')[0],
         };
@@ -82,10 +94,38 @@ export default function VendasScreen({ navigation }) {
                 Alert.alert('Sucesso', 'Venda atualizada!');
                 setEditingUuid(null);
             } else {
-                await insertVenda(dados);
+                // Baixa única no estoque (via insertVenda — evita baixa duplicada)
+                const resEstoque = await insertVenda(dados);
+                const nowIso = new Date().toISOString();
+
+                // Enfileira venda no outbox de sincronização
+                SyncWorker.enqueue('vendas', 'INSERT', dados.uuid, {
+                    uuid: dados.uuid,
+                    cliente: dados.cliente,
+                    produto: dados.produto,
+                    quantidade: dados.quantidade,
+                    valor: dados.valor,
+                    data: dados.data,
+                    observacao: dados.observacao,
+                    last_updated: nowIso,
+                    is_deleted: 0,
+                });
+
+                // Baixa automática nas encomendas em aberto (por order_id ou Cliente + Produto)
+                let resEncomenda = { totalDescontado: 0, encomendasAtualizadas: 0 };
+                try {
+                    resEncomenda = await deduzirEncomendasDaVenda({
+                        orderId: linkedOrderId,
+                        cliente: dados.cliente,
+                        produto: dados.produto,
+                        quantidade: dados.quantidade,
+                        nowIso,
+                    });
+                } catch (encErr) {
+                    console.log('Aviso ao descontar encomenda:', encErr?.message);
+                }
 
                 const finUuid = uuidv4();
-                const nowIso = new Date().toISOString();
                 await executeQuery(
                     'INSERT INTO financeiro_transacoes (uuid, tipo, descricao, valor, vencimento, entidade_nome, categoria, origem_uuid, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)',
                     [
@@ -114,7 +154,10 @@ export default function VendasScreen({ navigation }) {
                     is_deleted: 0,
                 });
 
-                const resEstoque = await atualizarEstoque(dados.produto, -dados.quantidade, dados.data);
+                const encMsg =
+                    resEncomenda.encomendasAtualizadas > 0
+                        ? ` Encomenda descontada automaticamente (${resEncomenda.totalDescontado} un. em ${resEncomenda.encomendasAtualizadas} pedido(s)).`
+                        : '';
 
                 if (resEstoque?.ficouNegativo) {
                     await inserirAlerta(
@@ -123,10 +166,10 @@ export default function VendasScreen({ navigation }) {
                     );
                     Alert.alert(
                         'Estoque Insuficiente',
-                        `Venda registrada e Contas a Receber gerado! No entanto, o saldo do produto "${dados.produto}" ficou negativo.`
+                        `Venda registrada e Contas a Receber gerado!${encMsg} No entanto, o saldo do produto "${dados.produto}" ficou negativo.`
                     );
                 } else {
-                    Alert.alert('Sucesso', 'Venda registrada, estoque atualizado e gerado no Contas a Receber!');
+                    Alert.alert('Sucesso', `Venda registrada, estoque atualizado e gerado no Contas a Receber!${encMsg}`);
                 }
             }
 
@@ -135,6 +178,7 @@ export default function VendasScreen({ navigation }) {
             setValor('');
             setObservacao('');
             setCliente('');
+            setLinkedOrderId(null);
             loadData();
         } catch (error) {
             console.error(error);
@@ -201,15 +245,12 @@ export default function VendasScreen({ navigation }) {
                             if (item?.preco_venda) setValor(String(item.preco_venda));
                         }}
                         service={ProductLibraryService}
-                        filterType="PRODUTO"
                         title="SELECIONAR PRODUTO"
                         placeholder="Selecionar produto..."
                         icon="cube-outline"
-                        quickAddFields={[
-                            { key: 'nome', label: 'NOME DO PRODUTO', placeholder: 'Ex: Café Moído' },
-                            { key: 'tipo', label: 'TIPO', placeholder: 'Ex: PRODUTO', defaultValue: 'PRODUTO' },
-                            { key: 'unidade', label: 'UNIDADE', placeholder: 'Ex: KG', defaultValue: 'KG' },
-                        ]}
+                        createRoute="Cadastro"
+                        createParams={{ initialTipo: 'PRODUTO' }}
+                        entityLabel="Novo produto"
                     />
 
                     <View style={styles.row}>

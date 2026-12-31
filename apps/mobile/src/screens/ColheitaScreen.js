@@ -310,10 +310,9 @@ export default function ColheitaScreen({ navigation }) {
                             title="SELECIONAR TALHÃO"
                             placeholder="Buscar talhão..."
                             icon="map"
-                            quickAddFields={[
-                                { key: 'nome', label: 'NOME DO TALHÃO', placeholder: 'Ex: Talhão A1' },
-                                { key: 'tamanho', label: 'TAMANHO (HECTARES)', placeholder: 'Ex: 10' },
-                            ]}
+                            createRoute="Cadastro"
+                            createParams={{ initialTipo: 'AREA' }}
+                            entityLabel="Nova área"
                         />
 
                         <SmartAutocomplete
@@ -330,10 +329,9 @@ export default function ColheitaScreen({ navigation }) {
                             title="SELECIONAR PRODUTO"
                             placeholder="Buscar produto..."
                             icon="leaf"
-                            quickAddFields={[
-                                { key: 'nome', label: 'NOME DO PRODUTO', placeholder: 'Ex: Milho Safrinha' },
-                                { key: 'categoria', label: 'CATEGORIA', placeholder: 'Ex: Grãos' },
-                            ]}
+                            createRoute="Cadastro"
+                            createParams={{ initialTipo: 'PRODUTO' }}
+                            entityLabel="Novo produto"
                         />
 
                         <View style={styles.row}>
@@ -413,6 +411,9 @@ export default function ColheitaScreen({ navigation }) {
                             title="SELECIONAR TALHÃO"
                             placeholder="Buscar talhão..."
                             icon="map"
+                            createRoute="Cadastro"
+                            createParams={{ initialTipo: 'AREA' }}
+                            entityLabel="Nova área"
                         />
                         <SmartAutocomplete
                             label="Produto / Cultura *"
@@ -422,6 +423,9 @@ export default function ColheitaScreen({ navigation }) {
                             title="SELECIONAR PRODUTO"
                             placeholder="Buscar produto..."
                             icon="leaf"
+                            createRoute="Cadastro"
+                            createParams={{ initialTipo: 'PRODUTO' }}
+                            entityLabel="Novo produto"
                         />
                         <AgroInput
                             label="Quantidade a Congelar (kg) *"
@@ -451,6 +455,9 @@ export default function ColheitaScreen({ navigation }) {
                             title="SELECIONAR PRODUTO"
                             placeholder="Buscar produto..."
                             icon="leaf"
+                            createRoute="Cadastro"
+                            createParams={{ initialTipo: 'PRODUTO' }}
+                            entityLabel="Novo produto"
                         />
                         <AgroInput
                             label="Quantidade Descartada (kg) *"

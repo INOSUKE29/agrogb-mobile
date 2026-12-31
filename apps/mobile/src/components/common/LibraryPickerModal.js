@@ -15,8 +15,10 @@ import {
     Alert,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../theme/ThemeContext';
 import { AgroAddButton } from '../../design-system/components/AgroAddButton';
+import { registerCadastroCallback } from '../../utils/cadastroBridge';
 import QuickAddModal from './QuickAddModal';
 
 const inferEntityAddLabel = (title = '', placeholder = '', explicitLabel = null) => {
@@ -43,6 +45,7 @@ export default function LibraryPickerModal({
     entityLabel = null,
 }) {
     const { colors } = useTheme();
+    const navigation = useNavigation();
 
     const [searchQuery, setSearchQuery] = useState('');
     const [results, setResults] = useState([]);
@@ -124,6 +127,27 @@ export default function LibraryPickerModal({
     };
 
     const handleOpenCreate = () => {
+        if (createRoute) {
+            const callbackToken = registerCadastroCallback((newItem) => {
+                if (!newItem) return;
+                if (service?.addRecent) {
+                    service.addRecent(newItem).catch(() => {});
+                }
+                onSelect?.(newItem);
+            });
+            const targetNav = service?.navigation || navigation;
+            onClose?.();
+            if (targetNav?.navigate) {
+                targetNav.navigate(createRoute, {
+                    ...createParams,
+                    autoOpenCreate: true,
+                    initialSearch: searchQuery,
+                    returnCallbackId: callbackToken,
+                    returnToScreen: service?.route?.name,
+                });
+            }
+            return;
+        }
         if (service?.quickAdd) {
             setQuickAddVisible(true);
         } else {

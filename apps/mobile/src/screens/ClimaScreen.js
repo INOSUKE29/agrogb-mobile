@@ -294,7 +294,7 @@ export default function ClimaScreen() {
                                 </Text>
 
                                 {objectiveBulletins.length === 0 ? (
-                                    <AgroCard style={styles.bulletinCard}>
+                                    <AgroCard style={[styles.bulletinCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                                         <View style={styles.bulletinRow}>
                                             <View style={[styles.bulletinIconBox, { backgroundColor: colors.mintSoft }]}>
                                                 <Ionicons name="checkmark-circle-outline" size={22} color={colors.primary} />
@@ -306,7 +306,7 @@ export default function ClimaScreen() {
                                     </AgroCard>
                                 ) : (
                                     objectiveBulletins.map((item) => (
-                                        <AgroCard key={item.key} style={styles.bulletinCard}>
+                                        <AgroCard key={item.key} style={[styles.bulletinCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                                             <View style={styles.bulletinRow}>
                                                 <View style={[styles.bulletinIconBox, { backgroundColor: item.toneBg }]}>
                                                     <Ionicons name={item.icon} size={22} color={item.toneColor} />
@@ -336,7 +336,7 @@ export default function ClimaScreen() {
                                         onAction={onRefresh}
                                     />
                                 ) : (
-                                    <AgroCard style={styles.forecastCard}>
+                                    <AgroCard style={[styles.forecastCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                                         {forecastList.map((day, idx) => (
                                             <View
                                                 key={day.date || String(idx)}
@@ -381,7 +381,7 @@ export default function ClimaScreen() {
                                 </Text>
 
                                 <View style={styles.grid}>
-                                    <AgroCard style={styles.gridCard}>
+                                    <AgroCard style={[styles.gridCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                                         <Ionicons name="water-outline" size={24} color={colors.info} />
                                         <Text style={[styles.gridValue, { color: colors.textPrimary }]}>
                                             {humidity}%
@@ -391,7 +391,7 @@ export default function ClimaScreen() {
                                         </Text>
                                     </AgroCard>
 
-                                    <AgroCard style={styles.gridCard}>
+                                    <AgroCard style={[styles.gridCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                                         <Ionicons name="sunny-outline" size={24} color={colors.warning} />
                                         <Text style={[styles.gridValue, { color: colors.textPrimary }]}>
                                             UV {weather.uv ?? 0}
@@ -406,7 +406,7 @@ export default function ClimaScreen() {
                                     CONDIÇÕES ATUAIS
                                 </Text>
 
-                                <AgroCard style={styles.windowCard}>
+                                <AgroCard style={[styles.windowCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                                     <View style={styles.windowRow}>
                                         <Text style={[styles.windowLabel, { color: colors.textPrimary }]}>
                                             Vento ({windSpeed} km/h)
@@ -422,7 +422,7 @@ export default function ClimaScreen() {
                                     </View>
                                 </AgroCard>
 
-                                <AgroCard style={styles.windowCard}>
+                                <AgroCard style={[styles.windowCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                                     <View style={styles.windowRow}>
                                         <Text style={[styles.windowLabel, { color: colors.textPrimary }]}>
                                             Precipitação ({rainProb}%)
@@ -455,7 +455,7 @@ export default function ClimaScreen() {
                                         onAction={onRefresh}
                                     />
                                 ) : (
-                                    <AgroCard style={styles.chartCard}>
+                                    <AgroCard style={[styles.chartCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                                         <LineChart
                                             data={{
                                                 labels: forecastList.slice(0, 7).map((d) => formatForecastDay(d.date).split(' ')[0]),

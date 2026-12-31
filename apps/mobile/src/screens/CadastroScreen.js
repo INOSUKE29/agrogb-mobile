@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, SectionList, TouchableOpacity, Modal, TextInput, Alert, ScrollView, Dimensions, FlatList, KeyboardAvoidingView, Platform, Animated, PanResponder } from 'react-native';
 import { v4 as uuidv4 } from 'uuid';
-import { insertCadastro, getCadastro, deleteCadastro, updateCadastro, insertReceita, getReceita, deleteItemReceita } from '../database/database';
+import { insertCadastro, getCadastro, deleteCadastro, updateCadastro, insertReceita, getReceita, deleteItemReceita, executeQuery, insertCultura } from '../database/database';
+import { getSupabase } from '../services/supabase';
+import { consumeCadastroCallback } from '../utils/cadastroBridge';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeContext';
 
@@ -38,7 +41,9 @@ const CATEGORIES = {
     INSUMO: { label: 'Insumo Geral', icon: 'construct-outline', color: '#6366F1', bg: '#E0E7FF', fields: ['fabricante'] },
     CULTURA: { label: 'Cultura (Plantio)', icon: 'nutrition-outline', color: '#15803D', bg: '#DCFCE7' },
     PRODUTO: { label: 'Produto (Venda)', icon: 'cart-outline', color: '#2563EB', bg: '#DBEAFE', preCheck: ['vendavel'] },
-    AREA: { label: 'Área / Talhão', icon: 'map-outline', color: '#059669', bg: '#D1FAE5' }
+    AREA: { label: 'Área / Talhão', icon: 'map-outline', color: '#059669', bg: '#D1FAE5' },
+    MAQUINA: { label: 'Máquina / Veículo', icon: 'car-sport-outline', color: '#2563EB', bg: '#DBEAFE', fields: ['fabricante'] },
+    FERRAMENTA: { label: 'Ferramenta / Peça / Pneu', icon: 'hammer-outline', color: '#475569', bg: '#F1F5F9', fields: ['fabricante'] }
 };
 
 const MARKET_STANDARDS = [
@@ -122,11 +127,12 @@ const BottomSheet = ({ visible, onClose, children, title }) => {
         </Modal>
     );
 };
-export default function CadastroScreen({ navigation }) {
+export default function CadastroScreen({ navigation, route = {} }) {
     const { theme } = useTheme();
     const isDark = theme?.theme_mode === 'dark';
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [globalSuggestions, setGlobalSuggestions] = useState([]);
 
     // Modais
     const [modalVisible, setModalVisible] = useState(false);
@@ -167,42 +173,310 @@ export default function CadastroScreen({ navigation }) {
 
     useEffect(() => { loadData(); }, []);
 
+    useEffect(() => {
+        const params = route?.params;
+        if (!params?.autoOpenCreate) return;
+        resetForm();
+        const requestedTipo = params.initialTipo && CATEGORIES[params.initialTipo] ? params.initialTipo : 'PRODUTO';
+        setTipo(requestedTipo);
+        if (requestedTipo === 'AREA') setUnidade('HA');
+        if (requestedTipo === 'PRODUTO') setVendavel(true);
+        if (params.initialSearch) setNome(String(params.initialSearch).toUpperCase());
+        setModalVisible(true);
+    }, [route?.params?.autoOpenCreate, route?.params?.initialTipo, route?.params?.initialSearch]);
+
+    useEffect(() => {
+        if (!modalVisible || editingItem) {
+            setGlobalSuggestions([]);
+            return undefined;
+        }
+        const term = nome.trim();
+        if (term.length < 2) {
+            setGlobalSuggestions([]);
+            return undefined;
+        }
+        let active = true;
+        const timer = setTimeout(async () => {
+            const byKey = new Map();
+            try {
+                const localRes = await executeQuery(
+                    `SELECT id, nome, categoria, unidade_medida, fabricante, principio_ativo, dose_recomendada
+                     FROM v2_produtos
+                     WHERE is_deleted = 0 AND is_global = 1 AND nome LIKE ?
+                     ORDER BY nome ASC LIMIT 6`,
+                    [`%${term.toUpperCase()}%`]
+                );
+                for (let i = 0; i < localRes.rows.length; i++) {
+                    const row = localRes.rows.item(i);
+                    const key = String(row.nome || '').trim().toUpperCase();
+                    if (key && !byKey.has(key)) byKey.set(key, row);
+                }
+            } catch {
+                // Offline ou sem itens globais cacheados
+            }
+            try {
+                const supabase = getSupabase();
+                if (supabase) {
+                    const { data: kbRows } = await supabase
+                        .from('kb_products')
+                        .select('id, name, category, manufacturer, principio_ativo, recommended_dose')
+                        .eq('scope', 'GLOBAL')
+                        .ilike('name', `%${term}%`)
+                        .limit(6);
+                    if (Array.isArray(kbRows)) {
+                        for (const kb of kbRows) {
+                            const key = String(kb.name || '').trim().toUpperCase();
+                            if (!key || byKey.has(key)) continue;
+                            byKey.set(key, {
+                                id: String(kb.id),
+                                nome: key,
+                                categoria: String(kb.category || 'INSUMO').toUpperCase(),
+                                unidade_medida: 'UN',
+                                fabricante: kb.manufacturer || '',
+                                principio_ativo: kb.principio_ativo || '',
+                                dose_recomendada: kb.recommended_dose || '',
+                            });
+                        }
+                    }
+                }
+            } catch {
+                // Offline — usa apenas sugestões locais
+            }
+            if (active) {
+                setGlobalSuggestions(Array.from(byKey.values()).slice(0, 6));
+            }
+        }, 250);
+
+        return () => {
+            active = false;
+            clearTimeout(timer);
+        };
+    }, [modalVisible, editingItem, nome]);
+
     const loadData = async () => {
         setLoading(true);
-        try { const data = await getCadastro(); setItems(data); } catch (e) { } finally { setLoading(false); }
+        try {
+            const raw = await getCadastro();
+            const normalized = (raw || []).map((row) => ({
+                ...row,
+                id: row.id || row.uuid,
+                uuid: row.uuid || row.id,
+                tipo: String(row.categoria || row.tipo || 'INSUMO').toUpperCase(),
+                unidade: String(row.unidade_medida || row.unidade || 'UN').toUpperCase(),
+                dose_padrao: row.dose_recomendada || row.dose_padrao || '',
+                composicao: row.composicao_npk || row.composicao || '',
+            }));
+            setItems(normalized);
+        } catch (e) { } finally { setLoading(false); }
     };
 
     const handleSave = async () => {
         if (!nome.trim()) return Alert.alert('Ops!', 'Dê um nome ao item.');
         try {
+            const now = new Date().toISOString();
+            const itemId = editingItem ? (editingItem.id || editingItem.uuid) : uuidv4();
+            const cleanNome = nome.trim().toUpperCase();
+            const cleanFab = fabricante.trim().toUpperCase();
+            const cleanPA = principioAtivo.trim().toUpperCase();
+            const cleanDose = dosePadrao.trim().toUpperCase();
             const data = {
-                uuid: editingItem ? editingItem.uuid : uuidv4(),
-                nome: nome.toUpperCase(), unidade, tipo, observacao: observacao.toUpperCase(),
+                id: itemId,
+                uuid: itemId,
+                nome: cleanNome,
+                unidade,
+                unidade_medida: unidade,
+                tipo,
+                categoria: tipo,
+                observacao: observacao.toUpperCase(),
                 fator_conversao: parseFloat(fator) || 1,
                 estocavel: estocavel ? 1 : 0,
                 vendavel: vendavel ? 1 : 0,
-                principio_ativo: principioAtivo.toUpperCase(),
+                principio_ativo: cleanPA,
                 classe_toxicologica: classeToxicologica.toUpperCase(),
                 composicao: composicao.toUpperCase(),
+                composicao_npk: composicao.toUpperCase(),
                 preco_venda: parseFloat(precoVenda) || 0,
                 preco_unitario: parseFloat(precoUnitario) || 0,
-                fabricante: fabricante.toUpperCase(),
+                fabricante: cleanFab,
                 nutrientes: nutrientes.toUpperCase(),
-                dose_padrao: dosePadrao.toUpperCase(),
+                dose_padrao: cleanDose,
+                dose_recomendada: cleanDose,
                 bula_texto: bulaTexto,
-                bula_url: ''
+                bula_url: '',
+                status_aprovacao: 'LOCAL',
             };
+
+            let createdResult = { ...data };
 
             if (editingItem) {
                 await updateCadastro(data);
                 Alert.alert('Sucesso', 'Item atualizado!');
             } else {
                 await insertCadastro(data);
+
+                // Enfileira v2_produtos no outbox de sincronização
+                try {
+                    const prodPayload = JSON.stringify({
+                        id: itemId,
+                        nome: cleanNome,
+                        categoria: tipo,
+                        unidade_medida: unidade,
+                        fabricante: cleanFab || null,
+                        principio_ativo: cleanPA || null,
+                        dose_recomendada: cleanDose || null,
+                        fator_conversao: data.fator_conversao,
+                        status_aprovacao: 'LOCAL',
+                        is_global: false,
+                        is_deleted: 0,
+                        last_updated: now,
+                    });
+                    await executeQuery(
+                        `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, tentativas, criado_em) VALUES (?, 'v2_produtos', ?, 'INSERT', ?, 'PENDENTE', 0, ?)`,
+                        [uuidv4(), itemId, prodPayload, now],
+                        { skipAudit: true }
+                    );
+                } catch {
+                    // Continua mesmo se fila falhar em ambiente restrito
+                }
+
+                // Se for ÁREA / TALHÃO, espelha na tabela canônica fields (+ talhoes legado)
+                if (tipo === 'AREA') {
+                    try {
+                        let targetFarmUuid = route?.params?.farmId || null;
+                        if (!targetFarmUuid) {
+                            const fRes = await executeQuery('SELECT uuid FROM farms WHERE is_deleted = 0 ORDER BY rowid ASC LIMIT 1');
+                            if (fRes.rows.length > 0) targetFarmUuid = fRes.rows.item(0).uuid;
+                        }
+                        if (targetFarmUuid) {
+                            const sessionJson = await AsyncStorage.getItem('user_session');
+                            const session = sessionJson ? JSON.parse(sessionJson) : { id: 'unknown' };
+                            const areaHa = parseFloat(fator) || 0;
+                            await executeQuery(
+                                `INSERT INTO fields (uuid, farm_uuid, nome, area, plant_count, source_platform, created_by, last_updated, sync_status, is_deleted)
+                                 VALUES (?, ?, ?, ?, 0, 'mobile', ?, ?, 0, 0)`,
+                                [itemId, targetFarmUuid, cleanNome, areaHa, session.id, now]
+                            );
+                            const fPayload = JSON.stringify({
+                                uuid: itemId,
+                                farm_uuid: targetFarmUuid,
+                                nome: cleanNome,
+                                area: areaHa,
+                                plant_count: 0,
+                                source_platform: 'mobile',
+                                created_by: session.id,
+                            });
+                            await executeQuery(
+                                `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, tentativas, criado_em) VALUES (?, 'fields', ?, 'INSERT', ?, 'PENDENTE', 0, ?)`,
+                                [uuidv4(), itemId, fPayload, now],
+                                { skipAudit: true }
+                            );
+                            createdResult = { ...createdResult, uuid: itemId, farm_uuid: targetFarmUuid, area_ha: areaHa, origem: 'field' };
+                        }
+                    } catch (areaErr) {
+                        console.log('Aviso ao espelhar área em fields:', areaErr?.message);
+                    }
+                    try {
+                        await executeQuery(
+                            `INSERT OR IGNORE INTO talhoes (uuid, nome, area_ha, observacao, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, 0, 0)`,
+                            [itemId, cleanNome, parseFloat(fator) || 0, observacao.toUpperCase(), now]
+                        );
+                    } catch {
+                        // Compatibilidade legado
+                    }
+                }
+
+                // Se for CULTURA, espelha em v2_culturas (com fallback legado)
+                if (tipo === 'CULTURA') {
+                    try {
+                        await insertCultura({
+                            uuid: itemId,
+                            nome: cleanNome,
+                            variedade: observacao.toUpperCase(),
+                            ciclo_dias: 0,
+                            quantidade: 0,
+                            unidade_medida: unidade || 'PÉS',
+                            data_plantio: now.split('T')[0],
+                            status: 'ATIVO',
+                        });
+                    } catch {
+                        try {
+                            await executeQuery(
+                                `INSERT OR IGNORE INTO culturas (uuid, nome, observacao, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, 0, 0)`,
+                                [itemId, cleanNome, observacao.toUpperCase(), now]
+                            );
+                        } catch {
+                            // Compatibilidade legado
+                        }
+                    }
+                }
+
+                // Alimenta a Biblioteca Global (fila global_library_submissions — Ponto 3)
+                try {
+                    const submissionId = uuidv4();
+                    let sentOnline = false;
+                    const supabase = getSupabase();
+                    if (supabase) {
+                        const { data: authData } = await supabase.auth.getUser().catch(() => ({ data: null }));
+                        const userId = authData?.user?.id || null;
+                        if (userId) {
+                            const { data: kbDup } = await supabase
+                                .from('kb_products')
+                                .select('id')
+                                .ilike('name', cleanNome)
+                                .limit(1);
+                            if (!kbDup || kbDup.length === 0) {
+                                const { error: subErr } = await supabase.from('global_library_submissions').insert([{
+                                    id: submissionId,
+                                    user_id: userId,
+                                    produto_id: itemId,
+                                    nome: cleanNome,
+                                    categoria: tipo,
+                                    unidade_medida: unidade,
+                                    fabricante: cleanFab || null,
+                                    dose_recomendada: cleanDose || null,
+                                    principio_ativo: cleanPA || null,
+                                    status: 'PENDENTE_GLOBAL',
+                                }]);
+                                if (!subErr) sentOnline = true;
+                            } else {
+                                sentOnline = true;
+                            }
+                        }
+                    }
+                    if (!sentOnline) {
+                        const subPayload = JSON.stringify({
+                            id: submissionId,
+                            produto_id: itemId,
+                            nome: cleanNome,
+                            categoria: tipo,
+                            unidade_medida: unidade,
+                            fabricante: cleanFab || null,
+                            dose_recomendada: cleanDose || null,
+                            principio_ativo: cleanPA || null,
+                            status: 'PENDENTE_GLOBAL',
+                        });
+                        await executeQuery(
+                            `INSERT INTO sync_outbox (uuid, tabela, registro_uuid, acao, payload_json, status, tentativas, criado_em) VALUES (?, 'global_library_submissions', ?, 'INSERT', ?, 'PENDENTE', 0, ?)`,
+                            [uuidv4(), submissionId, subPayload, now],
+                            { skipAudit: true }
+                        );
+                    }
+                } catch {
+                    // Submissão global não bloqueia o cadastro local
+                }
             }
 
             setModalVisible(false);
+            setGlobalSuggestions([]);
             resetForm();
             loadData();
+
+            if (!editingItem && route?.params?.returnCallbackId) {
+                consumeCadastroCallback(route.params.returnCallbackId, createdResult);
+                navigation.goBack();
+            } else if (!editingItem && route?.params?.returnTo) {
+                navigation.goBack();
+            }
         } catch (e) { Alert.alert('Erro', 'Falha ao salvar.'); }
     };
 
@@ -248,8 +522,8 @@ export default function CadastroScreen({ navigation }) {
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
             <View style={{ flex: 1 }}>
                 <BaseInternalScreen
-                    title="Cadastro Rural"
-                    subtitle="Insumos, áreas e produtos finais"
+                    title="Cadastro"
+                    subtitle="Produtos, áreas, insumos, máquinas e ferramentas"
                     roleLabel="Produtor"
                     onBack={() => navigation.goBack()}
                     scrollable={false}
@@ -275,7 +549,7 @@ export default function CadastroScreen({ navigation }) {
                 >
                 <SectionList
                     sections={sections}
-                    keyExtractor={item => item.id.toString()}
+                    keyExtractor={(item, idx) => String(item.id || item.uuid || idx)}
                     stickySectionHeadersEnabled={false}
                     contentContainerStyle={styles.listContent}
                     ListHeaderComponent={
@@ -357,6 +631,33 @@ export default function CadastroScreen({ navigation }) {
                             </TouchableOpacity>
 
                             <AgroInput label="NOME DO ITEM" value={nome} onChangeText={setNome} placeholder="EX: FERTILIZANTE NPK 04-14-08" />
+
+                            {!editingItem && globalSuggestions.length > 0 ? (
+                                <View style={{ marginBottom: 12, padding: 10, borderRadius: 12, backgroundColor: AGRO_COLORS.primarySoftBg, borderWidth: 1, borderColor: AGRO_COLORS.primarySoftBorder }}>
+                                    <Text style={{ fontSize: 10.5, fontWeight: '800', color: AGRO_COLORS.primaryDarkText, marginBottom: 6 }}>
+                                        SUGESTÕES DA BIBLIOTECA GLOBAL (TOQUE PARA USAR)
+                                    </Text>
+                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                                        {globalSuggestions.map((sug) => (
+                                            <TouchableOpacity
+                                                key={String(sug.id || sug.nome)}
+                                                onPress={() => {
+                                                    setNome(String(sug.nome || '').toUpperCase());
+                                                    if (sug.categoria && CATEGORIES[sug.categoria]) setTipo(sug.categoria);
+                                                    if (sug.fabricante) setFabricante(String(sug.fabricante).toUpperCase());
+                                                    if (sug.principio_ativo) setPrincipioAtivo(String(sug.principio_ativo).toUpperCase());
+                                                    if (sug.dose_recomendada) setDosePadrao(String(sug.dose_recomendada).toUpperCase());
+                                                    setGlobalSuggestions([]);
+                                                }}
+                                                style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: AGRO_COLORS.primarySoftBorder, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }}
+                                            >
+                                                <Text style={{ fontSize: 12, fontWeight: '700', color: AGRO_COLORS.textPrimary }}>{sug.nome}</Text>
+                                                {sug.fabricante ? <Text style={{ fontSize: 10, color: AGRO_COLORS.textMuted }}>{sug.fabricante}</Text> : null}
+                                            </TouchableOpacity>
+                                        ))}
+                                    </ScrollView>
+                                </View>
+                            ) : null}
 
                             <View style={styles.unitSection}>
                                 <Text style={styles.inputLabel}>UNIDADE DE MEDIDA</Text>

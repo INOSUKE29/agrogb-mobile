@@ -44,11 +44,12 @@ export const ALL_SERVICES = [
   { id: 'estoque', label: 'Estoque', icon: MODULE_ICONS.estoque },
   { id: 'extrato', label: 'Extrato', icon: MODULE_ICONS.extrato },
   { id: 'financeiro', label: 'Financeiro', icon: MODULE_ICONS.financeiro },
-  { id: 'insumos', label: 'Insumos', icon: MODULE_ICONS.insumos },
+  { id: 'insumos', label: 'Cadastro', icon: MODULE_ICONS.insumos },
   { id: 'monitorar', label: 'Monitorar', icon: MODULE_ICONS.monitorar },
   { id: 'pedidos', label: 'Pedidos', icon: MODULE_ICONS.pedidos },
   { id: 'plantio', label: 'Plantio', icon: MODULE_ICONS.plantio },
   { id: 'relatorios', label: 'Relatórios', icon: MODULE_ICONS.relatorios },
   { id: 'sync', label: 'Sync Offline', icon: MODULE_ICONS.sync },
   { id: 'talhoes', label: 'Talhões', icon: MODULE_ICONS.talhoes },
+  { id: 'vendas', label: 'Vendas', icon: 'cash-outline' },
 ];

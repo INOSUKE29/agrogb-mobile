@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
     StyleSheet,
     View,
@@ -12,6 +12,7 @@ import {
     ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { v4 as uuidv4 } from 'uuid';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { executeQuery } from '../database/database';
@@ -107,10 +108,22 @@ export default function AreasScreen({ route, navigation }) {
         }
     };
 
+    useFocusEffect(
+        useCallback(() => {
+            if (currentFarmId) {
+                loadData(currentFarmId);
+            }
+        }, [currentFarmId])
+    );
+
     const openNewModal = () => {
-        setEditItem(null);
-        setForm({ nome: '', area: '', plant_count: '' });
-        setModalVisible(true);
+        navigation.navigate('Cadastro', {
+            autoOpenCreate: true,
+            initialTipo: 'AREA',
+            farmId: currentFarmId || farmId,
+            farmName: currentFarmName || farmName,
+            returnTo: 'Areas',
+        });
     };
 
     const handleEdit = (item) => {

@@ -110,7 +110,7 @@ export default function HomeAgricultorScreen({ navigation }) {
         { id: 'talhoes', label: 'Talhões', icon: MODULE_ICONS.talhoes, screen: 'Areas' },
         { id: 'estoque', label: 'Estoque', icon: MODULE_ICONS.estoque, screen: 'Estoque' },
         { id: 'agenda', label: 'Agenda', icon: MODULE_ICONS.agenda, screen: 'Tasks' },
-        { id: 'insumos', label: 'Insumos', icon: MODULE_ICONS.insumos, screen: 'Cadastro' },
+        { id: 'insumos', label: 'Cadastro', icon: MODULE_ICONS.insumos, screen: 'Cadastro' },
         {
             id: 'personalizar',
             label: 'Personalizar',
