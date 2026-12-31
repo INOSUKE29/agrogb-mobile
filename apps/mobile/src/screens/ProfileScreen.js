@@ -301,10 +301,10 @@ export default function ProfileScreen({ navigation }) {
                     </View>
                 ) : (
                     <View>
-                        <InfoRow label="Nome" value={user.nome} icon="person-outline" />
-                        <InfoRow label="E-mail" value={user.email || 'Não informado'} icon="mail-outline" />
-                        <InfoRow label="Telefone" value={user.telefone || 'Não informado'} icon="call-outline" />
-                        <InfoRow label="Local" value={user.endereco || 'Não informado'} icon="location-outline" isLast />
+                        <InfoRow label="Nome" value={user.nome} icon="person-outline" styles={styles} colors={AGRO_COLORS} />
+                        <InfoRow label="E-mail" value={user.email || 'Não informado'} icon="mail-outline" styles={styles} colors={AGRO_COLORS} />
+                        <InfoRow label="Telefone" value={user.telefone || 'Não informado'} icon="call-outline" styles={styles} colors={AGRO_COLORS} />
+                        <InfoRow label="Local" value={user.endereco || 'Não informado'} icon="location-outline" isLast styles={styles} colors={AGRO_COLORS} />
                     </View>
                 )}
             </AgroCard>
@@ -340,12 +340,14 @@ export default function ProfileScreen({ navigation }) {
                     <Text style={styles.sectionTitle}>SISTEMA</Text>
                     <Ionicons name="settings-outline" size={18} color={AGRO_COLORS.primary} />
                 </View>
-                <InfoRow label="Usuário" value={user.usuario} icon="at-outline" />
+                <InfoRow label="Usuário" value={user.usuario} icon="at-outline" styles={styles} colors={AGRO_COLORS} />
                 <InfoRow
                     label="Provedor"
                     value={user.provider === 'google' ? 'Google Account' : 'Database Local'}
                     icon="cloud-outline"
                     isLast
+                    styles={styles}
+                    colors={AGRO_COLORS}
                 />
             </AgroCard>
 
@@ -372,13 +374,13 @@ export default function ProfileScreen({ navigation }) {
     );
 }
 
-const InfoRow = ({ label, value, icon, isLast }) => (
+const InfoRow = ({ label, value, icon, isLast, styles, colors }) => (
     <View style={[styles.infoRow, isLast && { borderBottomWidth: 0 }]}>
         <View style={styles.infoContent}>
             <Text style={styles.infoLabel}>{label}</Text>
             <Text style={styles.infoValue}>{value}</Text>
         </View>
-        <Ionicons name={icon} size={18} color={AGRO_COLORS.textMuted} />
+        <Ionicons name={icon} size={18} color={colors.textMuted} />
     </View>
 );
 
