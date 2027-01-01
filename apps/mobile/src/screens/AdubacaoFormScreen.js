@@ -217,9 +217,9 @@ export default function AdubacaoFormScreen({ route, navigation }) {
                                 title="SELECIONAR CULTURA"
                                 placeholder="CULTURA..."
                                 icon="leaf-outline"
-                                quickAddFields={[
-                                    { key: 'nome', label: 'NOME DA CULTURA', placeholder: 'Ex: Soja BRS' }
-                                ]}
+                                createRoute="Cadastro"
+                                createParams={{ initialTipo: 'CULTURA' }}
+                                entityLabel="Nova cultura"
                             />
                         </View>
                         <View style={{ flex: 1 }}>
@@ -231,10 +231,9 @@ export default function AdubacaoFormScreen({ route, navigation }) {
                                 title="SELECIONAR TALHÃO"
                                 placeholder="LOCAL..."
                                 icon="map-outline"
-                                quickAddFields={[
-                                    { key: 'nome', label: 'NOME DO TALHÃO', placeholder: 'Ex: Talhão Norte 3' },
-                                    { key: 'area_ha', label: 'ÁREA (HA)', placeholder: 'Ex: 12.8', keyboardType: 'decimal-pad' }
-                                ]}
+                                createRoute="Cadastro"
+                                createParams={{ initialTipo: 'AREA' }}
+                                entityLabel="Nova área"
                             />
                         </View>
                     </View>
@@ -266,13 +265,24 @@ export default function AdubacaoFormScreen({ route, navigation }) {
                         label="INSERIR NOVO INSUMO"
                         value={selectedStockItem}
                         onSelect={(item) => {
-                            setSelectedStockItem(item);
+                            if (item) {
+                                setSelectedStockItem({
+                                    ...item,
+                                    produto: item.produto || item.nome,
+                                    unidade: item.unidade || item.unidade_medida || 'KG',
+                                });
+                            } else {
+                                setSelectedStockItem(null);
+                            }
                             setItemQty('');
                         }}
                         service={stockDummyService}
                         title="ESTOQUE DISPONÍVEL"
                         placeholder="Toque para buscar insumo..."
                         icon="flask-outline"
+                        createRoute="Cadastro"
+                        createParams={{ initialTipo: 'INSUMO' }}
+                        entityLabel="Novo insumo"
                     />
 
                     {selectedStockItem && (

@@ -632,7 +632,7 @@ export default function CadastroScreen({ navigation, route = {} }) {
                                 <Ionicons name="chevron-down" size={20} color="#9CA3AF" />
                             </TouchableOpacity>
 
-                            <AgroInput label="NOME DO ITEM" value={nome} onChangeText={setNome} placeholder="EX: FERTILIZANTE NPK 04-14-08" />
+                            <AgroInput uppercase label="NOME DO ITEM" value={nome} onChangeText={setNome} placeholder="EX: FERTILIZANTE NPK 04-14-08" />
 
                             {!editingItem && globalSuggestions.length > 0 ? (
                                 <View style={{ marginBottom: 12, padding: 10, borderRadius: 12, backgroundColor: AGRO_COLORS.primarySoftBg, borderWidth: 1, borderColor: AGRO_COLORS.primarySoftBorder }}>
@@ -679,15 +679,15 @@ export default function CadastroScreen({ navigation, route = {} }) {
                             {CATEGORIES[tipo]?.fields?.includes('principio') && (
                                 <Card style={styles.extraCard}>
                                     <Text style={styles.extraTitle}>DADOS TÉCNICOS</Text>
-                                    <AgroInput label="PRINCÍPIO ATIVO" value={principioAtivo} onChangeText={setPrincipioAtivo} />
-                                    <AgroInput label="CLASSE TOXICOLÓGICA" value={classeToxicologica} onChangeText={setClasseToxicologica} />
+                                    <AgroInput uppercase label="PRINCÍPIO ATIVO" value={principioAtivo} onChangeText={setPrincipioAtivo} />
+                                    <AgroInput uppercase label="CLASSE TOXICOLÓGICA" value={classeToxicologica} onChangeText={setClasseToxicologica} />
                                 </Card>
                             )}
 
                             {CATEGORIES[tipo]?.fields?.includes('composicao') && (
                                 <Card style={styles.extraCard}>
                                     <Text style={styles.extraTitle}>COMPOSIÇÃO QUÍMICA</Text>
-                                    <AgroInput label="DETALHES DA COMPOSIÇÃO" value={composicao} onChangeText={setComposicao} multiline />
+                                    <AgroInput uppercase label="DETALHES DA COMPOSIÇÃO" value={composicao} onChangeText={setComposicao} multiline />
                                 </Card>
                             )}
                             
@@ -695,16 +695,16 @@ export default function CadastroScreen({ navigation, route = {} }) {
                                 <Card style={styles.extraCard}>
                                     <Text style={styles.extraTitle}>FICHA TÉCNICA AVANÇADA</Text>
                                     {CATEGORIES[tipo]?.fields?.includes('fabricante') && (
-                                        <AgroInput label="FABRICANTE / MARCA" value={fabricante} onChangeText={setFabricante} />
+                                        <AgroInput uppercase label="FABRICANTE / MARCA" value={fabricante} onChangeText={setFabricante} />
                                     )}
                                     {CATEGORIES[tipo]?.fields?.includes('nutrientes') && (
-                                        <AgroInput label="NUTRIENTES PRINCIPAIS (Ex: NPK 10-10-10)" value={nutrientes} onChangeText={setNutrientes} />
+                                        <AgroInput uppercase label="NUTRIENTES PRINCIPAIS (Ex: NPK 10-10-10)" value={nutrientes} onChangeText={setNutrientes} />
                                     )}
                                     {CATEGORIES[tipo]?.fields?.includes('dose') && (
-                                        <AgroInput label="DOSE PADRÃO RECOMENDADA (Ex: 2L/ha)" value={dosePadrao} onChangeText={setDosePadrao} />
+                                        <AgroInput uppercase label="DOSE PADRÃO RECOMENDADA (Ex: 2L/ha)" value={dosePadrao} onChangeText={setDosePadrao} />
                                     )}
                                     {CATEGORIES[tipo]?.fields?.includes('bula') && (
-                                        <AgroInput label="RESUMO DA BULA / INDICAÇÕES" value={bulaTexto} onChangeText={setBulaTexto} multiline style={{ height: 80 }} />
+                                        <AgroInput uppercase label="RESUMO DA BULA / INDICAÇÕES" value={bulaTexto} onChangeText={setBulaTexto} multiline style={{ height: 80 }} />
                                     )}
                                 </Card>
                             )}
@@ -754,7 +754,7 @@ export default function CadastroScreen({ navigation, route = {} }) {
                                 />
                             )}
 
-                            <AgroInput label="OBSERVAÇÕES" value={observacao} onChangeText={setObservacao} multiline style={{ height: 100 }} />
+                            <AgroInput uppercase label="OBSERVAÇÕES" value={observacao} onChangeText={setObservacao} multiline style={{ height: 100 }} />
 
                             <View style={styles.actionRow}>
                                 <AgroButton title="SALVAR ITEM" onPress={handleSave} style={{ flex: 1 }} />

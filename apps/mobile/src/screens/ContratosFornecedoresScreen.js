@@ -23,6 +23,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { getSupabase } from '../services/supabase';
 import { showToast } from '../components/ui/Toast';
+import { formatUpperInput } from '../utils/formStandard';
 
 const TIPOS = [
     { value: 'COMPRA_INSUMOS', label: 'Insumos' },
@@ -355,9 +356,6 @@ export default function ContratosFornecedoresScreen({ navigation }) {
                         <Text style={styles.heroTitle}>Contratos</Text>
                         <Text style={styles.heroSubtitle}>Fornecedores e compradores</Text>
                     </View>
-                    <TouchableOpacity style={styles.iconBtn} onPress={openNewModal} accessibilityLabel="Novo contrato">
-                        <Ionicons name="add" size={24} color="#FFFFFF" />
-                    </TouchableOpacity>
                 </View>
                 <Svg width="100%" height={24} viewBox="0 0 1440 48" preserveAspectRatio="none" style={styles.wave}>
                     <Path d="M0,24 C360,52 1080,-4 1440,24 L1440,48 L0,48 Z" fill={colors.background} />
@@ -420,7 +418,8 @@ export default function ContratosFornecedoresScreen({ navigation }) {
                             <TextInput
                                 style={styles.input}
                                 value={contraparte}
-                                onChangeText={setContraparte}
+                                onChangeText={(t) => setContraparte(formatUpperInput(t))}
+                                autoCapitalize="characters"
                                 placeholder="Ex.: Empório Hortifrúti Premium"
                                 placeholderTextColor="#64748B"
                             />
@@ -450,7 +449,8 @@ export default function ContratosFornecedoresScreen({ navigation }) {
                             <TextInput
                                 style={styles.input}
                                 value={escopo}
-                                onChangeText={setEscopo}
+                                onChangeText={(t) => setEscopo(formatUpperInput(t))}
+                                autoCapitalize="characters"
                                 placeholder="Ex.: Bioestimulantes ou Morango"
                                 placeholderTextColor="#64748B"
                             />
@@ -459,7 +459,8 @@ export default function ContratosFornecedoresScreen({ navigation }) {
                             <TextInput
                                 style={styles.input}
                                 value={volume}
-                                onChangeText={setVolume}
+                                onChangeText={(t) => setVolume(formatUpperInput(t))}
+                                autoCapitalize="characters"
                                 placeholder="Ex.: 120 caixas/semana"
                                 placeholderTextColor="#64748B"
                             />
@@ -481,7 +482,8 @@ export default function ContratosFornecedoresScreen({ navigation }) {
                                     <TextInput
                                         style={styles.input}
                                         value={unidadePreco}
-                                        onChangeText={setUnidadePreco}
+                                        onChangeText={(t) => setUnidadePreco(formatUpperInput(t))}
+                                        autoCapitalize="characters"
                                         placeholder="kg / cx / sc"
                                         placeholderTextColor="#64748B"
                                     />
@@ -494,7 +496,8 @@ export default function ContratosFornecedoresScreen({ navigation }) {
                                     <TextInput
                                         style={styles.input}
                                         value={prazoPagamento}
-                                        onChangeText={setPrazoPagamento}
+                                        onChangeText={(t) => setPrazoPagamento(formatUpperInput(t))}
+                                        autoCapitalize="characters"
                                         placeholder="Ex.: 28 dias"
                                         placeholderTextColor="#64748B"
                                     />
@@ -536,7 +539,8 @@ export default function ContratosFornecedoresScreen({ navigation }) {
                             <TextInput
                                 style={[styles.input, { minHeight: 68, textAlignVertical: 'top' }]}
                                 value={obs}
-                                onChangeText={setObs}
+                                onChangeText={(t) => setObs(formatUpperInput(t))}
+                                autoCapitalize="characters"
                                 placeholder="Cláusulas ou observações..."
                                 placeholderTextColor="#64748B"
                                 multiline

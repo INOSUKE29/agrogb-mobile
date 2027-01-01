@@ -104,43 +104,123 @@ export const WeatherService = {
         };
     },
 
-    // 3. Cache Local (30 minutos) e Fetch Mock
-    fetchHyperlocalWeather: async (_lat: number, _lon: number): Promise<DadosClima> => {
+    // 3. Geocodificação real (Open-Meteo, 100% gratuita, sem chave)
+    geocodeCity: async (
+        cidade?: string | null,
+        estado?: string | null
+    ): Promise<{ lat: number; lon: number } | null> => {
+        const cleanCity = (cidade || '').trim();
+        if (!cleanCity) return null;
+        const cleanState = (estado || '').trim().toLowerCase();
+        const geoKey = `@agrogb_geo_${cleanCity.toLowerCase()}_${cleanState}`;
+
         try {
-            const cached = localStorage.getItem(CACHE_KEY);
+            const cached = localStorage.getItem(geoKey);
             if (cached) {
-                const { data, timestamp } = JSON.parse(cached);
-                if (Date.now() - timestamp < CACHE_EXPIRATION_MS) {
-                    return data as DadosClima;
+                const parsed = JSON.parse(cached) as { lat: number; lon: number; timestamp: number };
+                if (
+                    Number.isFinite(parsed.lat) &&
+                    Number.isFinite(parsed.lon) &&
+                    Date.now() - parsed.timestamp < 7 * 24 * 60 * 60 * 1000
+                ) {
+                    return { lat: parsed.lat, lon: parsed.lon };
                 }
             }
-           
-            const mockData: DadosClima = {
-                temperaturaAtual: 24 + Math.random() * 5,
-                temperaturaMinima: 18,
-                temperaturaMaxima: 29 + Math.random() * 2,
-                sensacaoTermica: 25,
-                umidadeRelativa: 65 + Math.random() * 20,
-                probabilidadeChuva: 15 + Math.random() * 40,
-                volumeChuvaMmMagnitude: Math.random() * 10,
-                velocidadeVento: 8 + Math.random() * 15,
-                rajadasVento: 12 + Math.random() * 20,
-                indiceUV: 6,
-                nascerSol: '06:15',
-                porSol: '18:05',
-                descricao: 'Variável',
-                icone: '01d'
+        } catch {
+            // Segue para consulta online
+        }
+
+        try {
+            const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cleanCity)}&count=5&language=pt&format=json`;
+            const resp = await fetch(url);
+            if (!resp.ok) return null;
+            const json = await resp.json() as {
+                results?: Array<{ latitude: number; longitude: number; country_code?: string; admin1?: string }>;
+            };
+            const results = json.results || [];
+            if (results.length === 0) return null;
+
+            const brResults = results.filter((r) => (r.country_code || '').toUpperCase() === 'BR');
+            const pool = brResults.length > 0 ? brResults : results;
+            const best = cleanState
+                ? pool.find((r) => (r.admin1 || '').toLowerCase().includes(cleanState)) || pool[0]
+                : pool[0];
+
+            if (!Number.isFinite(best.latitude) || !Number.isFinite(best.longitude)) return null;
+
+            try {
+                localStorage.setItem(
+                    geoKey,
+                    JSON.stringify({ lat: best.latitude, lon: best.longitude, timestamp: Date.now() })
+                );
+            } catch {
+                // Cache opcional
+            }
+            return { lat: best.latitude, lon: best.longitude };
+        } catch (error) {
+            console.warn('Erro ao geocodificar cidade da fazenda:', error);
+            return null;
+        }
+    },
+
+    // 4. Clima hiperlocal real via Open-Meteo (cache 30 min por coordenada; nunca inventa dados para 0,0)
+    fetchHyperlocalWeather: async (lat: number, lon: number): Promise<DadosClima | null> => {
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) {
+            return null;
+        }
+
+        const coordCacheKey = `${CACHE_KEY}_${lat.toFixed(2)}_${lon.toFixed(2)}`;
+        try {
+            const cached = localStorage.getItem(coordCacheKey);
+            if (cached) {
+                const { data, timestamp } = JSON.parse(cached) as { data: DadosClima; timestamp: number };
+                if (Date.now() - timestamp < CACHE_EXPIRATION_MS) {
+                    return data;
+                }
+            }
+
+            const url =
+                `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+                `&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,precipitation,weather_code` +
+                `&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset` +
+                `&timezone=auto`;
+
+            const resp = await fetch(url);
+            if (!resp.ok) return null;
+            const json = await resp.json() as {
+                current?: Record<string, number>;
+                daily?: Record<string, Array<number | string>>;
+            };
+            const cur = json.current || {};
+            const daily = json.daily || {};
+
+            const realData: DadosClima = {
+                temperaturaAtual: Number(cur.temperature_2m ?? 0),
+                temperaturaMinima: Number(daily.temperature_2m_min?.[0] ?? cur.temperature_2m ?? 0),
+                temperaturaMaxima: Number(daily.temperature_2m_max?.[0] ?? cur.temperature_2m ?? 0),
+                sensacaoTermica: Number(cur.apparent_temperature ?? cur.temperature_2m ?? 0),
+                umidadeRelativa: Number(cur.relative_humidity_2m ?? 0),
+                probabilidadeChuva: Number(daily.precipitation_probability_max?.[0] ?? 0),
+                volumeChuvaMmMagnitude: Number(cur.precipitation ?? 0),
+                velocidadeVento: Number(cur.wind_speed_10m ?? 0),
+                rajadasVento: Number(cur.wind_gusts_10m ?? cur.wind_speed_10m ?? 0),
+                indiceUV: Number(daily.uv_index_max?.[0] ?? 0),
+                nascerSol: String(daily.sunrise?.[0] ?? '').slice(11, 16) || '--:--',
+                porSol: String(daily.sunset?.[0] ?? '').slice(11, 16) || '--:--',
+                descricao: Number(cur.weather_code ?? 0) >= 61 ? 'Chuva' : Number(cur.weather_code ?? 0) >= 2 ? 'Parcialmente nublado' : 'Céu limpo',
+                icone: Number(cur.weather_code ?? 0) >= 61 ? '10d' : Number(cur.weather_code ?? 0) >= 2 ? '02d' : '01d',
             };
 
-            localStorage.setItem(CACHE_KEY, JSON.stringify({
-                data: mockData,
-                timestamp: Date.now()
-            }));
+            try {
+                localStorage.setItem(coordCacheKey, JSON.stringify({ data: realData, timestamp: Date.now() }));
+            } catch {
+                // Cache opcional
+            }
 
-            return mockData;
+            return realData;
         } catch (error) {
-            console.error('Erro no serviço agrometeorológico:', error);
-            throw error;
+            console.warn('Erro ao consultar clima real (Open-Meteo):', error);
+            return null;
         }
     }
 };

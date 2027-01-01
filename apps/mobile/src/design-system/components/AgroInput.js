@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { View, Text, TextInput, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AGRO_RADIUS, AGRO_SIZES, AGRO_TYPOGRAPHY, useAgroColors } from '../tokens';
+import { formatUpperInput } from '../../utils/formStandard';
 
 /**
  * AgroInput — Input oficial de alto contraste sob sol forte (SolarLightTheme).
@@ -19,10 +20,17 @@ export function AgroInput({
   rightSlot,
   containerStyle,
   inputStyle,
+  uppercase = false,
+  autoCapitalize,
   ...rest
 }) {
   const colors = useAgroColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
+
+  const handleChangeText = (text) => {
+    if (!onChangeText) return;
+    onChangeText(uppercase ? formatUpperInput(text) : text);
+  };
 
   return (
     <View style={[styles.group, containerStyle]}>
@@ -39,11 +47,12 @@ export function AgroInput({
 
         <TextInput
           value={value}
-          onChangeText={onChangeText}
+          onChangeText={handleChangeText}
           onBlur={onBlur}
           placeholder={placeholder}
           placeholderTextColor={colors.inputPlaceholder || '#64748B'}
           style={[styles.input, inputStyle]}
+          autoCapitalize={uppercase ? 'characters' : autoCapitalize}
           {...rest}
         />
 

@@ -21,18 +21,18 @@ const TABS = [
 ];
 
 export default function ManejoLavouraScreen({ navigation }) {
-    const { theme } = useTheme();
+    const { colors, isDark } = useTheme();
     const [activeTab, setActiveTab] = useState('dashboard');
 
-    // Mapeamento de cores da fundação "Dark Slate"
+    // Mapeamento reativo aos temas Claro / Solar / Escuro
     const THEME = {
-        bg: theme?.colors?.bg ?? '#0F172A',
-        headerBg: [theme?.colors?.primaryDeep ?? '#064E3B', theme?.colors?.bg ?? '#0F172A'],
-        cardBg: theme?.colors?.cardBg ?? '#1E293B',
-        textMain: theme?.colors?.textMain ?? '#F8FAFC',
-        textSub: theme?.colors?.textSub ?? '#94A3B8',
-        primary: theme?.colors?.primary ?? '#10B981',
-        accent: theme?.colors?.accent ?? '#34D399',
+        bg: colors?.background ?? colors?.bg ?? (isDark ? '#0B1220' : '#F8FAFC'),
+        headerBg: colors?.heroGradientDuo ?? [isDark ? '#064E3B' : '#15803D', isDark ? '#0B1220' : '#166534'],
+        cardBg: colors?.surface ?? colors?.card ?? (isDark ? '#1E293B' : '#FFFFFF'),
+        textMain: colors?.textPrimary ?? (isDark ? '#F8FAFC' : '#0F172A'),
+        textSub: colors?.textSecondary ?? (isDark ? '#CBD5E1' : '#475569'),
+        primary: colors?.primary ?? '#15803D',
+        accent: colors?.accent ?? '#4ADE80',
     };
 
     // Renderizador preguiçoso de conteúdo baseado na aba

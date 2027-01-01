@@ -148,7 +148,10 @@ export default function ComprasScreen({ navigation }) {
 
                 await atualizarEstoque(dados.item, dados.quantidade, dados.data);
 
-                const resCat = await executeQuery('SELECT uuid FROM cadastro WHERE nome = ?', [dados.item]);
+                const resCat = await executeQuery(
+                    'SELECT id AS uuid FROM v2_produtos WHERE is_deleted = 0 AND UPPER(TRIM(nome)) = UPPER(TRIM(?))',
+                    [dados.item]
+                );
                 if (resCat.rows.length === 0) {
                     await inserirAlerta(
                         'CADASTRO_FALTANTE',
@@ -266,18 +269,21 @@ export default function ComprasScreen({ navigation }) {
 
                     <AgroInput
                         label="Vincular à Cultura"
+                        uppercase
                         value={cultura}
                         onChangeText={setCultura}
                         placeholder="Ex: MORANGO ou GERAL"
                     />
                     <AgroInput
                         label="Detalhes Técnicos / Bula"
+                        uppercase
                         value={detalhes}
                         onChangeText={setDetalhes}
                         placeholder="Ex: NPK 04-14-08"
                     />
                     <AgroInput
                         label="Observações"
+                        uppercase
                         value={observacao}
                         onChangeText={setObservacao}
                         multiline

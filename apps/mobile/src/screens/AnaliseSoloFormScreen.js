@@ -30,14 +30,34 @@ export default function AnaliseSoloFormScreen({ navigation }) {
     }, []);
 
     const loadTalhoes = async () => {
+        const seen = new Set();
+        const loaded = [];
+        const addItem = (id, nome) => {
+            const cleanNome = String(nome || '').trim().toUpperCase();
+            if (!id || !cleanNome || seen.has(cleanNome)) return;
+            seen.add(cleanNome);
+            loaded.push({ id, nome: cleanNome });
+        };
         try {
-            const result = await executeQuery(`SELECT id, nome FROM v2_talhoes ORDER BY nome ASC`);
-            const loaded = [];
-            for(let i=0; i<result.rows.length; i++) loaded.push(result.rows.item(i));
-            setTalhoes(loaded);
-        } catch (e) {
-            console.error('Erro ao carregar talhões', e);
+            const resV2 = await executeQuery('SELECT id, nome FROM v2_talhoes ORDER BY nome ASC');
+            for (let i = 0; i < resV2.rows.length; i++) addItem(resV2.rows.item(i).id, resV2.rows.item(i).nome);
+        } catch {
+            // Fallback para fields / talhoes
         }
+        try {
+            const resF = await executeQuery('SELECT uuid AS id, nome FROM fields WHERE is_deleted = 0 ORDER BY nome ASC');
+            for (let i = 0; i < resF.rows.length; i++) addItem(resF.rows.item(i).id, resF.rows.item(i).nome);
+        } catch {
+            // Ignora
+        }
+        try {
+            const resT = await executeQuery('SELECT uuid AS id, nome FROM talhoes WHERE is_deleted = 0 ORDER BY nome ASC');
+            for (let i = 0; i < resT.rows.length; i++) addItem(resT.rows.item(i).id, resT.rows.item(i).nome);
+        } catch {
+            // Ignora
+        }
+        loaded.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+        setTalhoes(loaded);
     };
 
     const handleSave = async () => {

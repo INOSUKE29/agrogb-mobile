@@ -1,9 +1,10 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
     View,
     Text,
     StyleSheet,
     FlatList,
+    ScrollView,
     TouchableOpacity,
     TextInput,
     ActivityIndicator,
@@ -22,22 +23,37 @@ const normalizeName = (value) =>
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '');
 
+const FILTER_TABS = [
+    { key: 'TODOS', label: 'Todos' },
+    { key: 'PRODUTO', label: 'Produtos' },
+    { key: 'CULTURA', label: 'Culturas' },
+    { key: 'PRAGA', label: 'Pragas' },
+    { key: 'DOENCA', label: 'Doenças' },
+];
+
 export default function BibliotecaGlobalScreen({ navigation }) {
-    const { theme } = useTheme();
+    const { colors, isDark } = useTheme();
     const [searchQuery, setSearchQuery] = useState('');
+    const [selectedTab, setSelectedTab] = useState('TODOS');
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
-    const THEME = {
-        bg: theme?.colors?.background ?? theme?.colors?.bg ?? '#F8FAFC',
-        card: theme?.colors?.surface ?? theme?.colors?.card ?? '#FFFFFF',
-        text: theme?.colors?.textPrimary ?? theme?.colors?.text ?? '#0F172A',
-        textSub: theme?.colors?.textMuted ?? '#64748B',
-        primary: theme?.colors?.primary ?? '#15803D',
-        border: theme?.colors?.border ?? '#E2E8F0',
-        warning: theme?.colors?.amber ?? theme?.colors?.warning ?? '#D97706',
-    };
+    const THEME = useMemo(() => ({
+        bg: colors?.background ?? colors?.bg ?? (isDark ? '#0B1220' : '#F8FAFC'),
+        card: colors?.surface ?? colors?.card ?? (isDark ? '#1E293B' : '#FFFFFF'),
+        text: colors?.textPrimary ?? (isDark ? '#F8FAFC' : '#0F172A'),
+        textSub: colors?.textSecondary ?? (isDark ? '#CBD5E1' : '#475569'),
+        primary: colors?.primary ?? (isDark ? '#4ADE80' : '#15803D'),
+        onPrimary: colors?.onPrimary ?? (isDark ? '#052E16' : '#FFFFFF'),
+        border: colors?.border ?? (isDark ? '#334155' : '#E2E8F0'),
+        warning: colors?.amber ?? '#D97706',
+        info: isDark ? '#60A5FA' : '#2563EB',
+        danger: isDark ? '#F87171' : '#DC2626',
+        inputBg: colors?.inputBg ?? '#FFFFFF',
+        inputText: colors?.inputText ?? '#0F172A',
+        placeholder: colors?.placeholder ?? '#64748B',
+    }), [colors, isDark]);
 
     const cacheGlobalItemsLocally = async (remoteItems) => {
         const now = new Date().toISOString();
@@ -74,26 +90,41 @@ export default function BibliotecaGlobalScreen({ navigation }) {
 
             const byKey = new Map();
 
-            // 1. Busca fonte canônica GLOBAL (kb_products — Decisão #1)
+            // 1. Busca fontes canônicas GLOBAIS em paralelo (kb_products, kb_crops, kb_pests, kb_diseases)
             try {
                 const supabase = getSupabase();
                 if (supabase) {
-                    const kbRes = await supabase
-                        .from('kb_products')
-                        .select('id, name, category, manufacturer, principio_ativo, recommended_dose, nr_registro, status_verificacao, fonte, created_at')
-                        .eq('scope', 'GLOBAL')
-                        .order('name', { ascending: true });
+                    const [prodRes, cropRes, pestRes, diseaseRes] = await Promise.allSettled([
+                        supabase
+                            .from('kb_products')
+                            .select('id, name, category, manufacturer, principio_ativo, recommended_dose, nr_registro, status_verificacao, fonte, created_at')
+                            .eq('scope', 'GLOBAL')
+                            .order('name', { ascending: true }),
+                        supabase
+                            .from('kb_crops')
+                            .select('*')
+                            .limit(100),
+                        supabase
+                            .from('kb_pests')
+                            .select('*')
+                            .limit(100),
+                        supabase
+                            .from('kb_diseases')
+                            .select('*')
+                            .limit(100),
+                    ]);
 
-                    const remoteApproved = [];
+                    const remoteApprovedProducts = [];
 
-                    if (!kbRes.error && Array.isArray(kbRes.data)) {
-                        for (const row of kbRes.data) {
-                            const key = normalizeName(row.name);
-                            if (!key || byKey.has(key)) continue;
+                    if (prodRes.status === 'fulfilled' && !prodRes.value.error && Array.isArray(prodRes.value.data)) {
+                        for (const row of prodRes.value.data) {
+                            const key = `PRODUTO:${normalizeName(row.name)}`;
+                            if (!row.name || byKey.has(key)) continue;
                             const mapped = {
                                 id: String(row.id),
-                                uuid: String(row.id),
+                                uuid: `prod-${row.id}`,
                                 kb_product_id: String(row.id),
+                                kbGroup: 'PRODUTO',
                                 nome: String(row.name).trim(),
                                 tipo: row.category || 'INSUMO',
                                 categoria: row.category || 'INSUMO',
@@ -101,45 +132,65 @@ export default function BibliotecaGlobalScreen({ navigation }) {
                                 fabricante: row.manufacturer || '',
                                 principio_ativo: row.principio_ativo || '',
                                 dose_recomendada: row.recommended_dose || '',
-                                dose_padrao: row.recommended_dose || '',
-                                nr_registro: row.nr_registro || '',
-                                fonte: row.fonte || '',
-                                status_verificacao: row.status_verificacao || 'APROVADO',
                                 status_curadoria: 'APROVADO',
                                 created_at: row.created_at,
                             };
                             byKey.set(key, mapped);
-                            remoteApproved.push(mapped);
+                            remoteApprovedProducts.push(mapped);
                         }
                     }
 
-                    if (remoteApproved.length > 0) {
-                        await cacheGlobalItemsLocally(remoteApproved);
+                    if (remoteApprovedProducts.length > 0) {
+                        await cacheGlobalItemsLocally(remoteApprovedProducts);
                     }
+
+                    const mapSimpleKb = (settled, group, defaultLabel) => {
+                        if (settled.status !== 'fulfilled' || settled.value.error || !Array.isArray(settled.value.data)) return;
+                        for (const row of settled.value.data) {
+                            const title = String(row.name || row.nome || row.title || '').trim();
+                            const key = `${group}:${normalizeName(title)}`;
+                            if (!title || byKey.has(key)) continue;
+                            byKey.set(key, {
+                                id: String(row.id || key),
+                                uuid: `${group.toLowerCase()}-${row.id || normalizeName(title)}`,
+                                kbGroup: group,
+                                nome: title,
+                                tipo: defaultLabel,
+                                categoria: row.category || row.categoria || defaultLabel,
+                                fabricante: row.scientific_name || row.nome_cientifico || '',
+                                principio_ativo: row.symptoms || row.sintomas || row.description || row.descricao || '',
+                                status_curadoria: 'APROVADO',
+                            });
+                        }
+                    };
+
+                    mapSimpleKb(cropRes, 'CULTURA', 'CULTURA');
+                    mapSimpleKb(pestRes, 'PRAGA', 'PRAGA');
+                    mapSimpleKb(diseaseRes, 'DOENCA', 'DOENÇA');
                 }
             } catch (remoteErr) {
                 if (__DEV__) console.warn('[BibliotecaGlobal] Modo offline — usando cache SQLite:', remoteErr?.message);
             }
 
-            // 2. Mescla com cache local e sugestões pendentes do próprio usuário em v2_produtos
+            // 2. Mescla cache local e sugestões pendentes de produtos em v2_produtos
             try {
                 const localRes = await executeQuery(
                     `SELECT * FROM v2_produtos WHERE is_deleted = 0 OR is_deleted IS NULL ORDER BY nome ASC`
                 );
                 for (let i = 0; i < localRes.rows.length; i++) {
                     const row = localRes.rows.item(i);
-                    const key = normalizeName(row.nome);
-                    if (!key || byKey.has(key)) continue;
+                    const key = `PRODUTO:${normalizeName(row.nome)}`;
+                    if (!row.nome || byKey.has(key)) continue;
                     byKey.set(key, {
                         id: String(row.id || row.uuid || `local-${i}`),
                         uuid: String(row.id || row.uuid || `local-${i}`),
+                        kbGroup: 'PRODUTO',
                         nome: row.nome,
                         tipo: row.categoria || row.tipo || 'INSUMO',
                         categoria: row.categoria || row.tipo || 'INSUMO',
                         fabricante: row.fabricante || '',
                         principio_ativo: row.principio_ativo || '',
                         dose_recomendada: row.dose_recomendada || row.dose_padrao || '',
-                        dose_padrao: row.dose_padrao || row.dose_recomendada || '',
                         status_curadoria: row.status_curadoria || row.status_aprovacao || 'APROVADO',
                     });
                 }
@@ -166,6 +217,7 @@ export default function BibliotecaGlobalScreen({ navigation }) {
     );
 
     const filteredItems = items.filter((i) => {
+        if (selectedTab !== 'TODOS' && i.kbGroup !== selectedTab) return false;
         const q = searchQuery.trim().toLowerCase();
         if (!q) return true;
         return (
@@ -180,29 +232,34 @@ export default function BibliotecaGlobalScreen({ navigation }) {
         const status = String(item.status_curadoria || 'APROVADO').toUpperCase();
         const isPending = status.includes('PENDENTE');
 
-        const getIcon = () => {
-            switch (String(item.tipo || '').toLowerCase()) {
-                case 'defensivo':
-                    return 'shield-checkmark';
-                case 'fertilizante':
-                    return 'flask';
-                case 'semente':
-                    return 'leaf';
-                default:
-                    return 'cube';
-            }
-        };
+        let iconName = 'cube';
+        let accentColor = THEME.primary;
+        if (item.kbGroup === 'CULTURA') {
+            iconName = 'leaf';
+            accentColor = THEME.primary;
+        } else if (item.kbGroup === 'PRAGA') {
+            iconName = 'bug';
+            accentColor = THEME.warning;
+        } else if (item.kbGroup === 'DOENCA') {
+            iconName = 'medkit';
+            accentColor = THEME.danger;
+        } else {
+            const t = String(item.tipo || '').toLowerCase();
+            if (t.includes('defensivo')) iconName = 'shield-checkmark';
+            else if (t.includes('fertilizante')) iconName = 'flask';
+            else if (t.includes('semente')) iconName = 'leaf';
+        }
 
         return (
             <View style={[styles.card, { backgroundColor: THEME.card, borderColor: THEME.border }]}>
                 <View style={styles.cardHeader}>
                     <View style={styles.cardHeaderLeft}>
-                        <View style={[styles.iconBox, { backgroundColor: 'rgba(21, 128, 61, 0.12)' }]}>
-                            <Ionicons name={getIcon()} size={20} color={THEME.primary} />
+                        <View style={[styles.iconBox, { backgroundColor: `${accentColor}20` }]}>
+                            <Ionicons name={iconName} size={20} color={accentColor} />
                         </View>
                         <View style={{ flex: 1, marginLeft: 12 }}>
                             <Text style={[styles.title, { color: THEME.text }]}>{item.nome}</Text>
-                            <Text style={[styles.subtitle, { color: THEME.textSub }]}>
+                            <Text style={[styles.subtitle, { color: THEME.textSub }]} numberOfLines={2}>
                                 {item.tipo || 'Insumo'}
                                 {item.fabricante ? ` • ${item.fabricante}` : ''}
                                 {item.principio_ativo ? ` • ${item.principio_ativo}` : ''}
@@ -215,16 +272,16 @@ export default function BibliotecaGlobalScreen({ navigation }) {
                     <View
                         style={[
                             styles.statusBadge,
-                            { backgroundColor: isPending ? 'rgba(217, 119, 6, 0.12)' : 'rgba(21, 128, 61, 0.12)' },
+                            { backgroundColor: isPending ? `${THEME.warning}20` : `${accentColor}1A` },
                         ]}
                     >
                         <Ionicons
                             name={isPending ? 'time-outline' : 'checkmark-circle'}
                             size={14}
-                            color={isPending ? THEME.warning : THEME.primary}
+                            color={isPending ? THEME.warning : accentColor}
                         />
-                        <Text style={[styles.statusText, { color: isPending ? THEME.warning : THEME.primary }]}>
-                            {isPending ? 'Aguardando Aprovação do Admin' : 'Aprovado Global'}
+                        <Text style={[styles.statusText, { color: isPending ? THEME.warning : accentColor }]}>
+                            {isPending ? 'Aguardando Aprovação do Admin' : `${item.kbGroup === 'PRODUTO' ? 'Aprovado Global' : item.tipo}`}
                         </Text>
                     </View>
                 </View>
@@ -245,21 +302,50 @@ export default function BibliotecaGlobalScreen({ navigation }) {
             </View>
 
             <View style={styles.searchContainer}>
-                <View style={[styles.searchBox, { backgroundColor: '#FFFFFF', borderColor: '#CBD5E1' }]}>
-                    <Ionicons name="search" size={20} color="#64748B" />
+                <View style={[styles.searchBox, { backgroundColor: THEME.inputBg, borderColor: THEME.border }]}>
+                    <Ionicons name="search" size={20} color={THEME.placeholder} />
                     <TextInput
-                        style={styles.searchInput}
-                        placeholder="Buscar produto, fabricante ou princípio ativo..."
-                        placeholderTextColor="#64748B"
+                        style={[styles.searchInput, { color: THEME.inputText }]}
+                        placeholder="Buscar produto, cultura, praga ou doença..."
+                        placeholderTextColor={THEME.placeholder}
                         value={searchQuery}
                         onChangeText={setSearchQuery}
+                        autoCapitalize="characters"
                     />
                     {searchQuery.length > 0 && (
                         <TouchableOpacity onPress={() => setSearchQuery('')}>
-                            <Ionicons name="close-circle" size={20} color="#64748B" />
+                            <Ionicons name="close-circle" size={20} color={THEME.placeholder} />
                         </TouchableOpacity>
                     )}
                 </View>
+
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                    {FILTER_TABS.map((tab) => {
+                        const active = selectedTab === tab.key;
+                        return (
+                            <TouchableOpacity
+                                key={tab.key}
+                                onPress={() => setSelectedTab(tab.key)}
+                                style={[
+                                    styles.filterChip,
+                                    {
+                                        backgroundColor: active ? THEME.primary : THEME.card,
+                                        borderColor: active ? THEME.primary : THEME.border,
+                                    },
+                                ]}
+                            >
+                                <Text
+                                    style={[
+                                        styles.filterChipText,
+                                        { color: active ? THEME.onPrimary : THEME.textSub },
+                                    ]}
+                                >
+                                    {tab.label}
+                                </Text>
+                            </TouchableOpacity>
+                        );
+                    })}
+                </ScrollView>
             </View>
 
             <View style={styles.content}>
@@ -277,8 +363,15 @@ export default function BibliotecaGlobalScreen({ navigation }) {
                             Nenhum item encontrado.
                         </Text>
                         <Text style={[styles.centerText, { color: THEME.textSub, marginTop: 8 }]}>
-                            Toque em "+" para sugerir um novo produto para aprovação do Administrador.
+                            Verifique a conexão e toque para tentar de novo, ou toque em "+" para sugerir um novo produto.
                         </Text>
+                        <TouchableOpacity
+                            style={[styles.retryBtn, { backgroundColor: THEME.primary }]}
+                            onPress={() => loadItems(true)}
+                        >
+                            <Ionicons name="refresh" size={16} color={THEME.onPrimary} />
+                            <Text style={[styles.retryBtnText, { color: THEME.onPrimary }]}>Tentar novamente</Text>
+                        </TouchableOpacity>
                     </View>
                 ) : (
                     <FlatList
@@ -297,8 +390,10 @@ export default function BibliotecaGlobalScreen({ navigation }) {
             <TouchableOpacity
                 style={[styles.fab, { backgroundColor: THEME.primary }]}
                 onPress={() => navigation.navigate('BibliotecaForm')}
+                accessibilityRole="button"
+                accessibilityLabel="Sugerir produto para Biblioteca Global"
             >
-                <Ionicons name="add" size={30} color="#FFF" />
+                <Ionicons name="add" size={30} color={THEME.onPrimary} />
             </TouchableOpacity>
         </View>
     );
@@ -306,15 +401,20 @@ export default function BibliotecaGlobalScreen({ navigation }) {
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 50, paddingBottom: 15 },
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 50, paddingBottom: 12 },
     backBtn: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center' },
     headerTitle: { fontSize: 18, fontWeight: 'bold' },
-    searchContainer: { paddingHorizontal: 20, paddingBottom: 15 },
+    searchContainer: { paddingHorizontal: 20, paddingBottom: 10, gap: 10 },
     searchBox: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, minHeight: 48, borderRadius: 12, borderWidth: 1 },
-    searchInput: { flex: 1, marginLeft: 10, fontSize: 16, color: '#0F172A' },
+    searchInput: { flex: 1, marginLeft: 10, fontSize: 16 },
+    filterRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+    filterChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },
+    filterChipText: { fontSize: 13, fontWeight: '700' },
     content: { flex: 1 },
     centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 30 },
     centerText: { textAlign: 'center' },
+    retryBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 18, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12 },
+    retryBtnText: { fontSize: 14, fontWeight: '800' },
     card: { borderWidth: 1, borderRadius: 14, marginBottom: 12, padding: 15 },
     cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
     cardHeaderLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },

@@ -187,6 +187,7 @@ export default function CadernoCampoScreen({ navigation }) {
 
                         <AgroInput
                             label="O que aconteceu hoje?"
+                            uppercase
                             placeholder="Descreva detalhes climáticos, adubação ou observações..."
                             value={notaTexto}
                             onChangeText={setNotaTexto}

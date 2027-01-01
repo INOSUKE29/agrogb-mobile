@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { StyleSheet, View, Text, FlatList, TouchableOpacity, Modal, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { v4 as uuidv4 } from 'uuid';
-import { executeQuery } from '../database/database';
+import { executeQuery, insertField, updateField, deleteField } from '../database/database';
 import AgroOptionsModal from '../components/common/AgroOptionsModal';
 import {
     BaseInternalScreen,
@@ -31,10 +31,51 @@ export default function TalhoesScreen({ navigation }) {
 
     const loadTalhoes = async () => {
         try {
-            const res = await executeQuery('SELECT * FROM talhoes WHERE is_deleted = 0 ORDER BY nome ASC');
-            const rows = [];
-            for (let i = 0; i < res.rows.length; i++) rows.push(res.rows.item(i));
-            setTalhoes(rows);
+            const byUuid = new Map();
+            const byName = new Map();
+            const merged = [];
+
+            const resLegacy = await executeQuery('SELECT * FROM talhoes WHERE is_deleted = 0 ORDER BY nome ASC');
+            const obsByUuid = new Map();
+            for (let i = 0; i < resLegacy.rows.length; i++) {
+                const t = resLegacy.rows.item(i);
+                if (t.uuid) obsByUuid.set(t.uuid, t.observacao || '');
+            }
+
+            const resFields = await executeQuery('SELECT uuid, nome, area AS area_ha, last_updated FROM fields WHERE is_deleted = 0 ORDER BY nome ASC');
+            for (let i = 0; i < resFields.rows.length; i++) {
+                const f = resFields.rows.item(i);
+                const keyName = String(f.nome || '').trim().toUpperCase();
+                if (!keyName) continue;
+                const item = {
+                    uuid: f.uuid,
+                    nome: keyName,
+                    area_ha: f.area_ha || 0,
+                    observacao: obsByUuid.get(f.uuid) || '',
+                    last_updated: f.last_updated,
+                    origem: 'fields',
+                };
+                byUuid.set(f.uuid, item);
+                byName.set(keyName, item);
+                merged.push(item);
+            }
+
+            for (let i = 0; i < resLegacy.rows.length; i++) {
+                const t = resLegacy.rows.item(i);
+                const keyName = String(t.nome || '').trim().toUpperCase();
+                if (!keyName || byUuid.has(t.uuid) || byName.has(keyName)) continue;
+                const item = {
+                    ...t,
+                    nome: keyName,
+                    origem: 'talhoes',
+                };
+                byUuid.set(t.uuid, item);
+                byName.set(keyName, item);
+                merged.push(item);
+            }
+
+            merged.sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+            setTalhoes(merged);
         } catch (e) {
             console.error(e);
         } finally {
@@ -60,29 +101,35 @@ export default function TalhoesScreen({ navigation }) {
 
     const handleSave = async () => {
         if (!form.nome.trim()) return Alert.alert('Aviso', 'Nome é obrigatório');
+        const cleanNome = form.nome.trim().toUpperCase();
+        const areaNum = parseFloat(String(form.area_ha || '').replace(',', '.')) || 0;
+        const cleanObs = (form.observacao || '').trim().toUpperCase();
+        const now = new Date().toISOString();
         try {
             if (editItem) {
+                await updateField({
+                    uuid: editItem.uuid,
+                    nome: cleanNome,
+                    area: areaNum,
+                    plant_count: editItem.plant_count || 0,
+                });
                 await executeQuery(
                     'UPDATE talhoes SET nome = ?, area_ha = ?, observacao = ?, last_updated = ? WHERE uuid = ?',
-                    [
-                        form.nome.trim().toUpperCase(),
-                        parseFloat(form.area_ha) || 0,
-                        (form.observacao || '').toUpperCase(),
-                        new Date().toISOString(),
-                        editItem.uuid,
-                    ]
+                    [cleanNome, areaNum, cleanObs, now, editItem.uuid]
+                );
+                // Garante presença na tabela legada caso o registro viesse apenas de fields
+                await executeQuery(
+                    'INSERT OR IGNORE INTO talhoes (uuid, nome, area_ha, observacao, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, 0, 0)',
+                    [editItem.uuid, cleanNome, areaNum, cleanObs, now]
                 );
             } else {
-                await executeQuery(
-                    'INSERT INTO talhoes (uuid, nome, area_ha, observacao, last_updated) VALUES (?, ?, ?, ?, ?)',
-                    [
-                        uuidv4(),
-                        form.nome.trim().toUpperCase(),
-                        parseFloat(form.area_ha) || 0,
-                        (form.observacao || '').toUpperCase(),
-                        new Date().toISOString(),
-                    ]
-                );
+                const newUuid = uuidv4();
+                await insertField({
+                    uuid: newUuid,
+                    nome: cleanNome,
+                    area: areaNum,
+                    observacao: cleanObs,
+                });
             }
             setModalVisible(false);
             setEditItem(null);
@@ -100,6 +147,7 @@ export default function TalhoesScreen({ navigation }) {
                 text: 'EXCLUIR',
                 style: 'destructive',
                 onPress: async () => {
+                    await deleteField(item.uuid);
                     await executeQuery('UPDATE talhoes SET is_deleted = 1 WHERE uuid = ?', [item.uuid]);
                     loadTalhoes();
                 },
@@ -153,9 +201,7 @@ export default function TalhoesScreen({ navigation }) {
                         <AgroStateView
                             state="empty"
                             title="Nenhum talhão cadastrado"
-                            description="Adicione um talhão para começar a monitorar e registrar aplicações na fazenda."
-                            actionLabel="Novo talhão"
-                            onAction={openNewModal}
+                            description="Toque no botão + abaixo para adicionar um talhão e começar a monitorar a fazenda."
                         />
                     }
                 />
@@ -178,6 +224,7 @@ export default function TalhoesScreen({ navigation }) {
                         </Text>
                         <AgroInput
                             label="Nome do Talhão *"
+                            uppercase
                             placeholder="Ex: Talhão 01"
                             value={form.nome}
                             onChangeText={(t) => setForm({ ...form, nome: t })}
@@ -193,6 +240,7 @@ export default function TalhoesScreen({ navigation }) {
                         />
                         <AgroInput
                             label="Observações"
+                            uppercase
                             placeholder="Solo, irrigação, declividade..."
                             value={form.observacao}
                             multiline

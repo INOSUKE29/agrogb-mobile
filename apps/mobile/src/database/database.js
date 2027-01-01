@@ -311,6 +311,52 @@ export const initDB = async () => {
             } catch (migErr) {
                 console.error('⚠️ [Migration V1 Bloco 2] Erro na migração controlada:', migErr);
             }
+            // P0-1: Migração idempotente de talhoes (legado) para fields (canônica), sem perder nenhum registro
+            try {
+                const farmsRes = await executeQuery('SELECT uuid FROM farms WHERE is_deleted = 0 ORDER BY rowid ASC LIMIT 1', [], { skipAudit: true });
+                const defaultFarmUuid = farmsRes?.rows?.length > 0 ? farmsRes.rows.item(0).uuid : 'DEFAULT_FARM';
+                const legacyRes = await executeQuery('SELECT uuid, nome, area_ha, last_updated FROM talhoes WHERE is_deleted = 0', [], { skipAudit: true });
+                const existingRes = await executeQuery('SELECT uuid, nome FROM fields WHERE is_deleted = 0', [], { skipAudit: true });
+                const existingUuids = new Set();
+                const existingNames = new Set();
+                for (let i = 0; i < (existingRes?.rows?.length || 0); i++) {
+                    const row = existingRes.rows.item(i);
+                    if (row.uuid) existingUuids.add(row.uuid);
+                    if (row.nome) existingNames.add(String(row.nome).trim().toUpperCase());
+                }
+                const nowIso = new Date().toISOString();
+                for (let i = 0; i < (legacyRes?.rows?.length || 0); i++) {
+                    const t = legacyRes.rows.item(i);
+                    const cleanName = String(t.nome || '').trim().toUpperCase();
+                    if (!cleanName || existingUuids.has(t.uuid) || existingNames.has(cleanName)) continue;
+                    const newUuid = t.uuid || uuidv4();
+                    await executeQuery(
+                        `INSERT OR IGNORE INTO fields (uuid, farm_uuid, nome, area, plant_count, source_platform, created_by, updated_by, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, 0, 'mobile', '', '', ?, 0, 0)`,
+                        [newUuid, defaultFarmUuid, cleanName, Number(t.area_ha) || 0, t.last_updated || nowIso],
+                        { skipAudit: true }
+                    );
+                    existingUuids.add(newUuid);
+                    existingNames.add(cleanName);
+                }
+            } catch (talhaoMigErr) {
+                console.warn('⚠️ [P0-1] Aviso na migração talhoes -> fields:', talhaoMigErr?.message || talhaoMigErr);
+            }
+            // P0-3b: Colunas de vínculo com recomendação, flag fora-do-plano e notificação ao agrônomo
+            const aplicacoesColsP03b = [
+                'recommendation_uuid TEXT',
+                'fora_do_plano INTEGER DEFAULT 0',
+                'notificado_agronomo INTEGER DEFAULT 0',
+                'agronomist_id TEXT',
+                'cultura TEXT',
+                'talhao_nome TEXT',
+            ];
+            for (const colDef of aplicacoesColsP03b) {
+                try {
+                    await executeQuery(`ALTER TABLE aplicacoes ADD COLUMN ${colDef}`, [], { skipAudit: true });
+                } catch (_) {
+                    // Coluna já existe
+                }
+            }
             isDbInitialized = true;
             return db;
         } catch (error) {
@@ -2308,7 +2354,9 @@ export const insertField = async (data) => {
     const now = new Date().toISOString();
     const uuid = data.uuid || uuidv4();
     const farmUuid = data.farm_uuid || 'DEFAULT_FARM';
-    const area = data.area || 0;
+    const cleanNome = String(data.nome || '').trim().toUpperCase();
+    const area = Number(data.area ?? data.area_ha) || 0;
+    const observacao = String(data.observacao || '').trim().toUpperCase();
     const plantCount = data.plant_count || 0;
     const createdBy = data.created_by || '';
     const updatedBy = data.updated_by || '';
@@ -2316,7 +2364,7 @@ export const insertField = async (data) => {
     const payload = {
         uuid,
         farm_uuid: farmUuid,
-        nome: data.nome,
+        nome: cleanNome,
         area,
         plant_count: plantCount,
         source_platform: 'mobile',
@@ -2329,19 +2377,27 @@ export const insertField = async (data) => {
     await executeTransaction(tx => {
         tx.executeSql(
             `INSERT INTO fields (uuid, farm_uuid, nome, area, plant_count, source_platform, created_by, updated_by, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
-            [uuid, farmUuid, data.nome, area, plantCount, 'mobile', createdBy, updatedBy, now]
+            [uuid, farmUuid, cleanNome, area, plantCount, 'mobile', createdBy, updatedBy, now]
+        );
+        // Espelha em talhoes para compatibilidade com módulos ainda em migração (P0-1)
+        tx.executeSql(
+            `INSERT OR IGNORE INTO talhoes (uuid, nome, area_ha, observacao, last_updated, sync_status, is_deleted) VALUES (?, ?, ?, ?, ?, 0, 0)`,
+            [uuid, cleanNome, area, observacao, now]
         );
         enqueueOutboxInTx(tx, 'fields', uuid, 'INSERT', payload, now);
     });
+    return uuid;
 };
 
 export const updateField = async (data) => {
     const now = new Date().toISOString();
+    const cleanNome = String(data.nome || '').trim().toUpperCase();
+    const area = Number(data.area ?? data.area_ha) || 0;
     const updatedBy = data.updated_by || '';
     const payload = {
         uuid: data.uuid,
-        nome: data.nome,
-        area: data.area,
+        nome: cleanNome,
+        area,
         plant_count: data.plant_count,
         updated_by: updatedBy,
         last_updated: now,
@@ -2350,7 +2406,11 @@ export const updateField = async (data) => {
     await executeTransaction(tx => {
         tx.executeSql(
             `UPDATE fields SET nome = ?, area = ?, plant_count = ?, updated_by = ?, last_updated = ?, sync_status = 0 WHERE uuid = ?`,
-            [data.nome, data.area, data.plant_count, updatedBy, now, data.uuid]
+            [cleanNome, area, data.plant_count || 0, updatedBy, now, data.uuid]
+        );
+        tx.executeSql(
+            `UPDATE talhoes SET nome = ?, area_ha = ?, last_updated = ? WHERE uuid = ?`,
+            [cleanNome, area, now, data.uuid]
         );
         enqueueOutboxInTx(tx, 'fields', data.uuid, 'UPDATE', payload, now);
     });
@@ -2363,6 +2423,10 @@ export const deleteField = async (uuid) => {
     await executeTransaction(tx => {
         tx.executeSql(
             `UPDATE fields SET is_deleted = 1, sync_status = 0, last_updated = ? WHERE uuid = ?`,
+            [now, uuid]
+        );
+        tx.executeSql(
+            `UPDATE talhoes SET is_deleted = 1, last_updated = ? WHERE uuid = ?`,
             [now, uuid]
         );
         enqueueOutboxInTx(tx, 'fields', uuid, 'SOFT_DELETE', payload, now);

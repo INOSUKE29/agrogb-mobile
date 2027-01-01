@@ -7,6 +7,7 @@ import ScreenHeader from '../components/ui/ScreenHeader';
 import { useTheme } from '../theme/ThemeContext';
 import SmartAutocomplete from '../components/common/SmartAutocomplete';
 import { CropLibraryService, ProductLibraryService } from '../services/LibraryServices';
+import { formatUpperInput } from '../utils/formStandard';
 
 /**
  * RecipeFormScreen - Cadastro/Edição de Receitas 🌿🧾
@@ -141,7 +142,8 @@ export default function RecipeFormScreen() {
                             placeholder="Ex: Foliar 1" 
                             placeholderTextColor={isDark ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.3)"}
                             value={name}
-                            onChangeText={setName}
+                            onChangeText={(t) => setName(formatUpperInput(t))}
+                            autoCapitalize="characters"
                         />
 
                         <SmartAutocomplete
@@ -162,10 +164,9 @@ export default function RecipeFormScreen() {
                             title="SELECIONAR CULTURA"
                             placeholder="Selecione a cultura..."
                             icon="leaf-outline"
-                            quickAddFields={[
-                                { key: 'nome', label: 'Nome da Cultura', placeholder: 'Ex: Morango' },
-                                { key: 'observacao', label: 'Observação (opcional)', placeholder: 'Ex: Safra de Inverno' }
-                            ]}
+                            createRoute="Cadastro"
+                            createParams={{ initialTipo: 'CULTURA' }}
+                            entityLabel="Nova cultura"
                         />
 
                         <Text style={[styles.label, { color: textMutedColor }]}>Descrição (opcional)</Text>
@@ -175,7 +176,8 @@ export default function RecipeFormScreen() {
                             placeholderTextColor={isDark ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.3)"}
                             multiline
                             value={description}
-                            onChangeText={setDescription}
+                            onChangeText={(t) => setDescription(formatUpperInput(t))}
+                            autoCapitalize="characters"
                         />
                     </View>
 
@@ -209,10 +211,9 @@ export default function RecipeFormScreen() {
                                 placeholder="Insumo"
                                 icon="leaf-outline"
                                 style={{ flex: 2, marginBottom: 0 }}
-                                quickAddFields={[
-                                    { key: 'nome', label: 'Nome do Insumo', placeholder: 'Ex: Ureia NPK' },
-                                    { key: 'tipo', label: 'Tipo', placeholder: 'Ex: INSUMO', defaultValue: 'INSUMO' }
-                                ]}
+                                createRoute="Cadastro"
+                                createParams={{ initialTipo: 'INSUMO' }}
+                                entityLabel="Novo insumo"
                             />
                             <TextInput 
                                 style={[styles.input, { width: 70, marginBottom: 0, marginHorizontal: 8, height: 52, backgroundColor: inputBg, borderColor: inputBorder, color: textColor }]} 

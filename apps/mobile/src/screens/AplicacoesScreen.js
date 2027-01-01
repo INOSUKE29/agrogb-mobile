@@ -38,14 +38,41 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
 
     const loadData = useCallback(async () => {
         try {
-            const resT = await executeQuery('SELECT uuid, nome, area_ha as area_hectares FROM talhoes WHERE is_deleted = 0');
+            const seenT = new Set();
             const rowsT = [];
-            for (let i = 0; i < resT.rows.length; i++) rowsT.push(resT.rows.item(i));
+            try {
+                const resF = await executeQuery('SELECT uuid, nome, area as area_hectares FROM fields WHERE is_deleted = 0 ORDER BY nome ASC');
+                for (let i = 0; i < resF.rows.length; i++) {
+                    const f = resF.rows.item(i);
+                    const key = String(f.nome || '').trim().toUpperCase();
+                    if (key && !seenT.has(key)) {
+                        seenT.add(key);
+                        rowsT.push(f);
+                    }
+                }
+            } catch {
+                // Fallback para talhoes
+            }
+            try {
+                const resT = await executeQuery('SELECT uuid, nome, area_ha as area_hectares FROM talhoes WHERE is_deleted = 0 ORDER BY nome ASC');
+                for (let i = 0; i < resT.rows.length; i++) {
+                    const t = resT.rows.item(i);
+                    const key = String(t.nome || '').trim().toUpperCase();
+                    if (key && !seenT.has(key)) {
+                        seenT.add(key);
+                        rowsT.push(t);
+                    }
+                }
+            } catch {
+                // Ignora caso talhoes não exista
+            }
+            rowsT.sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
             setTalhoes(rowsT);
 
             const resH = await executeQuery(
-                `SELECT a.*, t.nome as talhao_nome 
+                `SELECT a.*, COALESCE(f.nome, t.nome, a.talhao_nome) as talhao_nome 
                  FROM aplicacoes a 
+                 LEFT JOIN fields f ON a.talhao_uuid = f.uuid 
                  LEFT JOIN talhoes t ON a.talhao_uuid = t.uuid 
                  WHERE a.is_deleted = 0 
                  ORDER BY a.data DESC LIMIT 10`
@@ -54,7 +81,7 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
             for (let i = 0; i < resH.rows.length; i++) rowsH.push(resH.rows.item(i));
             setHistory(rowsH);
 
-            const resP = await executeQuery('SELECT uuid, nome, preco_unitario FROM cadastro WHERE is_deleted = 0');
+            const resP = await executeQuery('SELECT id AS uuid, id, nome, 0 AS preco_unitario FROM v2_produtos WHERE is_deleted = 0 ORDER BY nome ASC');
             const rowsP = [];
             for (let i = 0; i < resP.rows.length; i++) rowsP.push(resP.rows.item(i));
             setProdutosCatalogo(rowsP);
@@ -76,9 +103,12 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
         try {
             const res = await ManejoService.registrarManejo(form);
             if (res.success) {
+                const statusInfo = res.foraDoPlano
+                    ? 'Marcada como FORA DO PLANO e enviada ao agrônomo para acompanhamento.'
+                    : 'Marcada como dentro do plano (recomendação) e enviada ao agrônomo.';
                 Alert.alert(
-                    'Sucesso',
-                    `Aplicação registrada. Liberado para colheita em: ${res.dataLibStr.split('-').reverse().join('/')}`
+                    res.foraDoPlano ? 'Aplicação registrada (fora do plano)' : 'Sucesso',
+                    `${statusInfo}\nLiberado para colheita em: ${res.dataLibStr.split('-').reverse().join('/')}`
                 );
                 setForm({
                     talhao_uuid: '',
@@ -120,6 +150,7 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
 
                 <AgroInput
                     label="Praga Alvo / Motivo"
+                    uppercase
                     placeholder="Ex: Ácaro, Preventivo..."
                     value={form.praga_alvo}
                     onChangeText={(t) => setForm({ ...form, praga_alvo: t })}
@@ -168,11 +199,18 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
                     description="As aplicações registradas aparecerão aqui com a data de liberação de colheita."
                 />
             ) : (
-                history.map((item) => (
-                    <AgroCard key={item.uuid} variant="amber" style={styles.histCard}>
+                history.map((item) => {
+                    const isOffPlan = Number(item.fora_do_plano) === 1 || String(item.praga_alvo || '').includes('FORA DO PLANO');
+                    const hasPlan = Boolean(item.recommendation_uuid);
+                    return (
+                    <AgroCard key={item.uuid} variant={isOffPlan ? 'amber' : 'accent'} style={styles.histCard}>
                         <View style={styles.histRow}>
                             <View style={styles.histIcon}>
-                                <Ionicons name="shield-checkmark-outline" size={20} color={AGRO_COLORS.amberDark} />
+                                <Ionicons
+                                    name={isOffPlan ? 'alert-circle-outline' : 'shield-checkmark-outline'}
+                                    size={20}
+                                    color={isOffPlan ? AGRO_COLORS.amberDark : AGRO_COLORS.primary}
+                                />
                             </View>
                             <View style={styles.flex}>
                                 <Text style={styles.histTalhao}>{item.talhao_nome || 'Talhão'}</Text>
@@ -180,14 +218,28 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
                                 <Text style={styles.histCarencia}>
                                     Carência: {item.carencia_dias} dias • Liberação:{' '}
                                     {(item.data_liberacao || '').split('-').reverse().join('/')}
+                                    {item.notificado_agronomo ? ' • Agrônomo avisado' : ''}
                                 </Text>
                             </View>
-                            <View style={styles.statusBadge}>
-                                <Text style={styles.statusText}>ATIVO</Text>
+                            <View
+                                style={[
+                                    styles.statusBadge,
+                                    { backgroundColor: isOffPlan ? AGRO_COLORS.amberBg : AGRO_COLORS.primarySoftBg },
+                                ]}
+                            >
+                                <Text
+                                    style={[
+                                        styles.statusText,
+                                        { color: isOffPlan ? AGRO_COLORS.amberDark : AGRO_COLORS.primaryDarkText },
+                                    ]}
+                                >
+                                    {isOffPlan ? 'FORA DO PLANO' : hasPlan ? 'NO PLANO' : 'ATIVO'}
+                                </Text>
                             </View>
                         </View>
                     </AgroCard>
-                ))
+                    );
+                })
             )}
 
             <Modal visible={modalTalhao} animationType="fade" transparent>

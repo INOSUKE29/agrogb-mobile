@@ -129,9 +129,7 @@ export default function EncomendasScreen() {
                     <AgroStateView
                         state="empty"
                         title="Sem encomendas neste filtro"
-                        description="Cadastre pedidos de entrega para acompanhar datas previstas e dar baixa na venda."
-                        actionLabel="Nova encomenda"
-                        onAction={() => navigation.navigate('NovaEncomenda')}
+                        description="Toque no botão + abaixo para cadastrar pedidos de entrega e acompanhar a baixa na venda."
                     />
                 ) : (
                     filteredData.map((item) => {

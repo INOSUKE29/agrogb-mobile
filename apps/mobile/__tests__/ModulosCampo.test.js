@@ -138,7 +138,7 @@ describe('Módulos de Campo (Etapa 4 — Domínios, RBAC, Biblioteca Offline-Fir
         });
 
         fireEvent.changeText(
-            getByPlaceholderText('Buscar produto, fabricante ou princípio ativo...'),
+            getByPlaceholderText('Buscar produto, cultura, praga ou doença...'),
             'aminoacidos'
         );
 

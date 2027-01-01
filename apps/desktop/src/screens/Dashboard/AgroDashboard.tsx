@@ -107,7 +107,7 @@ export default function AgroDashboard() {
                     .from('recommendations')
                     .select('*', { count: 'exact', head: true })
                     .eq('agronomist_id', user.id)
-                    .eq('status', 'APPROVED');
+                    .in('status', ['APPLIED', 'APPROVED']);
 
                 setKpis({
                     clientesAtivos: countClientes || 0,
@@ -132,16 +132,38 @@ export default function AgroDashboard() {
                 const { data: clientesData } = linkedClientIds.length > 0
                     ? await supabase
                         .from('profiles')
-                        .select('id, nome_completo, full_name, propriedade_nome')
+                        .select('id, nome_completo, full_name, propriedade_nome, cidade')
                         .in('id', linkedClientIds)
                         .limit(5)
                     : { data: [] };
+
+                const { data: farmsData } = linkedClientIds.length > 0
+                    ? await supabase
+                        .from('farms')
+                        .select('owner_id, nome, cidade, city, estado, state')
+                        .in('owner_id', linkedClientIds)
+                    : { data: [] };
+
+                const farmByOwner = new Map<string, { nome?: string | null; cidade?: string | null; city?: string | null; estado?: string | null; state?: string | null }>();
+                (farmsData || []).forEach((f: { owner_id: string; nome?: string | null; cidade?: string | null; city?: string | null; estado?: string | null; state?: string | null }) => {
+                    if (f.owner_id && !farmByOwner.has(f.owner_id)) {
+                        farmByOwner.set(f.owner_id, f);
+                    }
+                });
 
                 if (clientesData && clientesData.length > 0) {
                     const alertas: AlertaFazenda[] = [];
                     for (const cli of clientesData) {
                         try {
-                            const clima = await WeatherService.fetchHyperlocalWeather(0, 0); // Coordenadas mockadas localmente pelo serviço
+                            const farm = farmByOwner.get(cli.id);
+                            const cidade = farm?.cidade || farm?.city || cli.cidade || null;
+                            const estado = farm?.estado || farm?.state || null;
+                            const coords = await WeatherService.geocodeCity(cidade, estado);
+                            if (!coords) continue;
+
+                            const clima = await WeatherService.fetchHyperlocalWeather(coords.lat, coords.lon);
+                            if (!clima) continue;
+
                             const recs = WeatherService.gerarRecomendacoesAgro(clima);
                             const recsAlerta = recs.filter(r => ['AVISO', 'ALERTA', 'CRITICO', 'PERIGO_GEADA'].includes(r.tipo));
                             
@@ -149,7 +171,7 @@ export default function AgroDashboard() {
                                 recsAlerta.forEach((rec, idx) => {
                                     alertas.push({
                                         id: `${cli.id}-${idx}`,
-                                        cliente: cli.propriedade_nome || 'Fazenda Não Nomeada',
+                                        cliente: farm?.nome || cli.propriedade_nome || 'Fazenda Não Nomeada',
                                         produtor: cli.nome_completo || cli.full_name || 'Produtor',
                                         problema: rec.mensagem,
                                         criticidade: rec.tipo === 'CRITICO' || rec.tipo === 'PERIGO_GEADA' ? 'critica' : rec.tipo === 'ALERTA' ? 'alta' : 'media',
@@ -206,7 +228,16 @@ export default function AgroDashboard() {
                         cliente: r.profiles?.nome || 'Cliente Desconhecido',
                         cultura: 'Geral', // Será ajustado quando houver link com cultura
                         data: new Date(r.created_at).toLocaleDateString('pt-BR'),
-                        status: r.status === 'APPROVED' ? 'Aprovada' : r.status === 'PENDING' ? 'Pendente' : r.status
+                        status:
+                            r.status === 'APPLIED'
+                                ? 'Aplicada'
+                                : r.status === 'APPROVED'
+                                    ? 'Aprovada'
+                                    : r.status === 'PENDING'
+                                        ? 'Pendente'
+                                        : r.status === 'CANCELLED'
+                                            ? 'Recusada'
+                                            : r.status
                     })));
                 } else {
                     setUltimasRecomendacoes([]);

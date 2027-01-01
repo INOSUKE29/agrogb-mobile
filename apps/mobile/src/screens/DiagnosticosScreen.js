@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { executeQuery } from '../database/database';
 import { resolvePrivateMediaUri } from '../services/privateMedia';
+import { formatMonitoramentoDisplay } from '../utils/monitoramentoFormat';
 import {
     BaseInternalScreen,
     AgroCard,
@@ -77,10 +78,19 @@ export default function DiagnosticosScreen() {
                     contentContainerStyle={styles.listContent}
                     showsVerticalScrollIndicator={false}
                     renderItem={({ item }) => {
+                        const formatted = formatMonitoramentoDisplay(item);
                         const isTecnico = item.nivel_confianca === 'TECNICO';
                         const isOffline = item.sync_status === 0;
+                        const badgeLabel = formatted.isHarvestMirror
+                            ? 'COLHEITA'
+                            : isTecnico
+                                ? 'LAUDO TÉCNICO'
+                                : 'EM ANÁLISE';
+                        const badgeColor = formatted.isHarvestMirror || isTecnico
+                            ? AGRO_COLORS.primary
+                            : AGRO_COLORS.amberDark;
                         return (
-                            <AgroCard variant={isTecnico ? 'accent' : 'amber'} style={styles.itemCard}>
+                            <AgroCard variant={formatted.isHarvestMirror || isTecnico ? 'accent' : 'amber'} style={styles.itemCard}>
                                 <View style={styles.cardHeader}>
                                     <Text style={styles.dateText}>{formatDate(item.criado_em)}</Text>
                                     <View style={[styles.syncBadge, isOffline ? styles.badgeOffline : styles.badgeOnline]}>
@@ -105,27 +115,27 @@ export default function DiagnosticosScreen() {
                                         <Image source={{ uri: item.imagem_capa }} style={styles.thumbnail} />
                                     ) : (
                                         <View style={styles.thumbnailPlaceholder}>
-                                            <Ionicons name="image-outline" size={24} color={AGRO_COLORS.textMuted} />
+                                            <Ionicons name={formatted.isHarvestMirror ? 'leaf-outline' : 'image-outline'} size={24} color={AGRO_COLORS.textMuted} />
                                         </View>
                                     )}
 
                                     <View style={styles.cardInfo}>
                                         <Text style={styles.obsText} numberOfLines={2}>
-                                            {item.observacao_usuario || 'Sem descrição inserida.'}
+                                            {formatted.description || 'Sem descrição inserida.'}
                                         </Text>
-                                        <View style={[styles.trustBadge, !isTecnico && styles.trustPending]}>
+                                        <View style={[styles.trustBadge, !(formatted.isHarvestMirror || isTecnico) && styles.trustPending]}>
                                             <Ionicons
-                                                name={isTecnico ? 'shield-checkmark' : 'alert-circle'}
+                                                name={formatted.isHarvestMirror ? 'leaf' : isTecnico ? 'shield-checkmark' : 'alert-circle'}
                                                 size={12}
-                                                color={isTecnico ? AGRO_COLORS.primary : AGRO_COLORS.amberDark}
+                                                color={badgeColor}
                                             />
                                             <Text
                                                 style={[
                                                     styles.trustTxt,
-                                                    { color: isTecnico ? AGRO_COLORS.primary : AGRO_COLORS.amberDark },
+                                                    { color: badgeColor },
                                                 ]}
                                             >
-                                                {isTecnico ? 'LAUDO TÉCNICO' : 'EM ANÁLISE'}
+                                                {badgeLabel}
                                             </Text>
                                         </View>
                                     </View>
@@ -137,9 +147,7 @@ export default function DiagnosticosScreen() {
                         <AgroStateView
                             state="empty"
                             title="Nenhum diagnóstico registrado"
-                            description="Capture ocorrências no campo com foto e descrição para análise técnica."
-                            actionLabel="Novo diagnóstico"
-                            onAction={() => navigation.navigate('DiagnosticoForm')}
+                            description="Toque no botão de câmera abaixo para capturar ocorrências no campo e gerar análise técnica."
                         />
                     }
                 />

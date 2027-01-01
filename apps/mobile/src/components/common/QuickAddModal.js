@@ -3,6 +3,7 @@ import { StyleSheet, View, Text, Modal, TouchableOpacity, TextInput, ActivityInd
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../theme/ThemeContext';
 import { AgroButton } from '../../design-system/components/AgroButton';
+import { formatUpperInput } from '../../utils/formStandard';
 
 export default function QuickAddModal({
     visible,
@@ -54,10 +55,10 @@ export default function QuickAddModal({
                             placeholder={placeholder}
                             placeholderTextColor={colors.placeholder}
                             value={name}
-                            onChangeText={setName}
+                            onChangeText={(t) => setName(formatUpperInput(t))}
                             autoFocus
                             editable={!loading}
-                            autoCapitalize="words"
+                            autoCapitalize="characters"
                         />
                     </View>
 
@@ -70,7 +71,7 @@ export default function QuickAddModal({
                                     placeholder="Ex: FERTILIZANTE, INSUMO..."
                                     placeholderTextColor={colors.placeholder}
                                     value={category}
-                                    onChangeText={setCategory}
+                                    onChangeText={(t) => setCategory(formatUpperInput(t))}
                                     editable={!loading}
                                     autoCapitalize="characters"
                                 />

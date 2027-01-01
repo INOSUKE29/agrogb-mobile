@@ -1,3 +1,8 @@
+/**
+ * @deprecated Tela legada/não montada em App.js (mantida apenas para compatibilidade de testes legados).
+ * O fluxo ativo de criação de recomendação é `src/screens/agronomist/CreateRecommendationScreen.js`
+ * (que não lê a tabela legada `cadastro`).
+ */
 import React, { useState, useEffect, useMemo } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity, TextInput, Alert, Share, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -50,7 +55,7 @@ export default function CreateRecommendationScreen({ navigation }) {
 
     const loadProducts = async () => {
         try {
-            const res = await executeQuery("SELECT nome FROM cadastro WHERE is_deleted = 0 AND (tipo = 'INSUMO' OR estocavel = 1)");
+            const res = await executeQuery('SELECT nome FROM v2_produtos WHERE is_deleted = 0 ORDER BY nome ASC');
             const dbProducts = [];
             for (let i = 0; i < res.rows.length; i++) {
                 if (res.rows.item(i).nome) dbProducts.push(res.rows.item(i).nome.toUpperCase());

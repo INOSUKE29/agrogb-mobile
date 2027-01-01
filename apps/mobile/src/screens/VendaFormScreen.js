@@ -147,6 +147,7 @@ export default function VendaFormScreen({ navigation }) {
 
                 <AgroInput
                     label="Observações / Condições de Pagamento"
+                    uppercase
                     placeholder="Ex: Pagamento 30/60 dias"
                     value={observacao}
                     onChangeText={setObservacao}

@@ -131,9 +131,7 @@ export default function IrrigacaoScreen({ navigation }) {
                         <AgroStateView
                             state="empty"
                             title="Nenhum turno registrado"
-                            description="Registre os turnos de irrigação por talhão para acompanhar duração e consumo hídrico."
-                            actionLabel="Novo turno"
-                            onAction={() => setModalVisible(true)}
+                            description="Toque no botão + abaixo para registrar os turnos de irrigação por talhão."
                         />
                     }
                 />

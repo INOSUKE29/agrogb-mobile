@@ -28,11 +28,25 @@ export default function AgronomistRecommendationsScreen({ route, navigation }) {
             const mapped = (data || []).map(r => ({
                 id: r.id.substring(0,6),
                 full_id: r.id,
-                status: r.status === 'PENDING' ? 'Pendente' : r.status === 'APPROVED' ? 'Aprovada' : r.status === 'DRAFT' ? 'Rascunho' : 'Rejeitada',
+                status:
+                    r.status === 'PENDING'
+                        ? 'Pendente'
+                        : r.status === 'APPLIED'
+                            ? 'Aplicada'
+                            : r.status === 'APPROVED'
+                                ? 'Aprovada'
+                                : r.status === 'DRAFT'
+                                    ? 'Rascunho'
+                                    : 'Rejeitada',
                 farm: clientName,
                 culture: r.title,
                 date: new Date(r.created_at).toLocaleDateString('pt-BR'),
-                type: r.status === 'DRAFT' ? 'Rascunhos' : r.status === 'APPROVED' ? 'Aprovadas' : 'Enviadas',
+                type:
+                    r.status === 'DRAFT'
+                        ? 'Rascunhos'
+                        : r.status === 'APPROVED' || r.status === 'APPLIED'
+                            ? 'Aprovadas'
+                            : 'Enviadas',
                 raw: r
             }));
             setRecommendations(mapped);
@@ -46,6 +60,7 @@ export default function AgronomistRecommendationsScreen({ route, navigation }) {
     const getStatusStyle = (status) => {
         switch(status) {
             case 'Pendente': return { color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.15)' };
+            case 'Aplicada':
             case 'Aprovada': return { color: '#10B981', bg: 'rgba(16, 185, 129, 0.15)' };
             case 'Rejeitada': return { color: '#EF4444', bg: 'rgba(239, 68, 68, 0.15)' };
             default: return { color: '#94A3B8', bg: '#1F2937' };

@@ -26,10 +26,18 @@ const formatRoleLabel = (rawRole, rawNivel) => {
 export default function ProfileScreen({ navigation }) {
     const AGRO_COLORS = useAgroColors();
     const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
-    const { user: authUser, role: authRole, logout } = useAuth();
+    const {
+        user: authUser,
+        role: authRole,
+        activeMode,
+        canSwitchMode = false,
+        switchMode,
+        logout,
+    } = useAuth();
     const [loading, setLoading] = useState(true);
     const [isEditing, setIsEditing] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [switchingMode, setSwitchingMode] = useState(false);
 
     const [user, setUser] = useState({
         id: null,
@@ -198,6 +206,37 @@ export default function ProfileScreen({ navigation }) {
         }
     };
 
+    const roleDisplayLabel = formatRoleLabel(authRole, user.nivel);
+    const isAdmin = roleDisplayLabel === 'Administrador';
+    const isAgronomoActive = String(activeMode || '').toUpperCase() === 'AGRONOMO';
+    const showModeSwitcher = isAdmin || Boolean(canSwitchMode);
+
+    const handleSwitchMode = async () => {
+        if (isAdmin) {
+            navigation.navigate('AdminSelector');
+            return;
+        }
+        if (!canSwitchMode || typeof switchMode !== 'function') return;
+        const target = activeMode === 'AGRONOMO' ? 'PRODUTOR' : 'AGRONOMO';
+        setSwitchingMode(true);
+        try {
+            await switchMode(target);
+            if (typeof navigation?.reset === 'function') {
+                navigation.reset({
+                    index: 0,
+                    routes: [{ name: 'Dashboard' }],
+                });
+            }
+        } catch (e) {
+            Alert.alert(
+                'Alternância de Modo',
+                e?.message || 'Não foi possível alternar o modo de acesso agora.'
+            );
+        } finally {
+            setSwitchingMode(false);
+        }
+    };
+
     const handleLogout = async () => {
         Alert.alert('Sair', 'Deseja realmente sair da conta?', [
             { text: 'Cancelar', style: 'cancel' },
@@ -210,9 +249,6 @@ export default function ProfileScreen({ navigation }) {
             },
         ]);
     };
-
-    const roleDisplayLabel = formatRoleLabel(authRole, user.nivel);
-    const isAdmin = roleDisplayLabel === 'Administrador';
 
     return (
         <BaseInternalScreen
@@ -265,6 +301,37 @@ export default function ProfileScreen({ navigation }) {
                     <Text style={styles.levelText}>{roleDisplayLabel.toUpperCase()}</Text>
                 </View>
             </AgroCard>
+
+            {/* MODO DE ACESSO (PERFIL DUPLO / ADM) */}
+            {showModeSwitcher && (
+                <AgroCard style={styles.infoCard}>
+                    <View style={styles.sectionHeader}>
+                        <Text style={styles.sectionTitle}>MODO DE ACESSO</Text>
+                        <Ionicons name="swap-horizontal-outline" size={18} color={AGRO_COLORS.primary} />
+                    </View>
+                    <Text style={styles.modeHelperText}>
+                        {isAdmin
+                            ? 'Sua conta administradora pode alternar entre as áreas de Agricultor e Agrônomo no celular.'
+                            : `Você está acessando como ${isAgronomoActive ? 'Agrônomo' : 'Agricultor'}. Alterne quando precisar usar a outra área.`}
+                    </Text>
+                    <AgroButton
+                        title={
+                            isAdmin
+                                ? 'Escolher Seção (Agricultor / Agrônomo)'
+                                : switchingMode
+                                    ? 'Alternando modo...'
+                                    : isAgronomoActive
+                                        ? 'Trocar para Agricultor'
+                                        : 'Trocar para Agrônomo'
+                        }
+                        variant="secondary"
+                        icon="swap-horizontal-outline"
+                        onPress={handleSwitchMode}
+                        loading={switchingMode}
+                        disabled={switchingMode}
+                    />
+                </AgroCard>
+            )}
 
             {/* DADOS DA CONTA */}
             <AgroCard style={styles.infoCard}>
@@ -467,6 +534,12 @@ const createStyles = (AGRO_COLORS) => StyleSheet.create({
     },
     infoCard: {
         gap: 4,
+    },
+    modeHelperText: {
+        fontSize: 13,
+        lineHeight: 19,
+        color: AGRO_COLORS.textSecondary,
+        marginBottom: 12,
     },
     editForm: {
         gap: 14,

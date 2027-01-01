@@ -1,4 +1,4 @@
-import { executeQuery } from '../../../database/database';
+import { executeQuery, insertCadastro } from '../../../database/database';
 import { supabase } from '../../../services/supabaseClient';
 import { v4 as uuidv4 } from 'uuid';
 import EstoqueService from '../../../services/EstoqueService';
@@ -17,35 +17,29 @@ export const InventoryService = {
         
         const record = {
             uuid,
+            id: uuid,
             nome: data.nome.toUpperCase(),
             unidade: data.unidade || 'UNI',
+            unidade_medida: data.unidade || 'UNI',
             tipo: data.tipo || 'INSUMO',
+            categoria: data.tipo || 'INSUMO',
             last_updated: timestamp,
-            sync_status: 0
+            sync_status: 0,
         };
 
-        // Salva Local
-        await executeQuery(
-            `INSERT INTO cadastro (uuid, nome, unidade, tipo, last_updated, sync_status) VALUES (?, ?, ?, ?, ?, ?)`,
-            [record.uuid, record.nome, record.unidade, record.tipo, record.last_updated, record.sync_status]
-        );
-
-        // Tenta sincronizar se houver rede (fundo)
-        // Sincronização em background otimizada (Non-blocking)
-        supabase.from('cadastro').insert([{
-            uuid: uuid,
+        // Salva na fonte canônica local (v2_produtos) e agenda sync outbox
+        await insertCadastro({
+            uuid: record.uuid,
             nome: record.nome,
-            unidade: record.unidade,
-            tipo: record.tipo
-        }]).then(({ error }) => {
-            if (error && __DEV__) console.warn('[InventorySync] Falha silenciosa:', error.message);
+            unidade_medida: record.unidade_medida,
+            categoria: record.categoria,
         });
 
         return record;
     },
 
     getAll: async () => {
-        const res = await executeQuery('SELECT * FROM cadastro ORDER BY nome ASC');
+        const res = await executeQuery('SELECT id AS uuid, * FROM v2_produtos WHERE is_deleted = 0 ORDER BY nome ASC');
         const rows = [];
         for (let i = 0; i < res.rows.length; i++) rows.push(res.rows.item(i));
         return rows;
