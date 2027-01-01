@@ -78,6 +78,7 @@ const createScreenMock = (testID, label) => {
     };
 };
 
+jest.mock('../src/screens/WelcomeScreen', () => createScreenMock('screen-welcome', 'WELCOME_SCREEN'));
 jest.mock('../src/screens/LoginScreen', () => createScreenMock('screen-login', 'LOGIN_SCREEN'));
 jest.mock('../src/screens/RegisterScreen', () => createScreenMock('screen-register', 'REGISTER'));
 jest.mock('../src/screens/ForgotPasswordScreen', () => createScreenMock('screen-forgot', 'FORGOT'));
@@ -261,7 +262,7 @@ describe('Fluxo de Entrada Completo (AuthContext + RootNavigator + Biometria)', 
         ).toBe('sb-outroproj-auth-token');
     });
 
-    it('redireciona usuário não autenticado para Login', async () => {
+    it('redireciona usuário não autenticado para Welcome', async () => {
         const { getByTestId } = render(
             <AuthProvider>
                 <RootNavigator />
@@ -269,7 +270,7 @@ describe('Fluxo de Entrada Completo (AuthContext + RootNavigator + Biometria)', 
         );
 
         await waitFor(() => {
-            expect(getByTestId('screen-login')).toBeTruthy();
+            expect(getByTestId('screen-welcome')).toBeTruthy();
         });
     });
 
@@ -354,7 +355,7 @@ describe('Fluxo de Entrada Completo (AuthContext + RootNavigator + Biometria)', 
         expect(mockGetSession).toHaveBeenCalledTimes(1);
     });
 
-    it('garante limpeza de AsyncStorage e biometria no logout e retorna para Login', async () => {
+    it('garante limpeza de AsyncStorage e biometria no logout e retorna para Welcome', async () => {
         mockGetSession.mockResolvedValueOnce({
             data: { session: buildSession('AGRICULTOR') },
         });
@@ -374,7 +375,7 @@ describe('Fluxo de Entrada Completo (AuthContext + RootNavigator + Biometria)', 
         });
 
         await waitFor(() => {
-            expect(getByTestId('screen-login')).toBeTruthy();
+            expect(getByTestId('screen-welcome')).toBeTruthy();
         });
 
         expect(AsyncStorage.removeItem).toHaveBeenCalledWith('user_session');
@@ -395,7 +396,7 @@ describe('Fluxo de Entrada Completo (AuthContext + RootNavigator + Biometria)', 
         );
 
         await waitFor(() => {
-            expect(expiredRender.getByTestId('screen-login')).toBeTruthy();
+            expect(expiredRender.getByTestId('screen-welcome')).toBeTruthy();
         });
         expect(SecureStoreAdapter.getItem).toHaveBeenCalledWith('sb-projteste123-auth-token');
         expiredRender.unmount();

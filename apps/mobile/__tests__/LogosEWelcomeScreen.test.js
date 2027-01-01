@@ -1,7 +1,7 @@
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
-import { render, fireEvent } from '@testing-library/react-native';
+import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import WelcomeScreen from '../src/screens/WelcomeScreen';
 import { ThemeProvider } from '../src/theme/ThemeContext';
 
@@ -14,7 +14,7 @@ const MOBILE_ROOT = path.resolve(__dirname, '..');
 const readMobile = (rel) => fs.readFileSync(path.join(MOBILE_ROOT, rel), 'utf8');
 
 describe('Logos Oficiais e Tela Welcome (1ª Tela)', () => {
-    it('renderiza WelcomeScreen com logo completa e navega para Login e Register', () => {
+    it('renderiza WelcomeScreen com logo completa e navega para Login e Register', async () => {
         const navigation = { navigate: jest.fn() };
         const { getByTestId, getByText } = render(
             <ThemeProvider>
@@ -22,7 +22,9 @@ describe('Logos Oficiais e Tela Welcome (1ª Tela)', () => {
             </ThemeProvider>
         );
 
-        expect(getByTestId('welcome-official-logo')).toBeTruthy();
+        await waitFor(() => {
+            expect(getByTestId('welcome-official-logo')).toBeTruthy();
+        });
         expect(getByText('Sua propriedade\nna palma da mão')).toBeTruthy();
         expect(getByText('Acessar minha conta')).toBeTruthy();
         expect(getByText('Criar nova conta')).toBeTruthy();
