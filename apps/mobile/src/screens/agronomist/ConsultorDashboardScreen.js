@@ -151,7 +151,7 @@ export default function ConsultorDashboardScreen() {
             <AgroCard style={styles.listCard}>
                 <View style={styles.sectionHeader}>
                     <Text style={styles.sectionTitle}>PRÓXIMAS VISITAS TÉCNICAS</Text>
-                    <TouchableOpacity onPress={() => navigation.navigate('TaskForm')}>
+                    <TouchableOpacity onPress={() => navigation.navigate('ScheduleVisitForm')}>
                         <Text style={styles.sectionLink}>+ Agendar</Text>
                     </TouchableOpacity>
                 </View>

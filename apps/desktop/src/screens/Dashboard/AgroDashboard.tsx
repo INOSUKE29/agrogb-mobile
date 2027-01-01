@@ -320,7 +320,11 @@ export default function AgroDashboard() {
             {/* LINHA 1: KPIS (Grid 4 colunas) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
                 
-                <div className="premium-card p-6 flex items-start justify-between group">
+                <button
+                    type="button"
+                    onClick={() => navigate('/dashboard/agronomo/clientes')}
+                    className="premium-card p-6 flex items-start justify-between group text-left cursor-pointer"
+                >
                     <div className="flex flex-col">
                         <span className="text-[var(--color-muted)] font-bold text-xs uppercase tracking-wider mb-2">Clientes Ativos</span>
                         <span className="text-3xl font-black text-white">{loading ? '...' : kpis.clientesAtivos}</span>
@@ -331,9 +335,13 @@ export default function AgroDashboard() {
                     <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center border border-blue-500/20 group-hover:scale-110 transition-transform">
                         <Users className="w-6 h-6 text-blue-400" />
                     </div>
-                </div>
+                </button>
 
-                <div className="premium-card p-6 flex items-start justify-between group">
+                <button
+                    type="button"
+                    onClick={() => navigate('/dashboard/agronomo/visitas')}
+                    className="premium-card p-6 flex items-start justify-between group text-left cursor-pointer"
+                >
                     <div className="flex flex-col">
                         <span className="text-[var(--color-muted)] font-bold text-xs uppercase tracking-wider mb-2">Visitas (Semana)</span>
                         <span className="text-3xl font-black text-white">{loading ? '...' : kpis.visitasSemana}</span>
@@ -344,9 +352,13 @@ export default function AgroDashboard() {
                     <div className="w-12 h-12 rounded-full bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20 group-hover:scale-110 transition-transform">
                         <CalendarCheck className="w-6 h-6 text-indigo-400" />
                     </div>
-                </div>
+                </button>
 
-                <div className="premium-card p-6 flex items-start justify-between group ring-1 ring-red-500/30">
+                <button
+                    type="button"
+                    onClick={() => navigate('/dashboard/agronomo/recomendacoes')}
+                    className="premium-card p-6 flex items-start justify-between group ring-1 ring-red-500/30 text-left cursor-pointer"
+                >
                     <div className="flex flex-col">
                         <span className="text-[var(--color-muted)] font-bold text-xs uppercase tracking-wider mb-2">Prescrições Pendentes</span>
                         <span className="text-3xl font-black text-red-400">{loading ? '...' : kpis.recomendacoesPendentes}</span>
@@ -357,9 +369,13 @@ export default function AgroDashboard() {
                     <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center border border-red-500/20 group-hover:scale-110 transition-transform animate-pulse">
                         <AlertTriangle className="w-6 h-6 text-red-400" />
                     </div>
-                </div>
+                </button>
 
-                <div className="premium-card p-6 flex items-start justify-between group">
+                <button
+                    type="button"
+                    onClick={() => navigate('/dashboard/agronomo/recomendacoes')}
+                    className="premium-card p-6 flex items-start justify-between group text-left cursor-pointer"
+                >
                     <div className="flex flex-col">
                         <span className="text-[var(--color-muted)] font-bold text-xs uppercase tracking-wider mb-2">Prescrições Emitidas</span>
                         <span className="text-3xl font-black text-white">{loading ? '...' : kpis.recomendacoesAprovadas}</span>
@@ -370,7 +386,7 @@ export default function AgroDashboard() {
                     <div className="w-12 h-12 rounded-full bg-green-500/10 flex items-center justify-center border border-green-500/20 group-hover:scale-110 transition-transform">
                         <FileText className="w-6 h-6 text-green-400" />
                     </div>
-                </div>
+                </button>
 
             </div>
 

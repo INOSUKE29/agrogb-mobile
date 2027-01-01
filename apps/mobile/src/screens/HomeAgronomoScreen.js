@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import SidebarAgronomo from '../components/SidebarAgronomo';
 import { useTheme } from '../theme/ThemeContext';
+import { useAgroColors } from '../design-system';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { useAuth } from '../context/AuthContext';
 import { SyncWorker } from '../services/SyncWorker';
@@ -15,27 +16,30 @@ const { width } = Dimensions.get('window');
 
 const AGRONOMO_ATALHOS = [
     { id: "clientes", label: "Clientes", icon: "people-outline", screen: "AgronomistClients", color: "#3B82F6" },
-    { id: "propriedades", label: "Propriedades", icon: "home-outline", screen: "Propriedades", color: "#10B981" },
-    { id: "culturas", label: "Culturas", icon: "leaf-outline", screen: "Culturas", color: "#8B5CF6" },
+    { id: "visitas", label: "Visitas", icon: "calendar-outline", screen: "Visitas", color: "#F59E0B" },
+    { id: "caderno", label: "Caderno", icon: "book-outline", screen: "AgronomistCaderno", color: "#10B981" },
+    { id: "talhoes", label: "Talhões", icon: "map-outline", screen: "TalhoesAgronomo", color: "#0D9488" },
     { id: "monitoramento", label: "Monitoramento", icon: "camera-outline", screen: "Monitoramento", color: "#EC4899" },
-    { id: "diagnostico", label: "Diagnóstico", icon: "medkit-outline", screen: "Diagnosticos", color: "#F59E0B" },
-    { id: "prescricoes", label: "Prescrições", icon: "receipt-outline", screen: "Receitas", color: "#059669" },
-    { id: "biblioteca", label: "Biblioteca", icon: "library-outline", screen: "BibliotecaGlobal", color: "#6366F1" }
+    { id: "diagnostico", label: "Diagnóstico", icon: "medkit-outline", screen: "Diagnosticos", color: "#D97706" },
+    { id: "prescricoes", label: "Prescrições", icon: "receipt-outline", screen: "AgronomistRecommendations", color: "#059669" },
+    { id: "biblioteca", label: "Biblioteca", icon: "library-outline", screen: "BibliotecaGlobal", color: "#6366F1" },
+    { id: "indicadores", label: "Indicadores", icon: "stats-chart-outline", screen: "ConsultorDashboard", color: "#0284C7" }
 ];
 
 export default function HomeAgronomoScreen({ navigation }) {
     const { theme } = useTheme();
+    const AGRO_COLORS = useAgroColors();
     const { user, role } = useAuth();
     const { data: dashboardData } = useDashboardData();
     const THEME = {
-        bg: theme?.colors?.bg ?? '#091829',
-        headerBg: theme?.colors?.headerBg ?? ['#0D8C39', '#18B34A'],
-        cardBg: theme?.colors?.card ?? '#FFFFFF',
-        textMain: theme?.colors?.text ?? '#1F2937',
-        textSub: theme?.colors?.textMuted ?? '#6B7280',
-        primary: theme?.colors?.primary ?? '#059669',
-        accent: theme?.colors?.accent ?? '#10B981',
-        alert: theme?.colors?.warning ?? '#F59E0B'
+        bg: AGRO_COLORS.bg,
+        headerBg: theme?.colors?.headerBg ?? ['#15803D', '#166534'],
+        cardBg: AGRO_COLORS.surface,
+        textMain: AGRO_COLORS.textPrimary,
+        textSub: AGRO_COLORS.textSecondary,
+        border: AGRO_COLORS.border,
+        surfaceMuted: AGRO_COLORS.surfaceMuted,
+        primary: AGRO_COLORS.primary,
     };
 
     const [stats, setStats] = useState({
@@ -100,7 +104,7 @@ export default function HomeAgronomoScreen({ navigation }) {
                         </TouchableOpacity>
                     </View>
                     <View style={{ marginTop: 10, width: '100%', flexDirection: 'row', alignItems: 'center' }}>
-                        <WeatherWidget compact={true} customLocation="Fazenda Vale Verde" />
+                        <WeatherWidget compact={true} />
                     </View>
                 </View>
 
@@ -110,42 +114,58 @@ export default function HomeAgronomoScreen({ navigation }) {
                 {isReady ? (
                     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
 
-                        <View style={styles.dashPanel}>
-                            <Text style={styles.panelTitle}>ACOMPANHAMENTO TÉCNICO</Text>
+                        <View style={[styles.dashPanel, { backgroundColor: THEME.cardBg, borderColor: THEME.border }]}>
+                            <Text style={[styles.panelTitle, { color: THEME.textSub }]}>ACOMPANHAMENTO TÉCNICO</Text>
                             
-                            <TouchableOpacity style={styles.listItem}>
-                                <View style={styles.listIcon}><Ionicons name="people" size={20} color="#3B82F6" /></View>
+                            <TouchableOpacity
+                                style={[styles.listItem, { backgroundColor: THEME.surfaceMuted }]}
+                                activeOpacity={0.75}
+                                onPress={() => navigation.navigate('AgronomistClients')}
+                            >
+                                <View style={[styles.listIcon, { backgroundColor: 'rgba(59,130,246,0.14)' }]}><Ionicons name="people" size={20} color="#3B82F6" /></View>
                                 <View style={{ flex: 1 }}>
-                                    <Text style={styles.listTitle}>Clientes para acompanhar</Text>
-                                    <Text style={styles.listSub}>{stats.clientesCount} clientes ativos</Text>
+                                    <Text style={[styles.listTitle, { color: THEME.textMain }]}>Clientes para acompanhar</Text>
+                                    <Text style={[styles.listSub, { color: THEME.textSub }]}>
+                                        {stats.clientesCount > 0
+                                            ? `${stats.clientesCount} ${stats.clientesCount === 1 ? 'cliente ativo' : 'clientes ativos'}`
+                                            : 'Nenhum cliente vinculado'}
+                                    </Text>
                                 </View>
-                                <Ionicons name="chevron-forward" size={16} color="#6B7280" />
+                                <Ionicons name="chevron-forward" size={16} color={THEME.textSub} />
                             </TouchableOpacity>
                             
-                            <TouchableOpacity style={styles.listItem}>
-                                <View style={styles.listIcon}><Ionicons name="warning" size={20} color="#F59E0B" /></View>
+                            <TouchableOpacity
+                                style={[styles.listItem, { backgroundColor: THEME.surfaceMuted }]}
+                                activeOpacity={0.75}
+                                onPress={() => navigation.navigate('NotificacoesAlertas')}
+                            >
+                                <View style={[styles.listIcon, { backgroundColor: 'rgba(245,158,11,0.14)' }]}><Ionicons name="warning" size={20} color="#F59E0B" /></View>
                                 <View style={{ flex: 1 }}>
-                                    <Text style={styles.listTitle}>Alertas de Lavoura</Text>
-                                    <Text style={styles.listSub}>
+                                    <Text style={[styles.listTitle, { color: THEME.textMain }]}>Alertas de Lavoura</Text>
+                                    <Text style={[styles.listSub, { color: THEME.textSub }]}>
                                         {stats.alertasPendentes > 0
                                             ? `${stats.alertasPendentes} ${stats.alertasPendentes === 1 ? 'ocorrência' : 'ocorrências'}`
                                             : 'Tudo em dia'}
                                     </Text>
                                 </View>
-                                <Ionicons name="chevron-forward" size={16} color="#6B7280" />
+                                <Ionicons name="chevron-forward" size={16} color={THEME.textSub} />
                             </TouchableOpacity>
 
-                            <TouchableOpacity style={styles.listItem}>
-                                <View style={styles.listIcon}><Ionicons name="receipt" size={20} color="#10B981" /></View>
+                            <TouchableOpacity
+                                style={[styles.listItem, { backgroundColor: THEME.surfaceMuted }]}
+                                activeOpacity={0.75}
+                                onPress={() => navigation.navigate('AgronomistRecommendations')}
+                            >
+                                <View style={[styles.listIcon, { backgroundColor: 'rgba(16,185,129,0.14)' }]}><Ionicons name="receipt" size={20} color="#10B981" /></View>
                                 <View style={{ flex: 1 }}>
-                                    <Text style={styles.listTitle}>Recomendações Pendentes</Text>
-                                    <Text style={styles.listSub}>
+                                    <Text style={[styles.listTitle, { color: THEME.textMain }]}>Recomendações Pendentes</Text>
+                                    <Text style={[styles.listSub, { color: THEME.textSub }]}>
                                         {stats.recomendacoesPendentes > 0
                                             ? `${stats.recomendacoesPendentes} aguardando envio`
                                             : 'Tudo em dia'}
                                     </Text>
                                 </View>
-                                <Ionicons name="chevron-forward" size={16} color="#6B7280" />
+                                <Ionicons name="chevron-forward" size={16} color={THEME.textSub} />
                             </TouchableOpacity>
                         </View>
 
@@ -154,14 +174,14 @@ export default function HomeAgronomoScreen({ navigation }) {
                             {AGRONOMO_ATALHOS.map((item) => (
                                 <TouchableOpacity
                                     key={item.id}
-                                    style={[styles.card, { width: cardWidth, height: 110, backgroundColor: theme?.colors?.cardMenu || '#152235' }]}
+                                    style={[styles.card, { width: cardWidth, height: 110, backgroundColor: THEME.cardBg, borderColor: THEME.border }]}
                                     onPress={() => navigation.navigate(item.screen)}
                                     activeOpacity={0.7}
                                 >
-                                    <View style={[styles.iconCirclePremium, { backgroundColor: 'rgba(255,255,255,0.05)' }]}>
-                                        <Ionicons name={item.icon} size={28} color={item.color || '#10B981'} />
+                                    <View style={[styles.iconCirclePremium, { backgroundColor: THEME.surfaceMuted }]}>
+                                        <Ionicons name={item.icon} size={28} color={item.color || THEME.primary} />
                                     </View>
-                                    <Text style={[styles.cardTitle, { color: '#FFF' }]} numberOfLines={1}>{item.label}</Text>
+                                    <Text style={[styles.cardTitle, { color: THEME.textMain }]} numberOfLines={1}>{item.label}</Text>
                                 </TouchableOpacity>
                             ))}
                         </View>

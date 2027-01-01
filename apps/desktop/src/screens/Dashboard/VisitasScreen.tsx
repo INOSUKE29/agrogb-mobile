@@ -1,230 +1,307 @@
-import React, { useState, useEffect } from 'react';
-import { Calendar, Plus, Clock } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Calendar, Plus, Clock, CheckCircle2 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { supabase } from '../../services/supabase';
 
+interface LinkedClientOption {
+    id: string;
+    nome: string;
+    fazenda: string;
+}
+
 interface VisitaItem {
-    id?: string;
-    agronomist_id?: string;
+    id: string;
+    uuid?: string | null;
+    agronomist_id?: string | null;
     client_id?: string | null;
-    data_visita: string;
-    observacoes?: string;
-    status?: string;
+    client_name?: string | null;
+    farm_name?: string | null;
+    visit_date: string;
+    visit_time?: string | null;
+    reason?: string | null;
+    notes?: string | null;
+    status?: string | null;
 }
 
 export default function VisitasScreen() {
     const [loading, setLoading] = useState(true);
     const [visitas, setVisitas] = useState<VisitaItem[]>([]);
+    const [clients, setClients] = useState<LinkedClientOption[]>([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
-    
+
     // Formulário de visita
     const [clienteId, setClienteId] = useState('');
     const [dataVisita, setDataVisita] = useState('');
+    const [horaVisita, setHoraVisita] = useState('09:00');
     const [observacoes, setObservacoes] = useState('');
     const [submitting, setSubmitting] = useState(false);
 
-    const loadVisitas = async () => {
+    const loadVisitas = useCallback(async () => {
         setLoading(true);
         try {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) return;
 
-            // Busca visitas (ignora erro se tabela não existir ainda)
-            const { data } = await supabase
-                .from('visitas')
+            const { data: linkRows } = await supabase
+                .from('agronomist_client_links')
+                .select('client_id, status')
+                .eq('agronomist_id', user.id);
+
+            const linkedIds = (linkRows || [])
+                .filter((r: { client_id?: string; status?: string }) => String(r.status || '').toUpperCase() === 'ACTIVE' && r.client_id)
+                .map((r: { client_id: string }) => String(r.client_id));
+
+            if (linkedIds.length > 0) {
+                const { data: profs } = await supabase
+                    .from('profiles')
+                    .select('id, nome_completo, full_name, propriedade_nome')
+                    .in('id', linkedIds);
+                setClients((profs || []).map((p: { id: string; nome_completo?: string; full_name?: string; propriedade_nome?: string }) => ({
+                    id: String(p.id),
+                    nome: p.nome_completo || p.full_name || 'Produtor',
+                    fazenda: p.propriedade_nome || 'Propriedade',
+                })));
+            } else {
+                setClients([]);
+            }
+
+            const { data, error } = await supabase
+                .from('technical_visits')
                 .select('*')
                 .eq('agronomist_id', user.id)
-                .order('data_visita', { ascending: false });
-            
-            if (data) {
-                setVisitas(data);
+                .order('visit_date', { ascending: false });
+
+            if (!error && Array.isArray(data)) {
+                setVisitas(data as VisitaItem[]);
+            } else {
+                setVisitas([]);
             }
         } catch (error) {
-            console.error("Erro ao carregar visitas", error);
+            console.error('Erro ao carregar visitas', error);
+            setVisitas([]);
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         loadVisitas();
-    }, []);
+    }, [loadVisitas]);
 
     const handleAgendar = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!dataVisita) {
+            toast.error('Informe a data da visita.');
+            return;
+        }
         setSubmitting(true);
         try {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) return;
 
-            // Tenta inserir na tabela visitas
-            const { error } = await supabase.from('visitas').insert({
+            const chosenClient = clients.find((c) => c.id === clienteId);
+            const visitUuid = crypto.randomUUID();
+            const basePayload = {
                 agronomist_id: user.id,
                 client_id: clienteId || null,
-                data_visita: dataVisita,
-                observacoes: observacoes,
-                status: 'AGENDADA'
+                visit_date: dataVisita,
+                reason: observacoes.trim() || 'Visita técnica de campo',
+                status: 'PENDENTE',
+                source_platform: 'desktop',
+            };
+
+            const { error } = await supabase.from('technical_visits').insert({
+                ...basePayload,
+                uuid: visitUuid,
+                visit_time: horaVisita || null,
+                client_name: chosenClient?.nome || null,
+                farm_name: chosenClient?.fazenda || null,
+                notes: observacoes.trim() || null,
             });
 
-            // Se der erro porque a tabela não existe, apenas avisa que é MVP
             if (error) {
-                console.error(error);
-                alert('Módulo de Visitas criado no painel. O Banco de Dados (Supabase) precisa da tabela "visitas" para persistir isso definitivamente.');
-                setIsModalOpen(false);
-                return;
+                // Fallback antes da migration adicionar colunas opcionais
+                const fallback = await supabase.from('technical_visits').insert(basePayload);
+                if (fallback.error) throw fallback.error;
             }
-            
-            alert('Visita agendada com sucesso!');
+
+            toast.success('Visita agendada com sucesso!');
             setIsModalOpen(false);
             setClienteId('');
             setDataVisita('');
+            setHoraVisita('09:00');
             setObservacoes('');
-            loadVisitas();
-            
+            await loadVisitas();
         } catch (error: unknown) {
-            const err = error as Error | { message: string };
-            alert('Erro ao agendar: ' + err.message);
+            const err = error as { message?: string };
+            toast.error(err?.message || 'Erro ao agendar visita.');
         } finally {
             setSubmitting(false);
         }
     };
 
+    const handleConcluir = async (id: string) => {
+        try {
+            const { error } = await supabase
+                .from('technical_visits')
+                .update({ status: 'CONCLUIDA', last_updated: new Date().toISOString() })
+                .eq('id', id);
+            if (error) throw error;
+            toast.success('Visita concluída!');
+            await loadVisitas();
+        } catch {
+            toast.error('Não foi possível atualizar a visita.');
+        }
+    };
+
     return (
-        <div className="animate-fade-in pb-12">
-            {/* CABEÇALHO */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-8 gap-4 border-b border-[var(--color-border)] pb-6">
+        <div className="space-y-6 animate-fade-in pb-12">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div>
-                    <h1 className="text-3xl font-black text-white tracking-tight">Agenda de Visitas</h1>
-                    <p className="text-[var(--color-muted)] font-medium mt-1">
-                        Programe suas visitas técnicas e registre o histórico de atendimentos.
+                    <h1 className="text-3xl font-black text-white flex items-center gap-3">
+                        <Calendar className="w-7 h-7 text-[var(--color-primary)]" />
+                        Agenda de Visitas Técnicas
+                    </h1>
+                    <p className="text-[var(--color-muted)] text-sm mt-1">
+                        Sincronizada com a tabela technical_visits do aplicativo móvel.
                     </p>
                 </div>
-                <button 
+                <button
+                    type="button"
                     onClick={() => setIsModalOpen(true)}
-                    className="bg-green-600 hover:bg-green-500 text-white font-bold py-2.5 px-5 rounded-xl shadow-lg shadow-green-500/20 transition-all flex items-center gap-2"
+                    className="px-5 py-2.5 rounded-xl bg-[var(--color-primary)] hover:opacity-90 text-white font-bold flex items-center gap-2 cursor-pointer"
                 >
                     <Plus className="w-5 h-5" />
-                    <span>Agendar Visita</span>
+                    Agendar Visita
                 </button>
             </div>
 
-            {/* LISTA DE VISITAS */}
-            <div className="glass p-6 rounded-3xl">
-                {loading ? (
-                    <div className="text-center py-12 text-[var(--color-muted)]">Carregando agenda...</div>
-                ) : visitas.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-16">
-                        <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mb-6">
-                            <Calendar className="w-10 h-10 text-[var(--color-muted)]" />
-                        </div>
-                        <h2 className="text-2xl font-bold text-white mb-2">Agenda Livre</h2>
-                        <p className="text-[var(--color-muted)] mb-8 text-center max-w-md">
-                            Você não possui nenhuma visita técnica agendada ou realizada.
-                        </p>
-                        <button 
-                            onClick={() => setIsModalOpen(true)}
-                            className="bg-white/10 hover:bg-white/20 text-white font-bold py-3 px-6 rounded-xl border border-white/10 transition-all"
-                        >
-                            Agendar Nova Visita
-                        </button>
-                    </div>
-                ) : (
-                    <div className="space-y-4">
-                        {visitas.map((visita, idx) => (
-                            <div key={idx} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 transition-all">
-                                <div className="flex items-start gap-4">
-                                    <div className="w-12 h-12 rounded-xl bg-green-500/20 flex items-center justify-center shrink-0">
-                                        <Calendar className="w-6 h-6 text-green-400" />
+            {loading ? (
+                <div className="premium-card p-12 text-center text-[var(--color-muted)]">
+                    Carregando visitas...
+                </div>
+            ) : visitas.length === 0 ? (
+                <div className="premium-card p-12 text-center text-[var(--color-muted)]">
+                    <Calendar className="w-10 h-10 mx-auto mb-3 opacity-50" />
+                    <p className="font-bold text-white text-lg">Nenhuma visita agendada</p>
+                    <p className="text-sm mt-1">Clique em &quot;Agendar Visita&quot; para registrar uma visita técnica.</p>
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {visitas.map((v) => {
+                        const isDone = String(v.status || '').toUpperCase() === 'CONCLUIDA';
+                        const clientLabel = v.client_name || clients.find((c) => c.id === v.client_id)?.nome || 'Produtor vinculado';
+                        return (
+                            <div key={v.id} className="premium-card p-5 flex items-start justify-between gap-4">
+                                <div>
+                                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider mb-1">
+                                        <span className={isDone ? 'text-emerald-400' : 'text-amber-400'}>
+                                            {isDone ? 'CONCLUÍDA' : 'PENDENTE'}
+                                        </span>
+                                        <span className="text-[var(--color-muted)]">•</span>
+                                        <span className="text-[var(--color-muted)] flex items-center gap-1">
+                                            <Clock className="w-3.5 h-3.5" />
+                                            {String(v.visit_date || '').slice(0, 10)}
+                                            {v.visit_time ? ` ${v.visit_time}` : ''}
+                                        </span>
                                     </div>
-                                    <div>
-                                        <h3 className="text-white font-bold text-lg">{visita.client_id || 'Fazenda Cliente'}</h3>
-                                        <div className="flex items-center gap-4 mt-1">
-                                            <div className="flex items-center gap-1.5 text-sm text-[var(--color-muted)]">
-                                                <Clock className="w-4 h-4" />
-                                                <span>{new Date(visita.data_visita).toLocaleDateString()}</span>
-                                            </div>
-                                        </div>
-                                    </div>
+                                    <h3 className="text-lg font-black text-white">{clientLabel}</h3>
+                                    {v.farm_name ? (
+                                        <p className="text-xs text-[var(--color-muted)]">{v.farm_name}</p>
+                                    ) : null}
+                                    {(v.notes || v.reason) ? (
+                                        <p className="text-sm text-gray-300 mt-2">{v.notes || v.reason}</p>
+                                    ) : null}
                                 </div>
-                                
-                                <div className="flex items-center gap-3 w-full sm:w-auto">
-                                    <button className="flex-1 sm:flex-none py-2 px-4 rounded-xl border border-[var(--color-border)] text-white hover:bg-white/5 text-sm font-bold transition-all">
-                                        Ver Detalhes
+                                {!isDone && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleConcluir(v.id)}
+                                        className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
+                                        title="Marcar como concluída"
+                                    >
+                                        <CheckCircle2 className="w-5 h-5" />
                                     </button>
-                                </div>
+                                )}
                             </div>
-                        ))}
-                    </div>
-                )}
-            </div>
+                        );
+                    })}
+                </div>
+            )}
 
-            {/* MODAL AGENDAR VISITA */}
             {isModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-                    <div className="glass p-8 rounded-3xl w-full max-w-md relative border border-white/10 shadow-2xl">
-                        <button 
-                            onClick={() => setIsModalOpen(false)}
-                            className="absolute top-4 right-4 text-[var(--color-muted)] hover:text-white"
-                        >
-                            ✕
-                        </button>
-                        
-                        <div className="w-12 h-12 bg-green-500/20 rounded-xl flex items-center justify-center mb-6">
-                            <Calendar className="w-6 h-6 text-green-400" />
-                        </div>
-                        
-                        <h2 className="text-2xl font-bold text-white mb-2">Agendar Visita</h2>
-                        <p className="text-[var(--color-muted)] text-sm mb-6">
-                            Programe uma visita técnica para um de seus clientes.
-                        </p>
-
+                <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+                    <div className="premium-card w-full max-w-md p-6">
+                        <h2 className="text-xl font-black text-white mb-4">Agendar Visita Técnica</h2>
                         <form onSubmit={handleAgendar} className="space-y-4">
                             <div>
-                                <label className="block text-sm font-bold text-[var(--color-muted)] mb-1">Cliente / Fazenda *</label>
-                                <input 
-                                    type="text"
-                                    required
+                                <label className="block text-xs font-bold uppercase text-[var(--color-muted)] mb-1">
+                                    Cliente Vinculado
+                                </label>
+                                <select
                                     value={clienteId}
                                     onChange={(e) => setClienteId(e.target.value)}
-                                    className="w-full bg-black/20 border border-[var(--color-border)] rounded-xl px-4 py-3 text-white outline-none focus:border-green-500 transition-colors"
-                                    placeholder="Nome do cliente ou fazenda"
-                                />
+                                    className="w-full bg-[var(--color-background)] border border-[var(--color-border)] text-white rounded-xl px-3 py-2.5 text-sm"
+                                >
+                                    <option value="">Selecione um produtor (opcional)</option>
+                                    {clients.map((cli) => (
+                                        <option key={cli.id} value={cli.id}>
+                                            {cli.nome} — {cli.fazenda}
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
-
-                            <div>
-                                <label className="block text-sm font-bold text-[var(--color-muted)] mb-1">Data da Visita *</label>
-                                <input 
-                                    type="date"
-                                    required
-                                    value={dataVisita}
-                                    onChange={(e) => setDataVisita(e.target.value)}
-                                    className="w-full bg-black/20 border border-[var(--color-border)] rounded-xl px-4 py-3 text-white outline-none focus:border-green-500 transition-colors"
-                                />
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-bold uppercase text-[var(--color-muted)] mb-1">
+                                        Data *
+                                    </label>
+                                    <input
+                                        type="date"
+                                        required
+                                        value={dataVisita}
+                                        onChange={(e) => setDataVisita(e.target.value)}
+                                        className="w-full bg-[var(--color-background)] border border-[var(--color-border)] text-white rounded-xl px-3 py-2.5 text-sm"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold uppercase text-[var(--color-muted)] mb-1">
+                                        Horário
+                                    </label>
+                                    <input
+                                        type="time"
+                                        value={horaVisita}
+                                        onChange={(e) => setHoraVisita(e.target.value)}
+                                        className="w-full bg-[var(--color-background)] border border-[var(--color-border)] text-white rounded-xl px-3 py-2.5 text-sm"
+                                    />
+                                </div>
                             </div>
-                            
                             <div>
-                                <label className="block text-sm font-bold text-[var(--color-muted)] mb-1">Motivo / Observações</label>
-                                <textarea 
+                                <label className="block text-xs font-bold uppercase text-[var(--color-muted)] mb-1">
+                                    Pauta / Observações
+                                </label>
+                                <textarea
+                                    rows={3}
                                     value={observacoes}
                                     onChange={(e) => setObservacoes(e.target.value)}
-                                    className="w-full bg-black/20 border border-[var(--color-border)] rounded-xl px-4 py-3 text-white outline-none focus:border-green-500 transition-colors min-h-[100px] resize-none"
-                                    placeholder="Avaliação foliar, pragas, planejamento de plantio..."
+                                    placeholder="Vistoria de floração, checar armadilhas..."
+                                    className="w-full bg-[var(--color-background)] border border-[var(--color-border)] text-white rounded-xl px-3 py-2.5 text-sm"
                                 />
                             </div>
-
-                            <div className="pt-4 flex gap-3">
-                                <button 
+                            <div className="flex gap-3 pt-2">
+                                <button
                                     type="button"
                                     onClick={() => setIsModalOpen(false)}
-                                    className="flex-1 py-3 rounded-xl border border-[var(--color-border)] text-white font-bold hover:bg-white/5 transition-colors"
+                                    className="flex-1 py-2.5 rounded-xl bg-white/5 text-gray-300 font-bold cursor-pointer"
                                 >
                                     Cancelar
                                 </button>
-                                <button 
+                                <button
                                     type="submit"
                                     disabled={submitting}
-                                    className="flex-1 py-3 rounded-xl bg-green-600 hover:bg-green-500 text-white font-bold shadow-lg shadow-green-500/20 transition-all disabled:opacity-50"
+                                    className="flex-1 py-2.5 rounded-xl bg-[var(--color-primary)] text-white font-bold cursor-pointer disabled:opacity-60"
                                 >
-                                    {submitting ? 'Agendando...' : 'Confirmar Agenda'}
+                                    {submitting ? 'Salvando...' : 'Confirmar'}
                                 </button>
                             </div>
                         </form>

@@ -163,7 +163,7 @@ BEGIN
                         SELECT 1 FROM public.agronomist_client_links l
                         WHERE l.agronomist_id = auth.uid()
                           AND l.client_id = farms.owner_id
-                          AND UPPER(COALESCE(l.status, '')) = 'ACTIVE'
+                          AND UPPER(COALESCE(l.status::text, '')) = 'ACTIVE'
                     )
                 );
         END IF;
@@ -187,7 +187,7 @@ BEGIN
                           ON l.client_id = f.owner_id
                         WHERE f.id = fields.farm_id
                           AND l.agronomist_id = auth.uid()
-                          AND UPPER(COALESCE(l.status, '')) = 'ACTIVE'
+                          AND UPPER(COALESCE(l.status::text, '')) = 'ACTIVE'
                     )
                 );
         END IF;
@@ -250,7 +250,7 @@ BEGIN
                     sender_id = auth.uid()
                     AND EXISTS (
                         SELECT 1 FROM public.agronomist_client_links l
-                        WHERE UPPER(COALESCE(l.status, '')) = 'ACTIVE'
+                        WHERE UPPER(COALESCE(l.status::text, '')) = 'ACTIVE'
                           AND (
                               (l.agronomist_id = auth.uid() AND l.client_id = v2_notifications.user_id)
                               OR (l.client_id = auth.uid() AND l.agronomist_id = v2_notifications.user_id)
@@ -284,7 +284,7 @@ BEGIN
                         SELECT 1 FROM public.agronomist_client_links l
                         WHERE l.agronomist_id = auth.uid()
                           AND l.client_id = v2_estoque_atual.usuario_id
-                          AND UPPER(COALESCE(l.status, '')) = 'ACTIVE'
+                          AND UPPER(COALESCE(l.status::text, '')) = 'ACTIVE'
                     )
                 );
         END IF;
@@ -307,7 +307,7 @@ BEGIN
                         SELECT 1 FROM public.agronomist_client_links l
                         WHERE l.agronomist_id = auth.uid()
                           AND l.client_id = v2_produtos.user_id
-                          AND UPPER(COALESCE(l.status, '')) = 'ACTIVE'
+                          AND UPPER(COALESCE(l.status::text, '')) = 'ACTIVE'
                     )
                 );
         END IF;

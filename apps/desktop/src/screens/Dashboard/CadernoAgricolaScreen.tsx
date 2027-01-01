@@ -12,6 +12,7 @@ import {
     Calendar as CalendarIcon
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../services/supabase';
 
 interface TimelineItem {
@@ -20,6 +21,9 @@ interface TimelineItem {
     data: string;
     descricao: string;
     observacao?: string;
+    foto_uri?: string | null;
+    talhao_nome?: string | null;
+    praga_doenca_tag?: string | null;
     icon: React.ComponentType<{ className?: string }>;
     colorClass: string;
     bgClass: string;
@@ -50,13 +54,18 @@ interface CadernoRow {
     area_local?: string;
     observacao?: string;
     observacao_usuario?: string;
+    foto_uri?: string | null;
+    praga_doenca_tag?: string | null;
 }
 
 export default function CadernoAgricolaScreen() {
+    const { user, role, activeMode, clientOverrideId } = useAuth();
+    const isAgronomoMode = String(activeMode || '').toUpperCase() === 'AGRONOMO' || String(role || '').toUpperCase() === 'AGRONOMO';
     const [timeline, setTimeline] = useState<TimelineItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
-    
+    const [fullscreenPhoto, setFullscreenPhoto] = useState<string | null>(null);
+
     // Form Modal
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [novaNota, setNovaNota] = useState('');
@@ -65,7 +74,8 @@ export default function CadernoAgricolaScreen() {
     const fetchTimeline = async () => {
         setLoading(true);
         try {
-            // Buscando dados de múltiplas tabelas do Supabase simultaneamente
+            // Acesso limitado (D1): agrônomo NUNCA lê vendas, custos ou compras (zero R$)
+            const emptyRes = Promise.resolve({ data: null as CadernoRow[] | null });
             const [
                 resColheitas,
                 resVendas,
@@ -73,15 +83,17 @@ export default function CadernoAgricolaScreen() {
                 resCompras,
                 resPlantio,
                 resNotas,
-                resAdubacao
+                resAdubacao,
+                resCadernoNotas
             ] = await Promise.allSettled([
                 supabase.from('colheitas').select('*').eq('is_deleted', false),
-                supabase.from('vendas').select('*').eq('is_deleted', false),
-                supabase.from('custos').select('*').eq('is_deleted', false),
-                supabase.from('compras').select('*').eq('is_deleted', false),
+                isAgronomoMode ? emptyRes : supabase.from('vendas').select('*').eq('is_deleted', false),
+                isAgronomoMode ? emptyRes : supabase.from('custos').select('*').eq('is_deleted', false),
+                isAgronomoMode ? emptyRes : supabase.from('compras').select('*').eq('is_deleted', false),
                 supabase.from('v2_plantios').select('*').or('is_deleted.is.null,is_deleted.eq.0'),
                 supabase.from('v2_monitoramentos').select('*').eq('status', 'ANOTACAO').or('is_deleted.is.null,is_deleted.eq.0'),
-                supabase.from('planos_adubacao').select('*').eq('is_deleted', false)
+                supabase.from('planos_adubacao').select('*').eq('is_deleted', false),
+                supabase.from('caderno_notas').select('*').eq('is_deleted', 0).order('data', { ascending: false })
             ]);
 
             const allItems: TimelineItem[] = [];
@@ -212,6 +224,25 @@ export default function CadernoAgricolaScreen() {
                 });
             }
 
+            // Processar Notas de Visita (caderno_notas com foto, talhão e tag)
+            if (resCadernoNotas.status === 'fulfilled' && resCadernoNotas.value.data) {
+                (resCadernoNotas.value.data as CadernoRow[]).forEach((row) => {
+                    allItems.push({
+                        id: row.uuid || Math.random().toString(),
+                        tipo: 'ANOTAÇÃO',
+                        data: row.data || row.created_at || new Date().toISOString(),
+                        descricao: row.praga_doenca_tag ? `Visita • ${row.praga_doenca_tag}` : 'Anotação de Visita',
+                        observacao: row.observacao || '',
+                        foto_uri: row.foto_uri || null,
+                        talhao_nome: row.talhao_nome || null,
+                        praga_doenca_tag: row.praga_doenca_tag || null,
+                        icon: FileText,
+                        colorClass: 'text-emerald-400',
+                        bgClass: 'bg-emerald-500/10'
+                    });
+                });
+            }
+
             // Ordenar de forma descendente (mais recente primeiro)
             allItems.sort((a, b) => new Date(b.data).getTime() - new Date(a.data).getTime());
 
@@ -244,20 +275,36 @@ export default function CadernoAgricolaScreen() {
                 return;
             }
             const nowIso = new Date().toISOString();
-            const { error } = await supabase.from('v2_monitoramentos').insert([{
-                uuid: crypto.randomUUID(),
-                user_id: user.id,
-                usuario_id: user.id,
-                observacao_usuario: novaNota.trim(),
-                status: 'ANOTACAO',
-                nivel_confianca: 'INFORMATIVO',
+            const noteUuid = crypto.randomUUID();
+            const targetClientId = clientOverrideId || (isAgronomoMode ? null : user.id);
+
+            const { error: cadernoErr } = await supabase.from('caderno_notas').insert([{
+                uuid: noteUuid,
+                user_id: targetClientId || user.id,
+                agronomist_id: isAgronomoMode ? user.id : null,
+                client_id: targetClientId,
+                observacao: novaNota.trim(),
                 data: nowIso,
-                criado_em: nowIso,
-                is_deleted: 0,
-                last_updated: nowIso
+                last_updated: nowIso,
+                is_deleted: 0
             }]);
 
-            if (error) throw error;
+            if (cadernoErr) {
+                // Fallback antes da migration criar caderno_notas no servidor
+                const { error } = await supabase.from('v2_monitoramentos').insert([{
+                    uuid: noteUuid,
+                    user_id: user.id,
+                    usuario_id: user.id,
+                    observacao_usuario: novaNota.trim(),
+                    status: 'ANOTACAO',
+                    nivel_confianca: 'INFORMATIVO',
+                    data: nowIso,
+                    criado_em: nowIso,
+                    is_deleted: 0,
+                    last_updated: nowIso
+                }]);
+                if (error) throw error;
+            }
 
             toast.success('Anotação salva no Caderno Agrícola!');
             setNovaNota('');
@@ -385,7 +432,12 @@ export default function CadernoAgricolaScreen() {
 
                                         {/* Conteúdo Principal */}
                                         <h3 className="text-xl font-bold text-white mb-2">{item.descricao}</h3>
-                                        
+                                        {item.talhao_nome ? (
+                                            <p className="text-xs font-bold text-emerald-400 mb-2">
+                                                Talhão: {item.talhao_nome}
+                                            </p>
+                                        ) : null}
+
                                         {/* Observação (se existir) */}
                                         {item.observacao && (
                                             <div className="mt-3 bg-black/20 p-4 rounded-xl border border-white/5">
@@ -393,6 +445,21 @@ export default function CadernoAgricolaScreen() {
                                                     "{item.observacao}"
                                                 </p>
                                             </div>
+                                        )}
+
+                                        {/* Foto da visita (se existir) */}
+                                        {item.foto_uri && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setFullscreenPhoto(item.foto_uri || null)}
+                                                className="mt-3 block overflow-hidden rounded-xl border border-white/10 cursor-pointer"
+                                            >
+                                                <img
+                                                    src={item.foto_uri}
+                                                    alt="Registro fotográfico da visita"
+                                                    className="max-h-56 w-auto object-cover"
+                                                />
+                                            </button>
                                         )}
                                     </div>
                                 </div>
@@ -450,6 +517,20 @@ export default function CadernoAgricolaScreen() {
                             </button>
                         </div>
                     </div>
+                </div>
+            )}
+
+            {/* VISUALIZADOR DE FOTO EM TELA CHEIA */}
+            {fullscreenPhoto && (
+                <div
+                    className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-6"
+                    onClick={() => setFullscreenPhoto(null)}
+                >
+                    <img
+                        src={fullscreenPhoto}
+                        alt="Foto da visita ampliada"
+                        className="max-h-[90vh] max-w-[90vw] rounded-2xl object-contain"
+                    />
                 </div>
             )}
         </div>
