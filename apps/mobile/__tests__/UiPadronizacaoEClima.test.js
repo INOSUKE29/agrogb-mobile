@@ -195,7 +195,7 @@ describe('Padronização UI (AgroAddButton), Seletores Claros e Central Climáti
         fireEvent.press(await findByText('Salvar e selecionar'));
 
         await waitFor(() => {
-            expect(mockClientService.quickAdd).toHaveBeenCalledWith('Bruno', null);
+            expect(mockClientService.quickAdd).toHaveBeenCalledWith('BRUNO', null);
             expect(onSelect).toHaveBeenCalledWith({ uuid: 'cli-1', nome: 'BRUNO' });
             expect(onClose).toHaveBeenCalled();
         });
