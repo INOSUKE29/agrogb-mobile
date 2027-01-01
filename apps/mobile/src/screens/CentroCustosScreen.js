@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, Dimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { VictoryPie } from 'victory-native';
+import Svg, { G, Circle } from 'react-native-svg';
 import { executeQuery } from '../database/database';
 import {
     BaseInternalScreen,
@@ -47,6 +47,29 @@ export default function CentroCustosScreen({ navigation }) {
         }, [loadData])
     );
 
+    const chartSize = Math.min(width * 0.72, 240);
+    const strokeWidth = 28;
+    const radius = (chartSize - strokeWidth) / 2;
+    const circumference = 2 * Math.PI * radius;
+    const center = chartSize / 2;
+
+    const slices = useMemo(() => {
+        if (!total || total <= 0) return [];
+        let offsetAcc = 0;
+        return data.map((item, index) => {
+            const fraction = Math.max(0, Number(item.y || 0)) / total;
+            const length = fraction * circumference;
+            const slice = {
+                key: `${item.x}-${index}`,
+                color: CHART_COLORS[index % CHART_COLORS.length],
+                length,
+                offset: offsetAcc,
+            };
+            offsetAcc += length;
+            return slice;
+        });
+    }, [data, total, circumference]);
+
     return (
         <BaseInternalScreen
             title="Centro de Custos"
@@ -58,17 +81,31 @@ export default function CentroCustosScreen({ navigation }) {
             <AgroCard title="Análise por Categoria" variant="accent" style={styles.chartCard}>
                 {data.length > 0 && total > 0 ? (
                     <View style={styles.chartWrap}>
-                        <VictoryPie
-                            data={data}
-                            width={width * 0.78}
-                            height={width * 0.78}
-                            colorScale={CHART_COLORS}
-                            innerRadius={68}
-                            labels={({ datum }) => `${datum.x}: ${((datum.y / total) * 100).toFixed(0)}%`}
-                            style={{
-                                labels: { fontSize: 10, fontWeight: 'bold', fill: AGRO_COLORS.textBody },
-                            }}
-                        />
+                        <Svg width={chartSize} height={chartSize}>
+                            <G rotation="-90" origin={`${center}, ${center}`}>
+                                <Circle
+                                    cx={center}
+                                    cy={center}
+                                    r={radius}
+                                    stroke={AGRO_COLORS.surfaceMuted}
+                                    strokeWidth={strokeWidth}
+                                    fill="transparent"
+                                />
+                                {slices.map((slice) => (
+                                    <Circle
+                                        key={slice.key}
+                                        cx={center}
+                                        cy={center}
+                                        r={radius}
+                                        stroke={slice.color}
+                                        strokeWidth={strokeWidth}
+                                        fill="transparent"
+                                        strokeDasharray={`${slice.length} ${circumference}`}
+                                        strokeDashoffset={-slice.offset}
+                                    />
+                                ))}
+                            </G>
+                        </Svg>
                         <View style={styles.totalContainer}>
                             <Text style={styles.totalLabel}>TOTAL GERAL</Text>
                             <Text style={styles.totalValue}>R$ {total.toLocaleString('pt-BR')}</Text>
@@ -91,7 +128,7 @@ export default function CentroCustosScreen({ navigation }) {
                     <AgroCard key={`${item.x}-${index}`} style={styles.catCard}>
                         <View style={styles.catRow}>
                             <View style={[styles.dot, { backgroundColor: color }]} />
-                            <Text style={styles.catName}>{item.x}</Text>
+                            <Text style={styles.catName}>{item.x} ({pct.toFixed(0)}%)</Text>
                             <Text style={styles.catValue}>
                                 R$ {Number(item.y || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                             </Text>
