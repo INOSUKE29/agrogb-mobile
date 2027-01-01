@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { ProductAutocomplete } from '../common/ProductAutocomplete';
 import SearchableSelect from '../common/SearchableSelect';
 import { AgronomistService } from '../../../../../packages/services/src/agronomistService';
+import { linkReceitaToRecommendation } from '../../services/RecommendationLinkService';
 
 interface Props {
     isAgronomo: boolean;
@@ -265,6 +266,27 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel: _
                         console.error('Erro ao salvar insumos estruturados:', insumosError);
                     }
                 }
+            }
+
+            // Fase 1: mantém receitas_adubacao (desktop) e recommendations (mobile) ligadas
+            if (inserted?.id && data.cliente_id) {
+                await linkReceitaToRecommendation({
+                    receitaId: String(inserted.id),
+                    agronomistId: user.id,
+                    clientId: data.cliente_id,
+                    fieldId: isTalhaoUuid ? talhaoTexto : null,
+                    title: nomeReceita,
+                    instructions: fullInstrucoes,
+                    method: firstMetodo,
+                    status,
+                    products: allInsumos
+                        .filter((i) => i.insumo_nome.trim())
+                        .map((i) => ({
+                            product: i.insumo_nome.trim(),
+                            dosage: i.dose ? `${i.dose} ${i.unidade}` : 'Conforme receita',
+                            unit: i.unidade,
+                        })),
+                });
             }
 
             toast.success(status === 'rascunho' ? 'Rascunho salvo!' : 'Receita enviada com sucesso!');

@@ -19,6 +19,7 @@ import { supabase } from '../../services/supabase';
 import { useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import RecomendacaoWizard from '../../components/recomendacoes/RecomendacaoWizard';
+import { mapRecommendationStatusToReceita } from '../../services/RecommendationLinkService';
 import {
     CLASSIFICACAO_CONFIG,
     PRIORIDADE_CONFIG,
@@ -69,29 +70,74 @@ export default function RecomendacoesScreen() {
     const loadReceitas = useCallback(async () => {
         setLoading(true);
         try {
-            if (isAgronomo) {
-                const { data, error } = await supabase
-                    .from('receitas_adubacao')
-                    .select('*')
-                    .eq('status', statusTab)
-                    .eq('is_deleted', 0)
+            const merged: ReceitaItem[] = [];
+            const seenRecIds = new Set<string>();
+            const seenReceitaIds = new Set<string>();
+
+            const { data: receitasData, error } = await supabase
+                .from('receitas_adubacao')
+                .select('*')
+                .eq('status', statusTab)
+                .eq('is_deleted', 0)
+                .order('created_at', { ascending: false });
+
+            if (error && isAgronomo) {
+                console.error('Erro ao carregar receitas:', error);
+                toast.error('Erro ao carregar recomendações.', { id: 'load-err' });
+            }
+
+            if (Array.isArray(receitasData)) {
+                receitasData.forEach((rawRow) => {
+                    const row = rawRow as ReceitaItem & { recommendation_id?: string | null };
+                    merged.push(row);
+                    if (row.id) seenReceitaIds.add(String(row.id));
+                    if (row.recommendation_id) seenRecIds.add(String(row.recommendation_id));
+                });
+            }
+
+            try {
+                const { data: recRows } = await supabase
+                    .from('recommendations')
+                    .select('id, status, recipe_type, notes, created_at, receita_adubacao_id')
                     .order('created_at', { ascending: false });
 
-                if (error) {
-                    console.error('Erro ao carregar receitas:', error);
-                    toast.error('Erro ao carregar recomendações.', { id: 'load-err' });
+                if (Array.isArray(recRows)) {
+                    recRows.forEach((recRaw) => {
+                        const rec = recRaw as {
+                            id: string;
+                            status?: string;
+                            recipe_type?: string;
+                            notes?: string;
+                            created_at?: string;
+                            receita_adubacao_id?: string | null;
+                        };
+                        const mappedStatus = mapRecommendationStatusToReceita(rec.status);
+                        if (mappedStatus !== statusTab) return;
+                        if (seenRecIds.has(String(rec.id))) return;
+                        if (rec.receita_adubacao_id && seenReceitaIds.has(String(rec.receita_adubacao_id))) return;
+                        merged.push({
+                            id: String(rec.id),
+                            nome: rec.notes || `Recomendação ${rec.recipe_type || 'Campo'}`,
+                            status: mappedStatus,
+                            metodo_aplicacao: rec.recipe_type || 'OUTRO',
+                            created_at: rec.created_at,
+                        });
+                    });
                 }
-                if (data) setReceitasList(data as ReceitaItem[]);
-            } else {
-                // Produtor: lê do localStorage (legado) + Supabase
+            } catch {
+                // Fallback antes da migration adicionar receita_adubacao_id
+            }
+
+            if (!isAgronomo && merged.length === 0) {
                 const localData = localStorage.getItem('receitas_produtor');
                 if (localData) {
                     const parsed = JSON.parse(localData) as ReceitaItem[];
                     setReceitasList(parsed.filter((r) => r.status === statusTab));
-                } else {
-                    setReceitasList([]);
+                    return;
                 }
             }
+
+            setReceitasList(merged);
         } catch (error) {
             console.error(error);
         } finally {

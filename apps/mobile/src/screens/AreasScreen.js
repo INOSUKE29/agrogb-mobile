@@ -16,6 +16,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { v4 as uuidv4 } from 'uuid';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { executeQuery } from '../database/database';
+import { formatPlantCount } from '../utils/plantCount';
 import AgroOptionsModal from '../components/common/AgroOptionsModal';
 import FieldTimelineModal from '../components/FieldTimelineModal';
 import {
@@ -256,9 +257,7 @@ export default function AreasScreen({ route, navigation }) {
                         <Text style={styles.itemSub}>
                             {item.area ? `${item.area} hectares` : 'Área não informada'}
                         </Text>
-                        {item.plant_count > 0 ? (
-                            <Text style={styles.itemMeta}>{item.plant_count} plantas</Text>
-                        ) : null}
+                        <Text style={styles.itemMeta}>{formatPlantCount(item.plant_count)}</Text>
                     </View>
                     <TouchableOpacity
                         testID={`area-timeline-${item.uuid}`}

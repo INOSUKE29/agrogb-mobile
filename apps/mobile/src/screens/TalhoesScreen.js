@@ -3,6 +3,7 @@ import { StyleSheet, View, Text, FlatList, TouchableOpacity, Modal, Alert } from
 import { Ionicons } from '@expo/vector-icons';
 import { v4 as uuidv4 } from 'uuid';
 import { executeQuery, insertField, updateField, deleteField } from '../database/database';
+import { formatPlantCount } from '../utils/plantCount';
 import AgroOptionsModal from '../components/common/AgroOptionsModal';
 import {
     BaseInternalScreen,
@@ -168,7 +169,9 @@ export default function TalhoesScreen({ navigation }) {
                     </View>
                     <View style={styles.itemBody}>
                         <Text style={styles.itemName}>{item.nome}</Text>
-                        <Text style={styles.itemSub}>{item.area_ha || 0} hectares</Text>
+                        <Text style={styles.itemSub}>
+                            {item.area_ha || 0} hectares • {formatPlantCount(item.plant_count)}
+                        </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={20} color={AGRO_COLORS.textMuted} />
                 </View>

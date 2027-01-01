@@ -4,6 +4,23 @@ import { ManejoService } from './ManejoService';
 import 'react-native-get-random-values';
 import { v4 as uuidv4 } from 'uuid';
 
+// Fase 1: Contrato unificado de status entre recommendations (mobile) e receitas_adubacao (desktop)
+export const mapMobileStatusToDesktop = (status) => {
+    const upper = String(status || '').trim().toUpperCase();
+    if (upper === 'APPLIED') return 'concluida';
+    if (upper === 'CANCELLED') return 'cancelada';
+    if (upper === 'DRAFT') return 'rascunho';
+    return 'enviada';
+};
+
+export const mapDesktopStatusToMobile = (status) => {
+    const lower = String(status || '').trim().toLowerCase();
+    if (['concluida', 'aprovada', 'applied', 'approved'].includes(lower)) return 'APPLIED';
+    if (['cancelada', 'rejeitada', 'cancelled'].includes(lower)) return 'CANCELLED';
+    if (['rascunho', 'draft'].includes(lower)) return 'DRAFT';
+    return 'PENDING';
+};
+
 export const RecommendationService = {
     /**
      * Cria uma nova recomendação técnica offline-first (alinhada ao schema SQLite v2) e enfileira na outbox
@@ -32,6 +49,7 @@ export const RecommendationService = {
                 recipe_data: recipeDataString,
                 scheduled_date: scheduledDate,
                 status: rec.status || 'PENDING', // DRAFT, PENDING, APPLIED, CANCELLED
+                receita_adubacao_id: rec.receita_adubacao_id || null,
                 source_platform: 'mobile',
                 sync_status: 0,
                 is_deleted: 0,

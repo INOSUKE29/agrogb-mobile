@@ -29,7 +29,8 @@ interface ProdutoEstoqueItem {
 }
 
 export default function EstoqueScreen() {
-    const { user, clientOverrideId } = useAuth();
+    const { user, role, activeMode, clientOverrideId } = useAuth();
+    const isAgronomoMode = String(activeMode || '').toUpperCase() === 'AGRONOMO' || String(role || '').toUpperCase() === 'AGRONOMO';
     const [estoque, setEstoque] = useState<EstoqueItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<boolean>(false);
@@ -57,7 +58,20 @@ export default function EstoqueScreen() {
                 .select('*')
                 .or('is_deleted.is.null,is_deleted.eq.false')
                 .order('last_updated', { ascending: false });
-            if (targetUserId) {
+            if (isAgronomoMode && !clientOverrideId && user?.id) {
+                const { data: linkRows } = await supabase
+                    .from('agronomist_client_links')
+                    .select('client_id, status')
+                    .eq('agronomist_id', user.id);
+                const linkedIds = (linkRows || [])
+                    .filter((l: { client_id?: string; status?: string }) => String(l.status || '').toUpperCase() === 'ACTIVE' && l.client_id)
+                    .map((l: { client_id: string }) => l.client_id);
+                if (linkedIds.length === 0) {
+                    setEstoque([]);
+                    return;
+                }
+                estoqueQuery = estoqueQuery.in('usuario_id', linkedIds);
+            } else if (targetUserId) {
                 estoqueQuery = estoqueQuery.eq('usuario_id', targetUserId);
             }
             const { data, error: queryError } = await estoqueQuery;
@@ -241,7 +255,7 @@ export default function EstoqueScreen() {
                             Controle de produtos, fertilizantes, defensivos e movimentações com rastreabilidade completa.
                         </p>
                     </div>
-                    {!clientOverrideId && (
+                    {!clientOverrideId && !isAgronomoMode && (
                         <div className="flex flex-col sm:flex-row gap-3">
                             <button 
                                 onClick={() => { setModalType('SAIDA'); setShowModal(true); }}
@@ -284,15 +298,17 @@ export default function EstoqueScreen() {
                         <RefreshCw className="w-7 h-7 text-green-500" />
                     </div>
                 </div>
-                <div className="glass-card p-6 flex items-center justify-between group">
-                    <div>
-                        <p className="text-[var(--color-muted)] font-bold text-sm uppercase tracking-wider mb-1">Valor Estimado</p>
-                        <h3 className="text-3xl font-black text-white">R$ {valorEstimado.toLocaleString('pt-BR')}</h3>
+                {!isAgronomoMode && (
+                    <div className="glass-card p-6 flex items-center justify-between group">
+                        <div>
+                            <p className="text-[var(--color-muted)] font-bold text-sm uppercase tracking-wider mb-1">Valor Estimado</p>
+                            <h3 className="text-3xl font-black text-white">R$ {valorEstimado.toLocaleString('pt-BR')}</h3>
+                        </div>
+                        <div className="w-14 h-14 rounded-2xl bg-yellow-500/10 flex items-center justify-center group-hover:scale-110 transition-transform">
+                            <Tag className="w-7 h-7 text-yellow-500" />
+                        </div>
                     </div>
-                    <div className="w-14 h-14 rounded-2xl bg-yellow-500/10 flex items-center justify-center group-hover:scale-110 transition-transform">
-                        <Tag className="w-7 h-7 text-yellow-500" />
-                    </div>
-                </div>
+                )}
             </div>
 
             {/* BARRA DE PESQUISA E FILTROS */}

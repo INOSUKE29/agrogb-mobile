@@ -5,10 +5,14 @@ import toast from 'react-hot-toast';
 
 export interface AppNotification {
     id: string;
+    sender_id?: string | null;
     title: string;
     message: string;
-    type: 'success' | 'error' | 'warning' | 'info';
+    type: 'success' | 'error' | 'warning' | 'info' | 'alert' | 'recommendation' | 'application';
+    category?: string;
+    reference_id?: string | null;
     is_read: boolean;
+    read_at?: string | null;
     link?: string;
     created_at: string;
 }
@@ -81,18 +85,27 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
     }, [user]);
 
     const markAsRead = async (id: string) => {
+        const nowIso = new Date().toISOString();
         // Optimistic UI
-        setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
-        await supabase.from('v2_notifications').update({ is_read: true }).eq('id', id);
+        setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true, read_at: nowIso } : n));
+        const { error } = await supabase.from('v2_notifications').update({ is_read: true, read_at: nowIso }).eq('id', id);
+        if (error) {
+            // Fallback antes da migration adicionar read_at
+            await supabase.from('v2_notifications').update({ is_read: true }).eq('id', id);
+        }
     };
 
     const markAllAsRead = async () => {
         const unreadIds = notifications.filter(n => !n.is_read).map(n => n.id);
         if (unreadIds.length === 0) return;
+        const nowIso = new Date().toISOString();
 
         // Optimistic UI
-        setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
-        await supabase.from('v2_notifications').update({ is_read: true }).in('id', unreadIds);
+        setNotifications(prev => prev.map(n => ({ ...n, is_read: true, read_at: nowIso })));
+        const { error } = await supabase.from('v2_notifications').update({ is_read: true, read_at: nowIso }).in('id', unreadIds);
+        if (error) {
+            await supabase.from('v2_notifications').update({ is_read: true }).in('id', unreadIds);
+        }
     };
 
     return (

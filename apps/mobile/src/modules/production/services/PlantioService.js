@@ -1,4 +1,4 @@
-import { executeQuery } from '../../../database/database';
+import { executeQuery, syncFieldPlantCount } from '../../../database/database';
 import { supabase } from '../../../services/supabaseClient';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -58,9 +58,12 @@ export const PlantioService = {
                 });
             }
 
-            // 3. Integração Automática com Estoque (Se houver produto vinculado)
-            // Futuramente poderíamos disparar a baixa aqui, mas por enquanto faremos manual via Hook
-            
+            // 3. Alinha quantidade canônica de plantas no talhão (fields.plant_count)
+            const targetFieldUuid = data.field_uuid || data.talhao_id || null;
+            if (targetFieldUuid && Number(data.quantidade_pes) > 0 && typeof syncFieldPlantCount === 'function') {
+                await syncFieldPlantCount(targetFieldUuid, data.quantidade_pes);
+            }
+
             return { uuid, status: 'success' };
         } catch (error) {
             console.error('[PlantioService] Erro ao salvar plantio:', error);

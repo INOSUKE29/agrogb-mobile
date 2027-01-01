@@ -13,6 +13,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import DraggableModal from '../../components/common/DraggableModal';
 import SearchableSelect from '../../components/common/SearchableSelect';
+import { formatPlantCount } from '../../services/RecommendationLinkService';
 
 interface PlantioItem {
     id: string;
@@ -90,19 +91,7 @@ export default function PlantioScreen() {
             const { data: dataPlantios, error } = await qPlantios.order('created_at', { ascending: false });
 
             if (error && error.code === '42P01') {
-                // Mock se não existir a tabela
-                setPlantios([
-                    {
-                        id: 'mock-plantio-1',
-                        talhao_nome: 'Gleba Sul 01',
-                        cultura_nome: 'Soja',
-                        quantidade_pes: 15000,
-                        data_plantio: '2026-05-10',
-                        previsao_colheita: 'OUTUBRO/2026',
-                        observacao: 'Tratamento com fungicida preventivo.',
-                        created_at: new Date().toISOString()
-                    }
-                ]);
+                setPlantios([]);
             } else {
                 setPlantios((dataPlantios as PlantioItem[]) || []);
             }
@@ -267,7 +256,7 @@ export default function PlantioScreen() {
                                     </div>
                                     <div className="flex justify-between text-sm pt-2 border-t border-white/5">
                                         <span className="text-[var(--color-muted)] font-medium">Quantidade (Pés/Sementes):</span>
-                                        <span className="text-white font-black">{item.quantidade_pes?.toLocaleString('pt-BR')}</span>
+                                        <span className="text-white font-black">{formatPlantCount(item.quantidade_pes)}</span>
                                     </div>
                                 </div>
                             </div>

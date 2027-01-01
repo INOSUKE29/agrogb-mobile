@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../services/supabase';
 import { useAuth } from '../../contexts/AuthContext';
+import { formatPlantCount } from '../../services/RecommendationLinkService';
 import toast from 'react-hot-toast';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -27,6 +28,7 @@ interface Talhao {
     uuid: string;
     nome: string;
     area_ha: number;
+    plant_count?: number;
     observacao: string;
     is_deleted: boolean;
     last_updated: string;
@@ -47,7 +49,8 @@ export default function TalhoesScreen() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<boolean>(false);
     const [searchTerm, setSearchTerm] = useState('');
-    const { clientOverrideId, user } = useAuth();
+    const { clientOverrideId, user, role, activeMode } = useAuth();
+    const isAgronomoMode = String(activeMode || '').toUpperCase() === 'AGRONOMO' || String(role || '').toUpperCase() === 'AGRONOMO';
     
     // Modal State
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -66,21 +69,52 @@ export default function TalhoesScreen() {
         setLoading(true);
         try {
             const currentUserId = clientOverrideId || user?.id;
-            
+            let allowedClientIds: string[] | null = null;
+
+            if (isAgronomoMode && user?.id) {
+                const { data: linkRows } = await supabase
+                    .from('agronomist_client_links')
+                    .select('client_id, status')
+                    .eq('agronomist_id', user.id);
+                const linkedIds = (linkRows || [])
+                    .filter((l: { client_id?: string; status?: string }) => String(l.status || '').toUpperCase() === 'ACTIVE' && l.client_id)
+                    .map((l: { client_id: string }) => String(l.client_id));
+
+                if (clientOverrideId) {
+                    allowedClientIds = linkedIds.includes(String(clientOverrideId)) ? [String(clientOverrideId)] : [];
+                } else {
+                    allowedClientIds = linkedIds;
+                }
+
+                if (allowedClientIds.length === 0) {
+                    setTalhoes([]);
+                    setLoading(false);
+                    return;
+                }
+            }
+
             // Tenta buscar da v2 primeiro
             let queryV2 = supabase.from('v2_talhoes').select('*');
-            if (currentUserId) queryV2 = queryV2.eq('user_id', currentUserId);
-            
+            if (allowedClientIds) {
+                queryV2 = queryV2.in('user_id', allowedClientIds);
+            } else if (currentUserId) {
+                queryV2 = queryV2.eq('user_id', currentUserId);
+            }
+
             const response = await queryV2.order('nome', { ascending: true });
-            
+
             let data = response.data;
             const queryError = response.error;
-                
+
             if (queryError) {
                 // Se falhar (não existe/cache), tenta a v1
                 let fallbackQuery = supabase.from('talhoes').select('*');
-                if (currentUserId) fallbackQuery = fallbackQuery.eq('propriedade_id', currentUserId); // Simplificação de filtro na v1
-                
+                if (allowedClientIds) {
+                    fallbackQuery = fallbackQuery.in('propriedade_id', allowedClientIds);
+                } else if (currentUserId) {
+                    fallbackQuery = fallbackQuery.eq('propriedade_id', currentUserId);
+                }
+
                 const fallback = await fallbackQuery.order('nome', { ascending: true });
                 if (fallback.error) throw fallback.error;
                 data = fallback.data;
@@ -90,6 +124,7 @@ export default function TalhoesScreen() {
                 uuid: item.id || item.uuid,
                 nome: item.nome,
                 area_ha: item.area || item.area_ha || 0,
+                plant_count: Number(item.plant_count || item.quantidade_pes || 0),
                 observacao: item.tipo_solo || item.observacao || '',
                 is_deleted: item.is_deleted || false,
                 last_updated: item.updated_at || item.last_updated || new Date().toISOString(),
@@ -104,7 +139,7 @@ export default function TalhoesScreen() {
         } finally {
             setLoading(false);
         }
-    }, [clientOverrideId, user]);
+    }, [clientOverrideId, user, isAgronomoMode]);
 
     useEffect(() => {
         fetchTalhoes();
@@ -439,16 +474,19 @@ export default function TalhoesScreen() {
                                             </div>
                                         </Td>
                                         <Td>
-                                            <div className="inline-flex items-baseline gap-1 bg-emerald-50 dark:bg-green-500/10 px-3 py-1 rounded-lg border border-emerald-200 dark:border-green-500/20">
-                                                <span className="font-black text-[var(--color-primary)] dark:text-green-400 text-lg">{talhao.area_ha.toLocaleString('pt-BR')}</span> 
-                                                <span className="text-xs font-bold text-emerald-600 dark:text-green-500 uppercase">Hectares</span>
+                                            <div className="space-y-1">
+                                                <div className="inline-flex items-baseline gap-1 bg-emerald-50 dark:bg-green-500/10 px-3 py-1 rounded-lg border border-emerald-200 dark:border-green-500/20">
+                                                    <span className="font-black text-[var(--color-primary)] dark:text-green-400 text-lg">{talhao.area_ha.toLocaleString('pt-BR')}</span>
+                                                    <span className="text-xs font-bold text-emerald-600 dark:text-green-500 uppercase">Hectares</span>
+                                                </div>
+                                                <p className="text-xs font-semibold text-[var(--color-muted)]">{formatPlantCount(talhao.plant_count)}</p>
                                             </div>
                                         </Td>
                                         <Td>
                                             <span className="text-sm font-medium">{talhao.observacao || 'Nenhum detalhe informado'}</span>
                                         </Td>
                                         <Td className="text-right">
-                                            {!clientOverrideId && (
+                                            {!clientOverrideId && !isAgronomoMode && (
                                                 <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                                                     <Button variant="secondary" size="sm" onClick={() => openFechamentoModal(talhao)} title="Fechamento de Safra (ROI)">
                                                         <DollarSign className="w-4 h-4 text-green-500" />
