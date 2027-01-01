@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
     BookOpen, 
     Plus, 
@@ -59,7 +59,7 @@ interface CadernoRow {
 }
 
 export default function CadernoAgricolaScreen() {
-    const { user, role, activeMode, clientOverrideId } = useAuth();
+    const { role, activeMode, clientOverrideId } = useAuth();
     const isAgronomoMode = String(activeMode || '').toUpperCase() === 'AGRONOMO' || String(role || '').toUpperCase() === 'AGRONOMO';
     const [timeline, setTimeline] = useState<TimelineItem[]>([]);
     const [loading, setLoading] = useState(true);
@@ -71,7 +71,7 @@ export default function CadernoAgricolaScreen() {
     const [novaNota, setNovaNota] = useState('');
     const [isSaving, setIsSaving] = useState(false);
 
-    const fetchTimeline = async () => {
+    const fetchTimeline = useCallback(async () => {
         setLoading(true);
         try {
             // Acesso limitado (D1): agrônomo NUNCA lê vendas, custos ou compras (zero R$)
@@ -252,11 +252,11 @@ export default function CadernoAgricolaScreen() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [isAgronomoMode]);
 
     useEffect(() => {
         fetchTimeline();
-    }, []);
+    }, [fetchTimeline]);
 
 
 

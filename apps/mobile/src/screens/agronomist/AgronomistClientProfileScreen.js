@@ -19,7 +19,7 @@ export default function AgronomistClientProfileScreen({ route, navigation }) {
         plantasTotal: 0,
     });
 
-    // Ferramentas REAIS da visita — zero "em construção", zero dados financeiros (R$)
+    // Ferramentas reais da visita (somente dados tecnicos, sem financeiro)
     const TOOLS = [
         { id: 'Caderno', label: 'Caderno c/ Foto', icon: 'book-outline', route: 'AgronomistCaderno' },
         { id: 'Visitas', label: 'Visitas', icon: 'calendar-outline', route: 'Visitas' },
@@ -122,7 +122,7 @@ export default function AgronomistClientProfileScreen({ route, navigation }) {
                     </View>
                 </View>
 
-                {/* RESUMO LIMITADO (ZERO FINANCEIRO) */}
+                {/* RESUMO LIMITADO (SOMENTE QUANTIDADES) */}
                 <Text style={styles.sectionTitle}>RESUMO TÉCNICO</Text>
                 <View style={styles.summaryGrid}>
                     <View style={styles.summaryCard}>
