@@ -357,6 +357,39 @@ export const initDB = async () => {
                     // Coluna já existe
                 }
             }
+            // Fase 1: vínculo bidirecional recommendations <-> receitas_adubacao
+            try {
+                await executeQuery('ALTER TABLE recommendations ADD COLUMN receita_adubacao_id TEXT', [], { skipAudit: true });
+            } catch (_) {
+                // Coluna já existe
+            }
+            // Fase 1: contrato local v2_notifications (permite pull/push offline no SyncWorker)
+            try {
+                await executeQuery(
+                    `CREATE TABLE IF NOT EXISTS v2_notifications (
+                        id TEXT PRIMARY KEY,
+                        uuid TEXT UNIQUE,
+                        user_id TEXT,
+                        sender_id TEXT,
+                        title TEXT NOT NULL,
+                        message TEXT NOT NULL,
+                        type TEXT DEFAULT 'info',
+                        category TEXT DEFAULT 'SYSTEM',
+                        reference_id TEXT,
+                        is_read INTEGER DEFAULT 0,
+                        read_at TEXT,
+                        link TEXT,
+                        created_at TEXT,
+                        last_updated TEXT,
+                        sync_status INTEGER DEFAULT 1,
+                        is_deleted INTEGER DEFAULT 0
+                    )`,
+                    [],
+                    { skipAudit: true }
+                );
+            } catch (notifMigErr) {
+                console.warn('⚠️ [Fase 1] Aviso ao criar v2_notifications local:', notifMigErr?.message || notifMigErr);
+            }
             isDbInitialized = true;
             return db;
         } catch (error) {
@@ -835,6 +868,7 @@ const createTables = async () => {
                 recipe_data TEXT NOT NULL,
                 scheduled_date TEXT NOT NULL,
                 status TEXT DEFAULT 'PENDING',
+                receita_adubacao_id TEXT,
                 source_platform TEXT DEFAULT 'mobile',
                 created_by TEXT,
                 updated_by TEXT,
@@ -2263,40 +2297,87 @@ export const getDashboardStats = async () => {
     }
 };
 
-export const getDashboardAgronomoStats = async () => {
-    try {
-        const today = new Date().toISOString().split('T')[0];
+export const getDashboardAgronomoStats = async (agronomistId = null) => {
+    const today = new Date().toISOString().split('T')[0];
 
-        // 1. Clientes Ativos
-        const resClientes = await executeQuery(`SELECT COUNT(DISTINCT client_id) as total FROM agronomist_client_links WHERE status = 'active'`);
-        const clientesCount = resClientes.rows.item(0)?.total || 0;
+    const safeCount = async (query, params = []) => {
+        try {
+            const res = await executeQuery(query, params);
+            return Number(res?.rows?.item?.(0)?.total || 0);
+        } catch {
+            return 0;
+        }
+    };
+
+    try {
+        // 1. Clientes Ativos (normaliza status em maiúsculo para alinhar mobile + desktop)
+        const clientesCount = agronomistId
+            ? await safeCount(
+                `SELECT COUNT(DISTINCT client_id) as total FROM agronomist_client_links WHERE UPPER(COALESCE(status, '')) = 'ACTIVE' AND agronomist_id = ?`,
+                [agronomistId]
+            )
+            : await safeCount(
+                `SELECT COUNT(DISTINCT client_id) as total FROM agronomist_client_links WHERE UPPER(COALESCE(status, '')) = 'ACTIVE'`
+            );
 
         // 2. Recomendações Pendentes
-        const resRecPendente = await executeQuery(`SELECT COUNT(*) as total FROM recommendations WHERE status = 'PENDING' AND is_deleted = 0`);
-        const recomendacoesPendentes = resRecPendente.rows.item(0)?.total || 0;
+        const recomendacoesPendentes = agronomistId
+            ? await safeCount(
+                `SELECT COUNT(*) as total FROM recommendations WHERE status = 'PENDING' AND (is_deleted = 0 OR is_deleted IS NULL) AND agronomist_id = ?`,
+                [agronomistId]
+            )
+            : await safeCount(
+                `SELECT COUNT(*) as total FROM recommendations WHERE status = 'PENDING' AND (is_deleted = 0 OR is_deleted IS NULL)`
+            );
 
-        // 3. Atendimentos Hoje (Visitas / Monitoramentos)
-        // Simplificado: Contar quantos monitoramentos foram feitos hoje
-        const resMonitoramentos = await executeQuery(`SELECT COUNT(*) as total FROM v2_monitoramentos WHERE date(data) = ? AND is_deleted = 0`, [today]);
-        const atendimentosHoje = resMonitoramentos.rows.item(0)?.total || 0;
+        // 3. Atendimentos Hoje (Monitoramentos)
+        const atendimentosHoje = await safeCount(
+            `SELECT COUNT(*) as total FROM v2_monitoramentos WHERE date(data) = ? AND (is_deleted = 0 OR is_deleted IS NULL)`,
+            [today]
+        );
 
-        // 4. Alertas / Pendentes Sync
-        const pendentes = (await getDadosPendentes()).total;
+        // 4. Pendentes Sync
+        let pendentes = 0;
+        try { pendentes = (await getDadosPendentes()).total; } catch { pendentes = 0; }
 
-        // 5. Alertas/Pendências do Sistema
-        const resAlertas = await executeQuery(`SELECT COUNT(*) as total FROM alertas_pendencias WHERE status = 'PENDENTE' AND is_deleted = 0`);
-        const alertasPendentes = resAlertas.rows.item(0)?.total || 0;
+        // 5. Alertas reais via v2_notifications (não lidas — mesma fonte do Desktop)
+        const alertasPendentes = agronomistId
+            ? await safeCount(
+                `SELECT COUNT(*) as total FROM v2_notifications WHERE (is_read = 0 OR is_read IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL) AND user_id = ?`,
+                [agronomistId]
+            )
+            : await safeCount(
+                `SELECT COUNT(*) as total FROM v2_notifications WHERE (is_read = 0 OR is_read IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL)`
+            );
 
         return {
             clientesCount,
             recomendacoesPendentes,
             atendimentosHoje,
             pendentes,
-            alertasPendentes
+            alertasPendentes,
         };
     } catch (e) {
         console.error('Dashboard Agronomo Stats Error:', e);
         return { clientesCount: 0, recomendacoesPendentes: 0, atendimentosHoje: 0, pendentes: 0, alertasPendentes: 0 };
+    }
+};
+
+// Fase 1: Atualiza a quantidade canônica de plantas no talhão (fields.plant_count)
+export const syncFieldPlantCount = async (fieldUuid, plantCount) => {
+    const cleanUuid = String(fieldUuid || '').trim();
+    const count = parseInt(String(plantCount || 0), 10);
+    if (!cleanUuid || !Number.isFinite(count) || count <= 0) return false;
+    try {
+        const now = new Date().toISOString();
+        await executeQuery(
+            `UPDATE fields SET plant_count = ?, last_updated = ?, sync_status = 0 WHERE uuid = ?`,
+            [count, now, cleanUuid]
+        );
+        return true;
+    } catch (e) {
+        console.warn('[syncFieldPlantCount] Aviso ao atualizar fields.plant_count:', e?.message || e);
+        return false;
     }
 };
 

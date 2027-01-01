@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { jsPDF } from 'jspdf';
 import { useLocation, useNavigate } from 'react-router-dom';
 import SearchableSelect from '../../components/common/SearchableSelect';
+import { syncReceitaStatusToRecommendation } from '../../services/RecommendationLinkService';
 
 interface ReceitaProduto {
     id: number;
@@ -80,6 +81,7 @@ export default function ReceituarioAgronomicoScreen() {
                 .eq('id', id);
 
             if (error) throw error;
+            await syncReceitaStatusToRecommendation(id, 'Aprovada');
             toast.success("Receita aprovada! Seu Agrônomo será notificado.");
             setSelectedReceita(null);
             fetchReceitas();
@@ -97,6 +99,7 @@ export default function ReceituarioAgronomicoScreen() {
                 .eq('id', id);
 
             if (error) throw error;
+            await syncReceitaStatusToRecommendation(id, 'Rejeitada');
             toast.success("Receita rejeitada.");
             setSelectedReceita(null);
             fetchReceitas();

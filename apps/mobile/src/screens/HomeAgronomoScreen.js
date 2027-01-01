@@ -49,7 +49,7 @@ export default function HomeAgronomoScreen({ navigation }) {
     const [isReady, setIsReady] = useState(false); 
 
     const loadStats = async () => {
-        const data = await getDashboardAgronomoStats();
+        const data = await getDashboardAgronomoStats(user?.id || null);
         setStats(data);
     };
 
@@ -69,9 +69,7 @@ export default function HomeAgronomoScreen({ navigation }) {
 
     const screenWidth = Dimensions.get('window').width;
     const numColumns = 3;
-    const cardWidth = (screenWidth - 40 - ((numColumns - 1) * 12)) / numColumns; 
-
-    const formatBRL = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const cardWidth = (screenWidth - 40 - ((numColumns - 1) * 12)) / numColumns;
 
     return (
         <View style={[styles.container, { backgroundColor: THEME.bg }]}>
@@ -128,7 +126,11 @@ export default function HomeAgronomoScreen({ navigation }) {
                                 <View style={styles.listIcon}><Ionicons name="warning" size={20} color="#F59E0B" /></View>
                                 <View style={{ flex: 1 }}>
                                     <Text style={styles.listTitle}>Alertas de Lavoura</Text>
-                                    <Text style={styles.listSub}>{stats.alertasPendentes} ocorrências</Text>
+                                    <Text style={styles.listSub}>
+                                        {stats.alertasPendentes > 0
+                                            ? `${stats.alertasPendentes} ${stats.alertasPendentes === 1 ? 'ocorrência' : 'ocorrências'}`
+                                            : 'Tudo em dia'}
+                                    </Text>
                                 </View>
                                 <Ionicons name="chevron-forward" size={16} color="#6B7280" />
                             </TouchableOpacity>
@@ -137,7 +139,11 @@ export default function HomeAgronomoScreen({ navigation }) {
                                 <View style={styles.listIcon}><Ionicons name="receipt" size={20} color="#10B981" /></View>
                                 <View style={{ flex: 1 }}>
                                     <Text style={styles.listTitle}>Recomendações Pendentes</Text>
-                                    <Text style={styles.listSub}>{stats.recomendacoesPendentes} aguardando envio</Text>
+                                    <Text style={styles.listSub}>
+                                        {stats.recomendacoesPendentes > 0
+                                            ? `${stats.recomendacoesPendentes} aguardando envio`
+                                            : 'Tudo em dia'}
+                                    </Text>
                                 </View>
                                 <Ionicons name="chevron-forward" size={16} color="#6B7280" />
                             </TouchableOpacity>

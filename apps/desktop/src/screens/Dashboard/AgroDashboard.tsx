@@ -13,6 +13,7 @@ import {
 import { Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import { supabase } from '../../services/supabase';
 import { WeatherService } from '../../services/WeatherService';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { useNavigate } from 'react-router-dom';
 
 interface AlertaFazenda {
@@ -55,6 +56,7 @@ interface RecommendationRow {
 
 export default function AgroDashboard() {
     const navigate = useNavigate();
+    const { unreadCount } = useNotifications();
     const [loading, setLoading] = useState(true);
 
     const [kpis, setKpis] = useState({
@@ -349,7 +351,7 @@ export default function AgroDashboard() {
                         <span className="text-[var(--color-muted)] font-bold text-xs uppercase tracking-wider mb-2">Prescrições Pendentes</span>
                         <span className="text-3xl font-black text-red-400">{loading ? '...' : kpis.recomendacoesPendentes}</span>
                         <span className="text-xs text-red-400/80 font-bold mt-2">
-                            Aguardando revisão
+                            {kpis.recomendacoesPendentes > 0 ? 'Aguardando revisão' : 'Tudo em dia'}
                         </span>
                     </div>
                     <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center border border-red-500/20 group-hover:scale-110 transition-transform animate-pulse">
@@ -381,6 +383,15 @@ export default function AgroDashboard() {
                         <h3 className="font-bold text-white text-lg flex items-center gap-2">
                             <Activity className="w-5 h-5 text-red-400" />
                             Monitor de Clientes em Alerta
+                            {unreadCount > 0 ? (
+                                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/30">
+                                    {unreadCount} {unreadCount === 1 ? 'alerta não lido' : 'alertas não lidos'}
+                                </span>
+                            ) : (
+                                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                    Tudo em dia
+                                </span>
+                            )}
                         </h3>
                         <button onClick={() => navigate('/dashboard/agronomo/clientes')} className="text-sm font-bold text-blue-400 hover:text-blue-300 cursor-pointer">Ver Todos</button>
                     </div>
