@@ -1,3 +1,8 @@
+/**
+ * @deprecated Tela legada/não montada em App.js (mantida apenas para compatibilidade de testes legados).
+ * O fluxo ativo de criação de recomendação é `src/screens/agronomist/CreateRecommendationScreen.js`
+ * (que não lê a tabela legada `cadastro`).
+ */
 import React, { useState, useEffect, useMemo } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity, TextInput, Alert, Share, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';

@@ -149,4 +149,16 @@ describe('Auditoria Completa 31/12/2026 — Regressão P0/P1/P2', () => {
         expect(src).toContain("r.status === 'APPLIED'");
         expect(src).toContain("'Aplicada'");
     });
+
+    it('Fase 0 (Desktop + Mobile): AgroDashboard conta APPLIED sem mock (0,0) e CreateRecommendation vivo não lê cadastro', () => {
+        const agroLive = readMobile('src/screens/agronomist/CreateRecommendationScreen.js');
+        expect(agroLive).not.toMatch(/FROM\s+cadastro\b/i);
+
+        const desktopDashPath = path.resolve(MOBILE_ROOT, '..', 'desktop', 'src', 'screens', 'Dashboard', 'AgroDashboard.tsx');
+        if (fs.existsSync(desktopDashPath)) {
+            const dashSrc = fs.readFileSync(desktopDashPath, 'utf8');
+            expect(dashSrc).not.toContain('fetchHyperlocalWeather(0, 0)');
+            expect(dashSrc).toContain("'APPLIED'");
+        }
+    });
 });
