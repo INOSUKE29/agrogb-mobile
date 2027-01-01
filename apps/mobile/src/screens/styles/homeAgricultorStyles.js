@@ -52,6 +52,10 @@ export const homeAgricultorStyles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
     },
+    miniLogoImage: {
+        width: 30,
+        height: 30,
+    },
     brandText: {
         fontSize: 18.5,
         fontWeight: '800',
