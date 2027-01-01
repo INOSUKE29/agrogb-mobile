@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { supabase } from '../../services/supabase';
+import { sendNotification } from '../../services/NotificationWriterService';
 import SearchableSelect from '../../components/common/SearchableSelect';
 import { AgronomistService } from '../../../../../packages/services/src/agronomistService';
 import type { TechnicalVisit, LinkedClient } from '../../../../../packages/services/src/agronomistService';
@@ -64,6 +65,19 @@ export default function VisitasTecnicasScreen() {
                 location: formData.local,
                 status: formData.status
             });
+
+            if (formData.cliente_id) {
+                const { data: { user } } = await supabase.auth.getUser();
+                await sendNotification({
+                    recipientId: formData.cliente_id,
+                    senderId: user?.id || null,
+                    title: 'Visita técnica agendada',
+                    message: `Visita marcada para ${formData.data}${formData.hora ? ` às ${formData.hora}` : ''}${formData.motivo ? ` — ${formData.motivo}` : ''}.`,
+                    type: 'info',
+                    category: 'VISIT',
+                    link: 'NotificacoesAlertas',
+                });
+            }
 
             toast.success('Visita agendada com sucesso!');
             setShowModal(false);

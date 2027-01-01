@@ -15,7 +15,6 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { supabase } from '../../services/supabaseClient';
 import { executeQuery } from '../../database/database';
-import { sendPushNotification } from '../../services/notificationService';
 import { RecommendationService } from '../../services/RecommendationService';
 import { useAuth } from '../../context/AuthContext';
 import { useAgroColors } from '../../design-system';
@@ -136,25 +135,6 @@ export default function CreateRecommendationScreen({ route, navigation }) {
                     : 'Recomendação salva e enfileirada para o produtor!',
                 [{ text: 'OK', onPress: () => navigation.goBack() }]
             );
-
-            if (!isDraft && clientId) {
-                try {
-                    const { data: clientProfile } = await supabase
-                        .from('profiles')
-                        .select('expo_push_token')
-                        .eq('id', clientId)
-                        .single();
-                    if (clientProfile?.expo_push_token) {
-                        await sendPushNotification(
-                            clientProfile.expo_push_token,
-                            'Nova Receita Recebida!',
-                            `Nova recomendação para ${cultura.trim()} no ${talhao.trim()}.`
-                        );
-                    }
-                } catch {
-                    // Push é best-effort quando estiver online
-                }
-            }
         } catch (error) {
             Alert.alert('Erro', error?.message || 'Falha ao salvar a recomendação.');
         } finally {

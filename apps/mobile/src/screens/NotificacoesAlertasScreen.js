@@ -8,6 +8,9 @@ import {
     RefreshControl,
     Alert,
     StatusBar,
+    Modal,
+    TextInput,
+    ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -18,7 +21,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { getSupabase } from '../services/supabase';
-import { getAlertasAtivos, resolverAlerta } from '../database/database';
+import { executeQuery, getAlertasAtivos, resolverAlerta } from '../database/database';
+import { NotificationService, formatReadReceipt } from '../services/notificationService';
 import { showToast } from '../components/ui/Toast';
 
 const FILTERS = [
@@ -87,19 +91,87 @@ export default function NotificacoesAlertasScreen({ navigation }) {
 
     const [filter, setFilter] = useState('all');
     const [cloudItems, setCloudItems] = useState([]);
+    const [sentItems, setSentItems] = useState([]);
     const [localAlerts, setLocalAlerts] = useState([]);
     const [isOffline, setIsOffline] = useState(false);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [markingAll, setMarkingAll] = useState(false);
 
+    // Modal de envio rápido de recado (Agrônomo / Admin)
+    const [composeVisible, setComposeVisible] = useState(false);
+    const [linkedClients, setLinkedClients] = useState([]);
+    const [selectedClientId, setSelectedClientId] = useState(null);
+    const [composeTitle, setComposeTitle] = useState('');
+    const [composeMessage, setComposeMessage] = useState('');
+    const [sendingMsg, setSendingMsg] = useState(false);
+
     const roleUpper = String(user?.role || '').toUpperCase();
+    const canSendMessages = roleUpper === 'AGRONOMO' || roleUpper === 'ADMIN';
     const roleLabel =
         roleUpper === 'AGRONOMO'
             ? 'Agrônomo'
             : roleUpper === 'ADMIN'
                 ? 'Admin'
                 : 'Produtor';
+
+    const availableFilters = useMemo(
+        () =>
+            canSendMessages || sentItems.length > 0
+                ? [...FILTERS, { id: 'sent', label: 'Enviados' }]
+                : FILTERS,
+        [canSendMessages, sentItems.length]
+    );
+
+    const loadLinkedClients = useCallback(async () => {
+        if (!canSendMessages || !user?.id) return;
+        const list = [];
+        try {
+            const supabase = getSupabase();
+            if (supabase) {
+                const { data: links } = await supabase
+                    .from('agronomist_client_links')
+                    .select('client_id, status')
+                    .eq('agronomist_id', user.id);
+                const ids = (links || [])
+                    .filter((r) => String(r?.status || '').toUpperCase() === 'ACTIVE' && r?.client_id)
+                    .map((r) => r.client_id);
+                if (ids.length > 0) {
+                    const { data: profs } = await supabase
+                        .from('profiles')
+                        .select('id, nome_completo, full_name, propriedade_nome')
+                        .in('id', ids);
+                    (profs || []).forEach((p) => {
+                        list.push({
+                            id: p.id,
+                            name: p.nome_completo || p.full_name || 'Produtor',
+                            farm: p.propriedade_nome || '',
+                        });
+                    });
+                }
+            }
+        } catch {
+            // Fallback local abaixo
+        }
+        if (list.length === 0) {
+            try {
+                const res = await executeQuery(
+                    'SELECT client_id, name, farm FROM agronomist_clients_cache WHERE agronomist_id = ? ORDER BY name ASC',
+                    [user.id]
+                );
+                for (let i = 0; i < (res?.rows?.length || 0); i++) {
+                    const row = res.rows.item(i);
+                    list.push({ id: row.client_id, name: row.name || 'Produtor', farm: row.farm || '' });
+                }
+            } catch {
+                // Sem cache local
+            }
+        }
+        setLinkedClients(list);
+        if (list.length > 0 && !selectedClientId) {
+            setSelectedClientId(list[0].id);
+        }
+    }, [canSendMessages, user?.id, selectedClientId]);
 
     const loadData = useCallback(async () => {
         try {
@@ -111,27 +183,82 @@ export default function NotificacoesAlertasScreen({ navigation }) {
                 setLocalAlerts([]);
             }
 
-            // 2. Notificações da nuvem (Supabase)
+            // 2. Cache offline de v2_notifications recebidas
+            let cachedCloud = [];
+            if (user?.id) {
+                try {
+                    const resLocal = await executeQuery(
+                        `SELECT * FROM v2_notifications
+                         WHERE user_id = ? AND (is_deleted = 0 OR is_deleted IS NULL)
+                         ORDER BY created_at DESC LIMIT 60`,
+                        [user.id],
+                        { skipAudit: true }
+                    );
+                    for (let i = 0; i < (resLocal?.rows?.length || 0); i++) {
+                        cachedCloud.push(resLocal.rows.item(i));
+                    }
+                } catch {
+                    cachedCloud = [];
+                }
+            }
+
+            // 3. Notificações da nuvem (Supabase) + cache no SQLite
             const supabase = getSupabase();
             if (!supabase || !user?.id) {
                 setIsOffline(true);
-                setCloudItems([]);
-                return;
+                setCloudItems(cachedCloud);
+            } else {
+                const { data, error } = await supabase
+                    .from('v2_notifications')
+                    .select('id, user_id, sender_id, title, message, type, category, reference_id, is_read, read_at, link, created_at')
+                    .eq('user_id', user.id)
+                    .order('created_at', { ascending: false })
+                    .limit(60);
+
+                if (error) {
+                    setIsOffline(true);
+                    setCloudItems(cachedCloud);
+                } else {
+                    setIsOffline(false);
+                    const rows = Array.isArray(data) ? data : [];
+                    setCloudItems(rows);
+                    for (const remote of rows) {
+                        if (!remote?.id) continue;
+                        try {
+                            await executeQuery(
+                                `INSERT OR REPLACE INTO v2_notifications (
+                                    id, uuid, user_id, sender_id, title, message, type, category,
+                                    reference_id, is_read, read_at, link, created_at, last_updated, sync_status, is_deleted
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`,
+                                [
+                                    remote.id,
+                                    remote.id,
+                                    remote.user_id,
+                                    remote.sender_id || null,
+                                    remote.title || 'Notificação',
+                                    remote.message || '',
+                                    remote.type || 'info',
+                                    remote.category || 'SYSTEM',
+                                    remote.reference_id || null,
+                                    remote.is_read ? 1 : 0,
+                                    remote.read_at || null,
+                                    remote.link || null,
+                                    remote.created_at || null,
+                                    remote.read_at || remote.created_at || new Date().toISOString(),
+                                ],
+                                { skipAudit: true }
+                            );
+                        } catch {
+                            // Cache opcional
+                        }
+                    }
+                }
             }
 
-            const { data, error } = await supabase
-                .from('v2_notifications')
-                .select('id, title, message, type, is_read, link, created_at')
-                .eq('user_id', user.id)
-                .order('created_at', { ascending: false })
-                .limit(60);
-
-            if (error) {
-                setIsOffline(true);
-                setCloudItems([]);
-            } else {
-                setIsOffline(false);
-                setCloudItems(Array.isArray(data) ? data : []);
+            // 4. Notificações enviadas com recibo de leitura (modelo KrishiVoice)
+            if (user?.id) {
+                const sent = await NotificationService.getSentNotificationsWithReceipts(user.id);
+                setSentItems(Array.isArray(sent) ? sent : []);
             }
         } catch {
             setIsOffline(true);
@@ -144,10 +271,11 @@ export default function NotificacoesAlertasScreen({ navigation }) {
     useFocusEffect(
         useCallback(() => {
             loadData();
-        }, [loadData])
+            loadLinkedClients();
+        }, [loadData, loadLinkedClients])
     );
 
-    // Realtime opcional quando online
+    // Realtime opcional quando online (recebidas + recibos de leitura dos enviados)
     useEffect(() => {
         const supabase = getSupabase();
         if (!supabase || !user?.id || typeof supabase.channel !== 'function') return;
@@ -161,6 +289,25 @@ export default function NotificacoesAlertasScreen({ navigation }) {
                     schema: 'public',
                     table: 'v2_notifications',
                     filter: `user_id=eq.${user.id}`,
+                },
+                (payload) => {
+                    if (payload?.eventType === 'INSERT' && payload?.new?.title) {
+                        NotificationService.presentLocalNotification(
+                            payload.new.title,
+                            payload.new.message || '',
+                            { screen: payload.new.link || 'NotificacoesAlertas' }
+                        );
+                    }
+                    loadData();
+                }
+            )
+            .on(
+                'postgres_changes',
+                {
+                    event: 'UPDATE',
+                    schema: 'public',
+                    table: 'v2_notifications',
+                    filter: `sender_id=eq.${user.id}`,
                 },
                 () => {
                     loadData();
@@ -179,23 +326,19 @@ export default function NotificacoesAlertasScreen({ navigation }) {
     };
 
     const unreadCloudCount = useMemo(
-        () => cloudItems.filter((n) => !n.is_read).length,
+        () => cloudItems.filter((n) => !n.is_read || Number(n.is_read) === 0).length,
         [cloudItems]
     );
     const totalUnread = unreadCloudCount + localAlerts.length;
 
     const handleMarkAllRead = async () => {
-        const supabase = getSupabase();
-        if (!supabase || !user?.id || unreadCloudCount === 0) return;
+        if (!user?.id || unreadCloudCount === 0) return;
         setMarkingAll(true);
         try {
-            const { error } = await supabase
-                .from('v2_notifications')
-                .update({ is_read: true })
-                .eq('user_id', user.id)
-                .eq('is_read', false);
-            if (error) throw error;
-            setCloudItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+            const res = await NotificationService.markAllNotificationsAsRead(user.id);
+            setCloudItems((prev) =>
+                prev.map((n) => ({ ...n, is_read: true, read_at: res?.read_at || new Date().toISOString() }))
+            );
             showToast('Notificações marcadas como lidas.');
         } catch {
             showToast('Não foi possível atualizar agora.');
@@ -205,19 +348,55 @@ export default function NotificacoesAlertasScreen({ navigation }) {
     };
 
     const handlePressCloudItem = async (item) => {
-        if (item.is_read) return;
-        const supabase = getSupabase();
-        if (!supabase) return;
-        setCloudItems((prev) =>
-            prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
-        );
+        const isAlreadyRead = Boolean(item.is_read) && Number(item.is_read) !== 0;
+        if (!isAlreadyRead) {
+            const nowIso = new Date().toISOString();
+            setCloudItems((prev) =>
+                prev.map((n) => (n.id === item.id ? { ...n, is_read: true, read_at: nowIso } : n))
+            );
+            await NotificationService.markNotificationAsRead(item.id);
+        }
+        if (item.link && typeof navigation?.navigate === 'function') {
+            try {
+                navigation.navigate(item.link);
+            } catch {
+                // Rota opcional
+            }
+        }
+    };
+
+    const handleSendQuickMessage = async () => {
+        if (!selectedClientId) {
+            showToast('Selecione um produtor vinculado.');
+            return;
+        }
+        if (!composeMessage.trim()) {
+            showToast('Escreva uma mensagem antes de enviar.');
+            return;
+        }
+        setSendingMsg(true);
         try {
-            await supabase
-                .from('v2_notifications')
-                .update({ is_read: true })
-                .eq('id', item.id);
-        } catch {
-            // Mantém UX fluida; próximo refresh reconcilia
+            const res = await NotificationService.createAndSendNotification({
+                recipientId: selectedClientId,
+                senderId: user?.id || null,
+                title: composeTitle.trim() || 'Recado do Agrônomo',
+                message: composeMessage.trim(),
+                type: 'info',
+                category: 'MESSAGE',
+                link: 'NotificacoesAlertas',
+            });
+            if (res?.success) {
+                showToast(res.syncedOnline ? 'Recado enviado ao produtor!' : 'Recado salvo offline e será enviado ao conectar.');
+                setComposeTitle('');
+                setComposeMessage('');
+                setComposeVisible(false);
+                setFilter('sent');
+                loadData();
+            } else {
+                showToast(res?.error || 'Não foi possível enviar o recado.');
+            }
+        } finally {
+            setSendingMsg(false);
         }
     };
 
@@ -244,6 +423,21 @@ export default function NotificacoesAlertasScreen({ navigation }) {
     };
 
     const unifiedList = useMemo(() => {
+        if (filter === 'sent') {
+            return sentItems.map((n) => ({
+                key: `sent-${n.id}`,
+                source: 'sent',
+                id: n.id,
+                title: n.title || 'Recado enviado',
+                message: n.message || '',
+                type: n.type || 'info',
+                isRead: Boolean(n.is_read) && Number(n.is_read) !== 0,
+                readAt: n.read_at || null,
+                dateRaw: n.created_at,
+                raw: n,
+            }));
+        }
+
         const cloudMapped = cloudItems.map((n) => ({
             key: `cloud-${n.id}`,
             source: 'cloud',
@@ -251,7 +445,8 @@ export default function NotificacoesAlertasScreen({ navigation }) {
             title: n.title || 'Notificação',
             message: n.message || '',
             type: n.type || 'info',
-            isRead: Boolean(n.is_read),
+            isRead: Boolean(n.is_read) && Number(n.is_read) !== 0,
+            readAt: n.read_at || null,
             dateRaw: n.created_at,
             raw: n,
         }));
@@ -273,29 +468,36 @@ export default function NotificacoesAlertasScreen({ navigation }) {
             return [...localMapped, ...cloudMapped.filter((n) => !n.isRead)];
         }
         return [...localMapped, ...cloudMapped];
-    }, [cloudItems, localAlerts, filter]);
+    }, [cloudItems, sentItems, localAlerts, filter]);
 
     const renderItem = ({ item }) => {
         const meta = getTypeStyle(item.type, isDark);
+        const receipt = item.source === 'sent' ? formatReadReceipt({ is_read: item.isRead, read_at: item.readAt }) : null;
         return (
             <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() =>
-                    item.source === 'local'
-                        ? handleResolveLocalAlert(item.raw)
-                        : handlePressCloudItem(item.raw)
-                }
+                activeOpacity={item.source === 'sent' ? 1 : 0.85}
+                onPress={() => {
+                    if (item.source === 'sent') return;
+                    if (item.source === 'local') handleResolveLocalAlert(item.raw);
+                    else handlePressCloudItem(item.raw);
+                }}
                 style={[
                     styles.card,
                     {
                         backgroundColor: colors.surface,
-                        borderColor: !item.isRead ? meta.border : colors.outline,
-                        opacity: item.isRead ? 0.72 : 1,
+                        borderColor: item.source === 'sent'
+                            ? receipt?.read ? (isDark ? '#1E5631' : '#86EFAC') : (isDark ? '#78350F' : '#FCD34D')
+                            : !item.isRead ? meta.border : colors.outline,
+                        opacity: item.source === 'cloud' && item.isRead ? 0.72 : 1,
                     },
                 ]}
             >
                 <View style={[styles.iconBox, { backgroundColor: meta.bg }]}>
-                    <Ionicons name={meta.icon} size={22} color={meta.fg} />
+                    <Ionicons
+                        name={item.source === 'sent' ? (receipt?.read ? 'checkmark-done-outline' : 'paper-plane-outline') : meta.icon}
+                        size={22}
+                        color={meta.fg}
+                    />
                 </View>
 
                 <View style={styles.flex}>
@@ -306,7 +508,7 @@ export default function NotificacoesAlertasScreen({ navigation }) {
                         >
                             {item.title}
                         </Text>
-                        {!item.isRead && (
+                        {item.source !== 'sent' && !item.isRead && (
                             <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
                         )}
                     </View>
@@ -321,21 +523,52 @@ export default function NotificacoesAlertasScreen({ navigation }) {
                         <Text style={[styles.cardDate, { color: colors.onSurfaceVariant }]}>
                             {formatDateTimeBR(item.dateRaw) || 'Agora'}
                         </Text>
-                        <Text
-                            style={[
-                                styles.sourceTag,
-                                {
-                                    color:
-                                        item.source === 'local' ? meta.fg : colors.primary,
-                                },
-                            ]}
-                        >
-                            {item.source === 'local'
-                                ? 'Alerta local • Toque para resolver'
-                                : item.isRead
-                                    ? 'Lida'
-                                    : 'Toque para marcar lida'}
-                        </Text>
+                        {item.source === 'sent' && receipt ? (
+                            <View
+                                style={[
+                                    styles.receiptPill,
+                                    {
+                                        backgroundColor: receipt.read
+                                            ? (isDark ? '#0F2E1E' : '#DCFCE7')
+                                            : (isDark ? '#2E230F' : '#FEF3C7'),
+                                    },
+                                ]}
+                            >
+                                <Ionicons
+                                    name={receipt.read ? 'checkmark-done-outline' : 'time-outline'}
+                                    size={13}
+                                    color={receipt.read ? (isDark ? '#4ADE80' : '#166534') : (isDark ? '#FBBF24' : '#92400E')}
+                                />
+                                <Text
+                                    style={[
+                                        styles.receiptText,
+                                        {
+                                            color: receipt.read
+                                                ? (isDark ? '#4ADE80' : '#166534')
+                                                : (isDark ? '#FBBF24' : '#92400E'),
+                                        },
+                                    ]}
+                                >
+                                    {receipt.label}
+                                </Text>
+                            </View>
+                        ) : (
+                            <Text
+                                style={[
+                                    styles.sourceTag,
+                                    {
+                                        color:
+                                            item.source === 'local' ? meta.fg : colors.primary,
+                                    },
+                                ]}
+                            >
+                                {item.source === 'local'
+                                    ? 'Alerta local • Toque para resolver'
+                                    : item.isRead
+                                        ? 'Lida'
+                                        : 'Toque para marcar lida'}
+                            </Text>
+                        )}
                     </View>
                 </View>
             </TouchableOpacity>
@@ -413,23 +646,38 @@ export default function NotificacoesAlertasScreen({ navigation }) {
 
                 <View style={styles.summaryRow}>
                     <Text style={[styles.summaryText, { color: colors.onSurfaceVariant }]}>
-                        {totalUnread} {totalUnread === 1 ? 'alerta não lido' : 'alertas não lidos'}
+                        {filter === 'sent'
+                            ? `${sentItems.length} ${sentItems.length === 1 ? 'recado enviado' : 'recados enviados'}`
+                            : `${totalUnread} ${totalUnread === 1 ? 'alerta não lido' : 'alertas não lidos'}`}
                     </Text>
-                    {unreadCloudCount > 0 ? (
-                        <TouchableOpacity
-                            onPress={handleMarkAllRead}
-                            disabled={markingAll}
-                            style={styles.markAllBtn}
-                        >
-                            <Text style={[styles.markAllText, { color: colors.primary }]}>
-                                {markingAll ? 'Atualizando...' : 'Marcar como lidas'}
-                            </Text>
-                        </TouchableOpacity>
-                    ) : null}
+                    <View style={styles.summaryActions}>
+                        {canSendMessages ? (
+                            <TouchableOpacity
+                                onPress={() => setComposeVisible(true)}
+                                style={[styles.composeBtn, { backgroundColor: colors.primary }]}
+                            >
+                                <Ionicons name="add" size={16} color={colors.onPrimary} />
+                                <Text style={[styles.composeBtnText, { color: colors.onPrimary }]}>
+                                    Novo Recado
+                                </Text>
+                            </TouchableOpacity>
+                        ) : null}
+                        {filter !== 'sent' && unreadCloudCount > 0 ? (
+                            <TouchableOpacity
+                                onPress={handleMarkAllRead}
+                                disabled={markingAll}
+                                style={styles.markAllBtn}
+                            >
+                                <Text style={[styles.markAllText, { color: colors.primary }]}>
+                                    {markingAll ? 'Atualizando...' : 'Marcar como lidas'}
+                                </Text>
+                            </TouchableOpacity>
+                        ) : null}
+                    </View>
                 </View>
 
-                <View style={styles.filterRow}>
-                    {FILTERS.map((f) => {
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                    {availableFilters.map((f) => {
                         const active = filter === f.id;
                         return (
                             <TouchableOpacity
@@ -454,7 +702,7 @@ export default function NotificacoesAlertasScreen({ navigation }) {
                             </TouchableOpacity>
                         );
                     })}
-                </View>
+                </ScrollView>
             </View>
 
             <FlatList
@@ -495,6 +743,129 @@ export default function NotificacoesAlertasScreen({ navigation }) {
                     ) : null
                 }
             />
+
+            {/* MODAL NOVO RECADO AO PRODUTOR (AGRÔNOMO / ADMIN) */}
+            <Modal
+                visible={composeVisible}
+                transparent
+                animationType="slide"
+                onRequestClose={() => setComposeVisible(false)}
+            >
+                <View style={styles.modalBackdrop}>
+                    <View
+                        style={[
+                            styles.modalSheet,
+                            { backgroundColor: colors.surface, borderColor: colors.outline },
+                        ]}
+                    >
+                        <View style={styles.modalHeader}>
+                            <Text style={[styles.modalTitle, { color: colors.onSurface }]}>
+                                Novo Recado ao Produtor
+                            </Text>
+                            <TouchableOpacity onPress={() => setComposeVisible(false)}>
+                                <Ionicons name="close" size={24} color={colors.onSurfaceVariant} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text style={[styles.modalLabel, { color: colors.onSurfaceVariant }]}>
+                            Produtor vinculado
+                        </Text>
+                        {linkedClients.length === 0 ? (
+                            <Text style={[styles.modalHint, { color: colors.onSurfaceVariant }]}>
+                                Nenhum cliente vinculado ativo encontrado.
+                            </Text>
+                        ) : (
+                            <ScrollView
+                                horizontal
+                                showsHorizontalScrollIndicator={false}
+                                contentContainerStyle={styles.clientChipRow}
+                            >
+                                {linkedClients.map((cli) => {
+                                    const active = selectedClientId === cli.id;
+                                    return (
+                                        <TouchableOpacity
+                                            key={cli.id}
+                                            onPress={() => setSelectedClientId(cli.id)}
+                                            style={[
+                                                styles.filterChip,
+                                                {
+                                                    backgroundColor: active ? colors.primary : colors.background,
+                                                    borderColor: active ? colors.primary : colors.outline,
+                                                },
+                                            ]}
+                                        >
+                                            <Text
+                                                style={[
+                                                    styles.filterText,
+                                                    { color: active ? colors.onPrimary : colors.onSurface },
+                                                ]}
+                                            >
+                                                {cli.name}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </ScrollView>
+                        )}
+
+                        <Text style={[styles.modalLabel, { color: colors.onSurfaceVariant }]}>
+                            Título (opcional)
+                        </Text>
+                        <TextInput
+                            value={composeTitle}
+                            onChangeText={setComposeTitle}
+                            placeholder="Ex: Atenção à umidade do solo"
+                            placeholderTextColor={colors.onSurfaceVariant}
+                            style={[
+                                styles.modalInput,
+                                {
+                                    backgroundColor: colors.background,
+                                    borderColor: colors.outline,
+                                    color: colors.onSurface,
+                                },
+                            ]}
+                        />
+
+                        <Text style={[styles.modalLabel, { color: colors.onSurfaceVariant }]}>
+                            Mensagem *
+                        </Text>
+                        <TextInput
+                            value={composeMessage}
+                            onChangeText={setComposeMessage}
+                            placeholder="Escreva a orientação ou aviso para o produtor..."
+                            placeholderTextColor={colors.onSurfaceVariant}
+                            multiline
+                            numberOfLines={4}
+                            textAlignVertical="top"
+                            style={[
+                                styles.modalTextArea,
+                                {
+                                    backgroundColor: colors.background,
+                                    borderColor: colors.outline,
+                                    color: colors.onSurface,
+                                },
+                            ]}
+                        />
+
+                        <TouchableOpacity
+                            onPress={handleSendQuickMessage}
+                            disabled={sendingMsg || linkedClients.length === 0}
+                            style={[
+                                styles.sendBtn,
+                                {
+                                    backgroundColor: colors.primary,
+                                    opacity: sendingMsg || linkedClients.length === 0 ? 0.6 : 1,
+                                },
+                            ]}
+                        >
+                            <Ionicons name="paper-plane-outline" size={18} color={colors.onPrimary} />
+                            <Text style={[styles.sendBtnText, { color: colors.onPrimary }]}>
+                                {sendingMsg ? 'Enviando...' : 'Enviar Recado'}
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
         </View>
     );
 }
@@ -540,8 +911,19 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
+        gap: 8,
     },
+    summaryActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     summaryText: { fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
+    composeBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 7,
+        borderRadius: 999,
+    },
+    composeBtnText: { fontSize: 12, fontWeight: '800' },
     markAllBtn: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 4 },
     markAllText: { fontSize: 13, fontWeight: '700' },
     filterRow: { flexDirection: 'row', gap: 8, paddingBottom: 4 },
@@ -583,6 +965,15 @@ const styles = StyleSheet.create({
     },
     cardDate: { fontSize: 11.5, fontWeight: '600' },
     sourceTag: { fontSize: 11.5, fontWeight: '700' },
+    receiptPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 999,
+    },
+    receiptText: { fontSize: 11, fontWeight: '800' },
     emptyBox: {
         borderRadius: 18,
         borderWidth: 1,
@@ -593,4 +984,23 @@ const styles = StyleSheet.create({
     },
     emptyTitle: { fontSize: 16, fontWeight: '800' },
     emptyDesc: { fontSize: 13.5, textAlign: 'center', lineHeight: 20 },
+    modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+    modalSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, padding: 20, gap: 10 },
+    modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+    modalTitle: { fontSize: 18, fontWeight: '800' },
+    modalLabel: { fontSize: 12, fontWeight: '800', textTransform: 'uppercase', marginTop: 4 },
+    modalHint: { fontSize: 13, fontStyle: 'italic' },
+    clientChipRow: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
+    modalInput: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, height: 44, fontSize: 14 },
+    modalTextArea: { borderWidth: 1, borderRadius: 12, padding: 12, minHeight: 100, fontSize: 14 },
+    sendBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        borderRadius: 14,
+        paddingVertical: 14,
+        marginTop: 8,
+    },
+    sendBtnText: { fontSize: 15, fontWeight: '800' },
 });

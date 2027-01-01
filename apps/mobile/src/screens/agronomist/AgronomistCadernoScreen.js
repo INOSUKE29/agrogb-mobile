@@ -20,6 +20,7 @@ import * as Location from 'expo-location';
 import { v4 as uuidv4 } from 'uuid';
 import { executeQuery, insertCadernoNota } from '../../database/database';
 import { getSupabase } from '../../services/supabase';
+import { NotificationService } from '../../services/notificationService';
 import { useTheme } from '../../theme/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 
@@ -41,6 +42,7 @@ export default function AgronomistCadernoScreen({ route, navigation }) {
     const [fotoUri, setFotoUri] = useState(null);
     const [selectedField, setSelectedField] = useState(null);
     const [selectedTag, setSelectedTag] = useState('');
+    const [sendAsMessage, setSendAsMessage] = useState(Boolean(clientId));
     const [fields, setFields] = useState([]);
     const [saving, setSaving] = useState(false);
 
@@ -389,11 +391,30 @@ export default function AgronomistCadernoScreen({ route, navigation }) {
                 // Fila offline já salva localmente
             }
 
+            // Fase 3: envia como recado em v2_notifications quando marcado
+            if (sendAsMessage && clientId && user?.id) {
+                try {
+                    await NotificationService.createAndSendNotification({
+                        recipientId: clientId,
+                        senderId: user.id,
+                        title: selectedTag ? `Recado da Visita • ${selectedTag}` : 'Recado da Visita Técnica',
+                        message: `${selectedField?.nome ? `[${selectedField.nome}] ` : ''}${noteText.trim()}`,
+                        type: 'info',
+                        category: 'VISIT_NOTE',
+                        referenceId: noteUuid,
+                        link: 'NotificacoesAlertas',
+                    });
+                } catch {
+                    // Best-effort offline
+                }
+            }
+
             setModalVisible(false);
             setNoteText('');
             setFotoUri(null);
             setSelectedField(null);
             setSelectedTag('');
+            setSendAsMessage(Boolean(clientId));
             await loadTimeline(true);
         } catch (err) {
             Alert.alert('Erro', err?.message || 'Não foi possível salvar a anotação.');
@@ -617,6 +638,28 @@ export default function AgronomistCadernoScreen({ route, navigation }) {
                                 })}
                             </View>
 
+                            {clientId ? (
+                                <TouchableOpacity
+                                    style={[
+                                        styles.msgToggle,
+                                        {
+                                            backgroundColor: sendAsMessage ? THEME.greenBg : THEME.muted,
+                                            borderColor: sendAsMessage ? THEME.primary : THEME.border,
+                                        },
+                                    ]}
+                                    onPress={() => setSendAsMessage((prev) => !prev)}
+                                >
+                                    <Ionicons
+                                        name={sendAsMessage ? 'checkbox' : 'square-outline'}
+                                        size={20}
+                                        color={sendAsMessage ? THEME.primary : THEME.textSub}
+                                    />
+                                    <Text style={[styles.msgToggleText, { color: THEME.text }]}>
+                                        Enviar como recado ao produtor
+                                    </Text>
+                                </TouchableOpacity>
+                            ) : null}
+
                             <TouchableOpacity
                                 style={[styles.saveBtn, { backgroundColor: THEME.primary, opacity: saving ? 0.7 : 1 }]}
                                 onPress={handleSaveNote}
@@ -699,6 +742,8 @@ const styles = StyleSheet.create({
     tagsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     tagChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, borderWidth: 1, marginRight: 6 },
     tagChipText: { fontSize: 12, fontWeight: '700' },
+    msgToggle: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, marginTop: 16 },
+    msgToggleText: { fontSize: 13, fontWeight: '700' },
     saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, paddingVertical: 15, marginTop: 22, marginBottom: 12 },
     saveBtnText: { fontSize: 15, fontWeight: '800' },
     fullBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center' },

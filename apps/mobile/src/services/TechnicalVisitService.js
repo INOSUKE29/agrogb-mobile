@@ -1,6 +1,7 @@
 import { executeQuery } from '../database/database';
 import { SyncWorker } from './SyncWorker';
 import { supabase } from './supabaseClient';
+import { NotificationService } from './notificationService';
 import { v4 as uuidv4 } from 'uuid';
 
 /**
@@ -109,6 +110,24 @@ export const TechnicalVisitService = {
         );
 
         await SyncWorker.enqueue('technical_visits', 'INSERT', uuid, payload);
+
+        if (payload.client_id && payload.agronomist_id) {
+            try {
+                await NotificationService.createAndSendNotification({
+                    recipientId: payload.client_id,
+                    senderId: payload.agronomist_id,
+                    title: 'Visita técnica agendada',
+                    message: `Visita marcada para ${payload.visit_date}${payload.visit_time ? ` às ${payload.visit_time}` : ''}${payload.notes ? ` — ${payload.notes}` : ''}.`,
+                    type: 'info',
+                    category: 'VISIT',
+                    referenceId: uuid,
+                    link: 'NotificacoesAlertas',
+                });
+            } catch {
+                // Não bloqueia agendamento offline
+            }
+        }
+
         return { success: true, uuid, visit: payload };
     },
 

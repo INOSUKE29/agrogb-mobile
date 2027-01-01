@@ -44,6 +44,7 @@ export const syncTable = async (tableName) => {
         }
 
         const pkCol = getPrimaryKeyColumn(safeTable);
+        const watermarkCol = safeTable === 'v2_notifications' ? 'created_at' : 'last_updated';
         const lastWatermark = await getSyncWatermark(safeTable);
 
         let from = 0;
@@ -57,8 +58,8 @@ export const syncTable = async (tableName) => {
             const { data, error } = await client
                 .from(safeTable)
                 .select('*')
-                .gt('last_updated', lastWatermark)
-                .order('last_updated', { ascending: true })
+                .gt(watermarkCol, lastWatermark)
+                .order(watermarkCol, { ascending: true })
                 .order(pkCol, { ascending: true })
                 .range(from, to);
 
@@ -99,11 +100,23 @@ export const syncTable = async (tableName) => {
                     }
                 }
 
-                const persisted = await genericUpsert(safeTable, { ...item, sync_status: 1 });
+                const upsertPayload = safeTable === 'v2_notifications'
+                    ? {
+                        ...item,
+                        uuid: item.id,
+                        is_read: item.is_read ? 1 : 0,
+                        is_deleted: item.is_deleted ? 1 : 0,
+                        last_updated: item.last_updated || item.read_at || item.created_at,
+                        sync_status: 1,
+                    }
+                    : { ...item, sync_status: 1 };
+
+                const persisted = await genericUpsert(safeTable, upsertPayload);
                 if (persisted) {
                     totalApplied++;
-                    if (!hadSkippedDirtyRow && item.last_updated && item.last_updated > maxServerWatermark) {
-                        maxServerWatermark = item.last_updated;
+                    const rowWatermark = item[watermarkCol];
+                    if (!hadSkippedDirtyRow && rowWatermark && rowWatermark > maxServerWatermark) {
+                        maxServerWatermark = rowWatermark;
                     }
                 } else {
                     hadPersistenceError = true;

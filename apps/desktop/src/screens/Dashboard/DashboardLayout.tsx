@@ -485,7 +485,7 @@ export default function DashboardLayout() {
                                             if (simulatedRole === 'AGRONOMO') {
                                                 navigate('/dashboard/agronomo/notificacoes');
                                             } else {
-                                                navigate('/dashboard/configuracoes');
+                                                navigate('/dashboard/cliente/notificacoes');
                                             }
                                         }}
                                         className="w-full p-3 bg-black/20 text-center border-t border-[var(--color-border)] hover:bg-gray-100 dark:hover:bg-white/5 transition-colors cursor-pointer"

@@ -152,6 +152,7 @@ function App() {
               <Route path="cliente/encomendas" element={<ProtectedRoute allowedRoles={PRODUCER_ROUTE_ROLES} blockFinancialForAgronomo><EncomendasScreen /></ProtectedRoute>} />
               <Route path="cliente/clima" element={<ProtectedRoute allowedRoles={PRODUCER_ROUTE_ROLES}><ClimaScreen /></ProtectedRoute>} />
               <Route path="cliente/recomendacoes" element={<ProtectedRoute allowedRoles={PRODUCER_ROUTE_ROLES}><ReceituarioAgronomicoScreen /></ProtectedRoute>} />
+              <Route path="cliente/notificacoes" element={<ProtectedRoute allowedRoles={PRODUCER_ROUTE_ROLES}><NotificacoesFullScreen /></ProtectedRoute>} />
               <Route path="cliente/consultor" element={<ProtectedRoute allowedRoles={PRODUCER_ROUTE_ROLES}><MeuConsultorScreen /></ProtectedRoute>} />
 
               {/* Rotas de Manejo */}

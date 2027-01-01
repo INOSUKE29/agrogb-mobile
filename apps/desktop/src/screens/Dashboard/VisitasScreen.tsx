@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Calendar, Plus, Clock, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../services/supabase';
+import { sendNotification } from '../../services/NotificationWriterService';
 
 interface LinkedClientOption {
     id: string;
@@ -123,6 +124,19 @@ export default function VisitasScreen() {
                 // Fallback antes da migration adicionar colunas opcionais
                 const fallback = await supabase.from('technical_visits').insert(basePayload);
                 if (fallback.error) throw fallback.error;
+            }
+
+            if (clienteId) {
+                await sendNotification({
+                    recipientId: clienteId,
+                    senderId: user.id,
+                    title: 'Visita técnica agendada',
+                    message: `Visita marcada para ${dataVisita}${horaVisita ? ` às ${horaVisita}` : ''}${observacoes.trim() ? ` — ${observacoes.trim()}` : ''}.`,
+                    type: 'info',
+                    category: 'VISIT',
+                    referenceId: visitUuid,
+                    link: 'NotificacoesAlertas',
+                });
             }
 
             toast.success('Visita agendada com sucesso!');

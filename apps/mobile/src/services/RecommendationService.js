@@ -1,6 +1,7 @@
 import { executeQuery, genericUpsert } from '../database/database';
 import { SyncWorker } from './SyncWorker';
 import { ManejoService } from './ManejoService';
+import { NotificationService } from './notificationService';
 import 'react-native-get-random-values';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -58,6 +59,22 @@ export const RecommendationService = {
 
             await genericUpsert('recommendations', newRec);
             await SyncWorker.enqueue('recommendations', 'INSERT', uuid, newRec);
+
+            // Fase 3: notificação e push ao produtor quando recomendação é enviada (não rascunho)
+            if (newRec.status !== 'DRAFT' && newRec.client_id && newRec.client_id !== 'unknown-client' && newRec.agronomist_id) {
+                try {
+                    await NotificationService.sendRecommendationNotification({
+                        recipientId: newRec.client_id,
+                        senderId: newRec.agronomist_id,
+                        title: 'Nova Recomendação Técnica',
+                        message: `${newRec.title} (${newRec.application_type})`,
+                        referenceId: uuid,
+                        link: 'RecommendationsList',
+                    });
+                } catch {
+                    // Nunca bloqueia criação offline da recomendação
+                }
+            }
 
             return { success: true, uuid };
         } catch (e) {
@@ -135,64 +152,84 @@ export const RecommendationService = {
                 last_updated: now,
             });
 
-            if (status === 'APPLIED') {
+            if (status === 'APPLIED' || status === 'CANCELLED') {
                 try {
                     const resRec = await executeQuery('SELECT * FROM recommendations WHERE uuid = ?', [uuid]);
                     if (resRec.rows.length > 0) {
                         const rec = resRec.rows.item(0);
-                        let recipeData = [];
-                        try {
-                            recipeData = typeof rec.recipe_data === 'string' ? JSON.parse(rec.recipe_data) : rec.recipe_data;
-                        } catch {
-                            recipeData = [];
-                        }
-                        if (!Array.isArray(recipeData)) recipeData = [];
-
-                        let areaHectares = 1;
-                        let fieldName = '';
-                        const fieldKey = rec.field_uuid || rec.field_id;
-                        if (fieldKey) {
+                        if (rec?.agronomist_id) {
                             try {
-                                const resField = await executeQuery('SELECT nome, area FROM fields WHERE uuid = ? LIMIT 1', [fieldKey]);
-                                if (resField?.rows?.length > 0) {
-                                    fieldName = resField.rows.item(0).nome || '';
-                                    areaHectares = parseFloat(resField.rows.item(0).area) || 1;
-                                }
+                                await NotificationService.createAndSendNotification({
+                                    recipientId: rec.agronomist_id,
+                                    senderId: rec.client_id && rec.client_id !== 'unknown-client' ? rec.client_id : null,
+                                    title: status === 'APPLIED'
+                                        ? 'Recomendação aplicada pelo produtor'
+                                        : 'Recomendação recusada pelo produtor',
+                                    message: `${rec.title || 'Prescrição técnica'} marcada como ${status === 'APPLIED' ? 'APLICADA' : 'RECUSADA'}.`,
+                                    type: status === 'APPLIED' ? 'success' : 'warning',
+                                    category: 'RECOMMENDATION_RESPONSE',
+                                    referenceId: uuid,
+                                    link: 'AgronomistRecommendations',
+                                });
                             } catch {
-                                try {
-                                    const resT = await executeQuery('SELECT nome, area_ha FROM talhoes WHERE uuid = ? LIMIT 1', [fieldKey]);
-                                    if (resT?.rows?.length > 0) {
-                                        fieldName = resT.rows.item(0).nome || '';
-                                        areaHectares = parseFloat(resT.rows.item(0).area_ha) || 1;
-                                    }
-                                } catch {
-                                    areaHectares = 1;
-                                }
+                                // Best-effort
                             }
                         }
+                        if (status === 'APPLIED') {
+                            let recipeData = [];
+                            try {
+                                recipeData = typeof rec.recipe_data === 'string' ? JSON.parse(rec.recipe_data) : rec.recipe_data;
+                            } catch {
+                                recipeData = [];
+                            }
+                            if (!Array.isArray(recipeData)) recipeData = [];
 
-                        for (const item of recipeData) {
-                            const produtoNome = item.product || item.name || item.produto || '';
-                            const dose = parseFloat(item.dosage) || 0;
+                            let areaHectares = 1;
+                            let fieldName = '';
+                            const fieldKey = rec.field_uuid || rec.field_id;
+                            if (fieldKey) {
+                                try {
+                                    const resField = await executeQuery('SELECT nome, area FROM fields WHERE uuid = ? LIMIT 1', [fieldKey]);
+                                    if (resField?.rows?.length > 0) {
+                                        fieldName = resField.rows.item(0).nome || '';
+                                        areaHectares = parseFloat(resField.rows.item(0).area) || 1;
+                                    }
+                                } catch {
+                                    try {
+                                        const resT = await executeQuery('SELECT nome, area_ha FROM talhoes WHERE uuid = ? LIMIT 1', [fieldKey]);
+                                        if (resT?.rows?.length > 0) {
+                                            fieldName = resT.rows.item(0).nome || '';
+                                            areaHectares = parseFloat(resT.rows.item(0).area_ha) || 1;
+                                        }
+                                    } catch {
+                                        areaHectares = 1;
+                                    }
+                                }
+                            }
 
-                            const manejoObj = {
-                                talhao_uuid: fieldKey,
-                                talhao_nome: fieldName,
-                                cultura: rec.planting_culture || '',
-                                produto_nome: produtoNome,
-                                praga_alvo: `PRESCRIÇÃO ${rec.application_type || 'TECNICA'}`,
-                                dose_ha: dose,
-                                volume_calda_l: 0,
-                                carencia_dias: 7,
-                                area_hectares: areaHectares,
-                                preco_unitario: 0,
-                                data: now.split('T')[0],
-                                recommendation_uuid: rec.uuid || uuid,
-                                agronomist_id: rec.agronomist_id || null,
-                                fora_do_plano: 0,
-                            };
+                            for (const item of recipeData) {
+                                const produtoNome = item.product || item.name || item.produto || '';
+                                const dose = parseFloat(item.dosage) || 0;
 
-                            await ManejoService.registrarManejo(manejoObj);
+                                const manejoObj = {
+                                    talhao_uuid: fieldKey,
+                                    talhao_nome: fieldName,
+                                    cultura: rec.planting_culture || '',
+                                    produto_nome: produtoNome,
+                                    praga_alvo: `PRESCRIÇÃO ${rec.application_type || 'TECNICA'}`,
+                                    dose_ha: dose,
+                                    volume_calda_l: 0,
+                                    carencia_dias: 7,
+                                    area_hectares: areaHectares,
+                                    preco_unitario: 0,
+                                    data: now.split('T')[0],
+                                    recommendation_uuid: rec.uuid || uuid,
+                                    agronomist_id: rec.agronomist_id || null,
+                                    fora_do_plano: 0,
+                                };
+
+                                await ManejoService.registrarManejo(manejoObj);
+                            }
                         }
                     }
                 } catch (execErr) {

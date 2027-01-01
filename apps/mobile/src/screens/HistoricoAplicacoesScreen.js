@@ -19,6 +19,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { executeQuery } from '../database/database';
+import { getSupabase } from '../services/supabase';
 import AgroButton from '../components/common/AgroButton';
 
 /**
@@ -46,10 +47,11 @@ function extractISODate(raw) {
     return String(raw).split('T')[0];
 }
 
-export default function HistoricoAplicacoesScreen({ navigation }) {
+export default function HistoricoAplicacoesScreen({ route, navigation }) {
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
     const { user } = useAuth();
+    const clientId = route?.params?.clientId || null;
 
     const [talhoes, setTalhoes] = useState([]);
     const [records, setRecords] = useState([]);
@@ -120,13 +122,16 @@ export default function HistoricoAplicacoesScreen({ navigation }) {
                  ORDER BY a.data DESC`
             );
             const combined = [];
+            const seenAppKeys = new Set();
             for (let i = 0; i < resA.rows.length; i++) {
                 const row = resA.rows.item(i);
+                const appKey = `apl-${row.uuid}`;
+                seenAppKeys.add(appKey);
                 const libISO = extractISODate(row.data_liberacao);
                 const inCarencia = Boolean(libISO && libISO > todayISO);
-                const foraDoPlano = Number(row.fora_do_plano) === 1 || String(row.praga_alvo || '').includes('FORA DO PLANO');
+                const foraDoPlano = Number(row.fora_do_plano) === 1 || String(row.praga_alvo || '').toUpperCase().includes('FORA DO PLANO');
                 combined.push({
-                    key: `apl-${row.uuid}`,
+                    key: appKey,
                     kind: 'Aplicação',
                     talhaoUuid: row.talhao_uuid || '',
                     talhaoNome: row.talhao_nome || 'Talhão',
@@ -142,6 +147,52 @@ export default function HistoricoAplicacoesScreen({ navigation }) {
                     recommendationUuid: row.recommendation_uuid || null,
                     notificadoAgronomo: Number(row.notificado_agronomo) === 1,
                 });
+            }
+
+            // P0-3b: Quando aberto pelo agrônomo com cliente vinculado, mescla aplicações remotas (zero R$)
+            const targetClientId = clientId || (roleUpper === 'AGRONOMO' ? null : user?.id || null);
+            if (targetClientId) {
+                try {
+                    const supabase = getSupabase();
+                    if (supabase) {
+                        const { data: remoteApps } = await supabase
+                            .from('aplicacoes')
+                            .select('uuid, id, talhao_uuid, produto_nome, produto, praga_alvo, dose_ha, volume_calda_l, carencia_dias, data, data_liberacao')
+                            .eq('user_id', targetClientId)
+                            .eq('is_deleted', 0)
+                            .order('data', { ascending: false })
+                            .limit(60);
+                        if (Array.isArray(remoteApps)) {
+                            for (const row of remoteApps) {
+                                const appKey = `apl-${row.uuid || row.id}`;
+                                if (seenAppKeys.has(appKey)) continue;
+                                seenAppKeys.add(appKey);
+                                const libISO = extractISODate(row.data_liberacao);
+                                const inCarencia = Boolean(libISO && libISO > todayISO);
+                                const foraDoPlano = String(row.praga_alvo || '').toUpperCase().includes('FORA DO PLANO');
+                                combined.push({
+                                    key: appKey,
+                                    kind: 'Aplicação',
+                                    talhaoUuid: row.talhao_uuid || '',
+                                    talhaoNome: 'Talhão',
+                                    produtoNome: row.produto_nome || row.produto || 'Produto não informado',
+                                    pragaAlvo: row.praga_alvo || '',
+                                    dose: row.dose_ha || '',
+                                    volumeCalda: row.volume_calda_l || '',
+                                    carenciaDias: row.carencia_dias ?? null,
+                                    data: extractISODate(row.data),
+                                    dataLiberacao: libISO,
+                                    inCarencia,
+                                    foraDoPlano,
+                                    recommendationUuid: null,
+                                    notificadoAgronomo: true,
+                                });
+                            }
+                        }
+                    }
+                } catch {
+                    // Offline ou RLS — mantém SQLite local
+                }
             }
 
             // 3. Fertirrigação (opcional — não quebra caso tabela não exista)
@@ -183,7 +234,7 @@ export default function HistoricoAplicacoesScreen({ navigation }) {
             setLoading(false);
             setRefreshing(false);
         }
-    }, [todayISO]);
+    }, [todayISO, clientId, roleUpper, user?.id]);
 
     useFocusEffect(
         useCallback(() => {
