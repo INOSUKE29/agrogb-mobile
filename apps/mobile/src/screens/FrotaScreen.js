@@ -275,9 +275,7 @@ export default function FrotaScreen({ navigation }) {
                         <AgroStateView
                             state="empty"
                             title="Nenhum veículo cadastrado"
-                            description="Cadastre tratores, pulverizadores e veículos para controlar revisões."
-                            actionLabel="Cadastrar máquina"
-                            onAction={() => navigation.navigate('MaquinaForm')}
+                            description="Toque no botão + abaixo para cadastrar tratores, pulverizadores e veículos."
                         />
                     }
                 />

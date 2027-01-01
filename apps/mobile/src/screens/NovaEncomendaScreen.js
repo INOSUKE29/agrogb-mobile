@@ -219,10 +219,8 @@ export default function NovaEncomendaScreen({ route }) {
                     title="SELECIONAR CLIENTE"
                     placeholder="Selecione o cliente da rota..."
                     icon="person-circle-outline"
-                    quickAddFields={[
-                        { key: 'nome', label: 'Nome Completo', placeholder: 'Ex: Bruno Santos' },
-                        { key: 'telefone', label: 'Telefone', placeholder: 'Ex: (11) 99999-9999', keyboardType: 'phone-pad' },
-                    ]}
+                    createRoute="ClienteForm"
+                    entityLabel="Novo cliente"
                 />
 
                 <SmartAutocomplete
@@ -291,6 +289,7 @@ export default function NovaEncomendaScreen({ route }) {
 
                 <AgroInput
                     label="Instruções Relevantes"
+                    uppercase
                     icon="document-text-outline"
                     placeholder="Informações para a transportadora ou motorista..."
                     multiline

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, TextInput, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../theme/ThemeContext';
+import { formatUpperInput } from '../../utils/formStandard';
 
 export default function AgroInput({
     label,
@@ -19,6 +20,7 @@ export default function AgroInput({
     icon,
     editable = true,
     uppercaseLabel = true,
+    uppercase = false,
     inputTestID,
     togglePasswordTestID,
     ...props
@@ -57,6 +59,11 @@ export default function AgroInput({
         if (onBlur) {
             onBlur(event);
         }
+    };
+
+    const handleChangeText = (text) => {
+        if (!onChangeText) return;
+        onChangeText(uppercase ? formatUpperInput(text) : text);
     };
 
     return (
@@ -108,12 +115,12 @@ export default function AgroInput({
                         },
                     ]}
                     value={value}
-                    onChangeText={onChangeText}
+                    onChangeText={handleChangeText}
                     placeholder={placeholder}
                     placeholderTextColor={colors.placeholder}
                     secureTextEntry={actualSecureTextEntry}
                     keyboardType={keyboardType}
-                    autoCapitalize={autoCapitalize}
+                    autoCapitalize={uppercase ? 'characters' : autoCapitalize}
                     maxLength={maxLength}
                     editable={editable}
                     onFocus={handleFocus}

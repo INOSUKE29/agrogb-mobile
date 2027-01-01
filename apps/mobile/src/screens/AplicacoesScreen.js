@@ -38,14 +38,41 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
 
     const loadData = useCallback(async () => {
         try {
-            const resT = await executeQuery('SELECT uuid, nome, area_ha as area_hectares FROM talhoes WHERE is_deleted = 0');
+            const seenT = new Set();
             const rowsT = [];
-            for (let i = 0; i < resT.rows.length; i++) rowsT.push(resT.rows.item(i));
+            try {
+                const resF = await executeQuery('SELECT uuid, nome, area as area_hectares FROM fields WHERE is_deleted = 0 ORDER BY nome ASC');
+                for (let i = 0; i < resF.rows.length; i++) {
+                    const f = resF.rows.item(i);
+                    const key = String(f.nome || '').trim().toUpperCase();
+                    if (key && !seenT.has(key)) {
+                        seenT.add(key);
+                        rowsT.push(f);
+                    }
+                }
+            } catch {
+                // Fallback para talhoes
+            }
+            try {
+                const resT = await executeQuery('SELECT uuid, nome, area_ha as area_hectares FROM talhoes WHERE is_deleted = 0 ORDER BY nome ASC');
+                for (let i = 0; i < resT.rows.length; i++) {
+                    const t = resT.rows.item(i);
+                    const key = String(t.nome || '').trim().toUpperCase();
+                    if (key && !seenT.has(key)) {
+                        seenT.add(key);
+                        rowsT.push(t);
+                    }
+                }
+            } catch {
+                // Ignora caso talhoes não exista
+            }
+            rowsT.sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
             setTalhoes(rowsT);
 
             const resH = await executeQuery(
-                `SELECT a.*, t.nome as talhao_nome 
+                `SELECT a.*, COALESCE(f.nome, t.nome) as talhao_nome 
                  FROM aplicacoes a 
+                 LEFT JOIN fields f ON a.talhao_uuid = f.uuid 
                  LEFT JOIN talhoes t ON a.talhao_uuid = t.uuid 
                  WHERE a.is_deleted = 0 
                  ORDER BY a.data DESC LIMIT 10`
@@ -54,7 +81,7 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
             for (let i = 0; i < resH.rows.length; i++) rowsH.push(resH.rows.item(i));
             setHistory(rowsH);
 
-            const resP = await executeQuery('SELECT uuid, nome, preco_unitario FROM cadastro WHERE is_deleted = 0');
+            const resP = await executeQuery('SELECT id AS uuid, id, nome, 0 AS preco_unitario FROM v2_produtos WHERE is_deleted = 0 ORDER BY nome ASC');
             const rowsP = [];
             for (let i = 0; i < resP.rows.length; i++) rowsP.push(resP.rows.item(i));
             setProdutosCatalogo(rowsP);
@@ -120,6 +147,7 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
 
                 <AgroInput
                     label="Praga Alvo / Motivo"
+                    uppercase
                     placeholder="Ex: Ácaro, Preventivo..."
                     value={form.praga_alvo}
                     onChangeText={(t) => setForm({ ...form, praga_alvo: t })}

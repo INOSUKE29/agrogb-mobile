@@ -20,6 +20,8 @@ import AgroInput from '../components/common/AgroInput';
 import SmartAutocomplete from '../components/common/SmartAutocomplete';
 import { TalhaoLibraryService } from '../services/LibraryServices';
 import { AgroHeader, useAgroColors } from '../design-system';
+import FEATURE_FLAGS from '../config/featureFlags';
+import { formatMonitoramentoDisplay } from '../utils/monitoramentoFormat';
 
 const { width } = Dimensions.get('window');
 
@@ -356,12 +358,14 @@ export default function MonitoramentoScreen({ navigation }) {
                 roleLabel="Produtor"
                 onBack={() => (screen === 'LIST' ? navigation.goBack() : setScreen('LIST'))}
                 rightSlot={
-                    <TouchableOpacity
-                        onPress={() => Alert.alert('Info', 'Monitoramento Técnico com IA')}
-                        style={styles.iconBtn}
-                    >
-                        <Ionicons name="sparkles-outline" size={20} color="#FFF" />
-                    </TouchableOpacity>
+                    FEATURE_FLAGS.FASE_3_IA_E_AVANCADO ? (
+                        <TouchableOpacity
+                            onPress={() => Alert.alert('Info', 'Monitoramento Técnico com IA')}
+                            style={styles.iconBtn}
+                        >
+                            <Ionicons name="sparkles-outline" size={20} color="#FFF" />
+                        </TouchableOpacity>
+                    ) : null
                 }
             />
 
@@ -453,9 +457,10 @@ export default function MonitoramentoScreen({ navigation }) {
                     const dateVal = new Date(item.data);
                     const formattedDate = !isNaN(dateVal.getTime()) ? dateVal.toLocaleDateString('pt-BR').slice(0, 5) : '--/--';
                     
-                    let tagLabel = 'OBSERVAÇÃO';
-                    let tagColor = '#6B7280';
-                    if (item.classificacao_principal) {
+                    const formatted = formatMonitoramentoDisplay(item);
+                    let tagLabel = formatted.tagLabel || 'OBSERVAÇÃO';
+                    let tagColor = formatted.tagColor || '#6B7280';
+                    if (item.classificacao_principal && !formatted.isHarvestMirror) {
                         if (item.tipo_problema === 'DOENCA') {
                             tagLabel = 'DOENÇA';
                             tagColor = '#EF4444';
@@ -478,9 +483,9 @@ export default function MonitoramentoScreen({ navigation }) {
                                     <Text style={[styles.premiumDateText, { color: textMutedColor }]}>{formattedDate}</Text>
                                 </View>
                                 
-                                <Text style={[styles.premiumCulturaText, { color: textColor }]}>{item.cultura_id}</Text>
+                                <Text style={[styles.premiumCulturaText, { color: textColor }]}>{formatted.title || item.cultura_id}</Text>
                                 <Text style={[styles.premiumDescText, { color: textMutedColor }]} numberOfLines={2}>
-                                    {item.observacao_usuario || 'Sem observações adicionais.'}
+                                    {formatted.description || 'Sem observações adicionais.'}
                                 </Text>
 
                                 {item.classificacao_principal && (
@@ -582,12 +587,11 @@ export default function MonitoramentoScreen({ navigation }) {
                     title="SELECIONAR TALHÃO"
                     placeholder="SELECIONAR TALHÃO..."
                     icon="map-outline"
-                    quickAddFields={[
-                        { key: 'nome', label: 'NOME DO TALHÃO', placeholder: 'Ex: Talhão Oeste 4' },
-                        { key: 'area_ha', label: 'ÁREA (HA)', placeholder: 'Ex: 8.5', keyboardType: 'decimal-pad' }
-                    ]}
+                    createRoute="Cadastro"
+                    createParams={{ initialTipo: 'AREA' }}
+                    entityLabel="Novo talhão"
                 />
-                <AgroInput label="OBSERVAÇÕES DE CAMPO" value={form.observacao} onChangeText={t => setForm({ ...form, observacao: t })} multiline placeholder="Descreva os sintomas ou sinais observados..." />
+                <AgroInput label="OBSERVAÇÕES DE CAMPO" uppercase value={form.observacao} onChangeText={t => setForm({ ...form, observacao: t })} multiline placeholder="Descreva os sintomas ou sinais observados..." />
                 
                 <View style={styles.mediaContainer}>
                     <TouchableOpacity style={[styles.mediaOption, { backgroundColor: cardBg, borderColor: borderCol }]} onPress={() => setCameraVisible(true)}>
@@ -615,8 +619,14 @@ export default function MonitoramentoScreen({ navigation }) {
                 )}
             </Card>
 
-            <AgroButton title="EXECUTAR DIAGNÓSTICO IA" icon="sparkles" onPress={runAI} loading={loading} />
-            <AgroButton title="SALVAR APENAS DADOS" variant="secondary" onPress={saveFinal} style={{ marginTop: 10 }} />
+            {FEATURE_FLAGS.FASE_3_IA_E_AVANCADO ? (
+                <>
+                    <AgroButton title="EXECUTAR DIAGNÓSTICO IA" icon="sparkles" onPress={runAI} loading={loading} />
+                    <AgroButton title="SALVAR APENAS DADOS" variant="secondary" onPress={saveFinal} style={{ marginTop: 10 }} />
+                </>
+            ) : (
+                <AgroButton title="SALVAR REGISTRO" icon="checkmark-circle-outline" onPress={saveFinal} loading={loading} />
+            )}
         </ScrollView>
     );
 
@@ -660,22 +670,27 @@ export default function MonitoramentoScreen({ navigation }) {
     const renderDetailView = () => {
         if (!selectedItem) return null;
         const dateStr = new Date(selectedItem.data).toLocaleDateString('pt-BR');
+        const formatted = formatMonitoramentoDisplay(selectedItem);
         
         return (
             <ScrollView style={{ flex: 1, padding: 20 }} contentContainerStyle={{ paddingBottom: 50 }} showsVerticalScrollIndicator={false}>
                 <Card style={{ marginBottom: 20 }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
-                        <Text style={{ fontSize: 10, fontWeight: '900', color: activeColors.primary || '#10B981', letterSpacing: 1 }}>DETALHES</Text>
+                        <Text style={{ fontSize: 10, fontWeight: '900', color: formatted.tagColor || activeColors.primary || '#10B981', letterSpacing: 1 }}>
+                            {formatted.isHarvestMirror ? 'COLHEITA REGISTRADA' : 'DETALHES'}
+                        </Text>
                         <Text style={{ fontSize: 11, fontWeight: '700', color: textMutedColor }}>{dateStr}</Text>
                     </View>
                     
                     <Text style={[styles.diagnosisValue, { color: textColor, fontSize: 18, marginBottom: 15 }]}>
-                        {selectedItem.cultura_id}
+                        {formatted.title || selectedItem.cultura_id}
                     </Text>
                     
-                    <Text style={{ fontSize: 10, fontWeight: '900', color: '#9CA3AF', letterSpacing: 1, marginBottom: 5 }}>OBSERVAÇÃO DO PRODUTOR</Text>
+                    <Text style={{ fontSize: 10, fontWeight: '900', color: '#9CA3AF', letterSpacing: 1, marginBottom: 5 }}>
+                        {formatted.isHarvestMirror ? 'RESUMO DA COLHEITA' : 'OBSERVAÇÃO DO PRODUTOR'}
+                    </Text>
                     <Text style={{ fontSize: 14, color: textColor, lineHeight: 20, marginBottom: 20 }}>
-                        {selectedItem.observacao_usuario || 'NENHUMA OBSERVAÇÃO REGISTRADA.'}
+                        {formatted.description || 'NENHUMA OBSERVAÇÃO REGISTRADA.'}
                     </Text>
                     
                     {selectedItem.classificacao_principal && (

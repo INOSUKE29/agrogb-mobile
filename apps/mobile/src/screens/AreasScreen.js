@@ -296,9 +296,7 @@ export default function AreasScreen({ route, navigation }) {
                         <AgroStateView
                             state="empty"
                             title="Nenhum talhão cadastrado"
-                            description={`Adicione a primeira área na ${currentFarmName || farmName || 'propriedade'} para começar.`}
-                            actionLabel="Nova área"
-                            onAction={openNewModal}
+                            description={`Toque no botão + abaixo para adicionar a primeira área na ${currentFarmName || farmName || 'propriedade'}.`}
                         />
                     }
                 />
@@ -333,6 +331,7 @@ export default function AreasScreen({ route, navigation }) {
 
                                 <AgroInput
                                     label="Nome do Talhão *"
+                                    uppercase
                                     placeholder="Ex: Talhão 01"
                                     value={form.nome}
                                     onChangeText={(t) => setForm({ ...form, nome: t })}

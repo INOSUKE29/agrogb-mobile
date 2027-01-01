@@ -155,12 +155,7 @@ export default function EquipesScreen({ navigation }) {
                         <AgroStateView
                             state="empty"
                             title="Nenhum colaborador cadastrado"
-                            description="Cadastre gerentes, capatazes e operadores para organizar a equipe da fazenda."
-                            actionLabel="Novo colaborador"
-                            onAction={() => {
-                                resetForm();
-                                setModalVisible(true);
-                            }}
+                            description="Toque no botão + abaixo para cadastrar gerentes, capatazes e operadores da fazenda."
                         />
                     }
                 />

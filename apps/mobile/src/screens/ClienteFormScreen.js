@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { insertCliente, updateCliente } from '../database/database';
+import { consumeCadastroCallback } from '../utils/cadastroBridge';
 import { showToast } from '../components/ui/Toast';
 import { useTheme } from '../theme/ThemeContext';
 import {
@@ -45,7 +46,7 @@ export default function ClienteFormScreen({ navigation, route }) {
     const extendedData = getExtendedData(cliente);
 
     // States
-    const [nome, setNome] = useState(normalizeUpperText(cliente?.nome || ''));
+    const [nome, setNome] = useState(normalizeUpperText(cliente?.nome || route.params?.initialSearch || ''));
     const [telefone, setTelefone] = useState(maskPhone(cliente?.telefone || ''));
     const [endereco, setEndereco] = useState(normalizeUpperText(cliente?.endereco || ''));
     const [cpf, setCpf] = useState(maskCpfCnpj(cliente?.cpf_cnpj || ''));
@@ -122,6 +123,13 @@ export default function ClienteFormScreen({ navigation, route }) {
             }
 
             showToast(isEditing ? 'Cadastro editado com sucesso!' : 'Parceiro salvo com sucesso!');
+
+            const callback = consumeCadastroCallback(route.params?.returnCallbackId);
+            if (callback) {
+                callback(clientData);
+                navigation.goBack();
+                return;
+            }
 
             if (returnTo === 'Vendas' && !isEditing) {
                 navigation.navigate('Vendas', { newClient: clientData });

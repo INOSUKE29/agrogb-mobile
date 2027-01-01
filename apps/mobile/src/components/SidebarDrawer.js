@@ -585,6 +585,44 @@ export default function SidebarDrawer({ visible, onClose, navigation: navigation
                         <View style={[styles.divider, { backgroundColor: colors.bgSec }]} />
 
                         <Text style={[styles.sectionLabel, { color: colors.primary }]}>
+                            CAMPO E CONHECIMENTO
+                        </Text>
+
+                        {renderMenuItem({
+                            testID: 'sidebar-item-caderno',
+                            icon: 'book-outline',
+                            title: 'Caderno de Campo',
+                            subtitle: 'Diário de colheitas, notas e manejos',
+                            onPress: () => handleNavigation('CadernoCampo'),
+                        })}
+
+                        {renderMenuItem({
+                            testID: 'sidebar-item-biblioteca',
+                            icon: 'library-outline',
+                            title: 'Biblioteca Global',
+                            subtitle: 'Produtos, culturas, pragas e doenças',
+                            onPress: () => handleNavigation('BibliotecaGlobal'),
+                        })}
+
+                        {renderMenuItem({
+                            testID: 'sidebar-item-recomendacoes',
+                            icon: 'document-text-outline',
+                            title: 'Recomendações Técnicas',
+                            subtitle: 'Prescrições recebidas do agrônomo',
+                            onPress: () => handleNavigation('RecommendationsList'),
+                        })}
+
+                        {renderMenuItem({
+                            testID: 'sidebar-item-historico-aplicacoes',
+                            icon: 'time-outline',
+                            title: 'Histórico de Aplicações',
+                            subtitle: 'Pulverizações e fertirrigações',
+                            onPress: () => handleNavigation('HistoricoAplicacoes'),
+                        })}
+
+                        <View style={[styles.divider, { backgroundColor: colors.bgSec }]} />
+
+                        <Text style={[styles.sectionLabel, { color: colors.primary }]}>
                             PREFERÊNCIAS E SEGURANÇA
                         </Text>
 

@@ -233,10 +233,9 @@ export default function VendasScreen({ navigation, route = {} }) {
                         title="SELECIONAR CLIENTE"
                         placeholder="Selecionar ou balcão..."
                         icon="people-outline"
-                        quickAddFields={[
-                            { key: 'nome', label: 'NOME DO CLIENTE', placeholder: 'Ex: Bruno Santos' },
-                            { key: 'telefone', label: 'TELEFONE', placeholder: 'Ex: (11) 99999-9999' },
-                        ]}
+                        createRoute="ClienteForm"
+                        createParams={{ returnTo: 'Vendas' }}
+                        entityLabel="Novo cliente"
                     />
 
                     <SmartAutocomplete

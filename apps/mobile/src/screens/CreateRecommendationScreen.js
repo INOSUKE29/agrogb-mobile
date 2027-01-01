@@ -50,7 +50,7 @@ export default function CreateRecommendationScreen({ navigation }) {
 
     const loadProducts = async () => {
         try {
-            const res = await executeQuery("SELECT nome FROM cadastro WHERE is_deleted = 0 AND (tipo = 'INSUMO' OR estocavel = 1)");
+            const res = await executeQuery('SELECT nome FROM v2_produtos WHERE is_deleted = 0 ORDER BY nome ASC');
             const dbProducts = [];
             for (let i = 0; i < res.rows.length; i++) {
                 if (res.rows.item(i).nome) dbProducts.push(res.rows.item(i).nome.toUpperCase());

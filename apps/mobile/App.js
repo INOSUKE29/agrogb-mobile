@@ -116,6 +116,12 @@ import AplicacoesScreen from './src/screens/AplicacoesScreen';
 import BIRelatoriosAvancadosScreen from './src/screens/BIRelatoriosAvancadosScreen';
 import TasksScreen from './src/screens/TasksScreen';
 import TaskFormScreen from './src/screens/TaskFormScreen';
+import RecommendationsListScreen from './src/screens/RecommendationsListScreen';
+import ManejoLavouraScreen from './src/screens/manejo/ManejoLavouraScreen';
+import AnalisesSoloScreen from './src/screens/AnalisesSoloScreen';
+import AnaliseSoloFormScreen from './src/screens/AnaliseSoloFormScreen';
+import TalhoesScreen from './src/screens/TalhoesScreen';
+import CentroCustosScreen from './src/screens/CentroCustosScreen';
 const Stack = createStackNavigator();
 
 function AppInner() {
@@ -316,11 +322,9 @@ function AppInner() {
                             </>
                         )}
 
-                        {/* Fase 3: IA, Biblioteca Global e BI Avançado */}
+                        {/* Fase 3: IA e BI Avançado (permanecem atrás da flag false) */}
                         {FEATURE_FLAGS.FASE_3_IA_E_AVANCADO && (
                             <>
-                                <Stack.Screen name="BibliotecaGlobal" component={BibliotecaGlobalScreen} />
-                                <Stack.Screen name="BibliotecaForm" component={BibliotecaFormScreen} options={{ presentation: 'modal' }} />
                                 <Stack.Screen name="Intelligence" component={IntelligenceScreen} />
                                 {isProducerRouteAllowed && (
                                     <Stack.Screen name="BIRelatoriosAvancados" component={BIRelatoriosAvancadosScreen} />
@@ -356,6 +360,14 @@ function AppInner() {
                         <Stack.Screen name="Estoque" component={EstoqueScreen} />
                         <Stack.Screen name="Propriedades" component={PropriedadesScreen} />
                         <Stack.Screen name="Areas" component={AreasScreen} />
+                        <Stack.Screen name="Talhoes" component={TalhoesScreen} />
+                        <Stack.Screen name="CentroCustos" component={CentroCustosScreen} />
+                        <Stack.Screen name="RecommendationsList" component={RecommendationsListScreen} />
+                        <Stack.Screen name="ManejoLavoura" component={ManejoLavouraScreen} />
+                        <Stack.Screen name="AnalisesSolo" component={AnalisesSoloScreen} />
+                        <Stack.Screen name="AnaliseSoloForm" component={AnaliseSoloFormScreen} />
+                        <Stack.Screen name="BibliotecaGlobal" component={BibliotecaGlobalScreen} />
+                        <Stack.Screen name="BibliotecaForm" component={BibliotecaFormScreen} options={{ presentation: 'modal' }} />
                         <Stack.Screen name="Receitas" component={ReceitasScreen} />
                         <Stack.Screen name="ReceitaForm" component={ReceitaFormScreen} />
                         <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} />

@@ -41,7 +41,7 @@ export default function ProductModal({ visible, onClose, onCreated }) {
                     style={styles.addBtn}
                     onPress={() => {
                         onClose();
-                        navigation.navigate('CadastroForm', { returnTo: 'Vendas' });
+                        navigation.navigate('Cadastro', { autoOpenCreate: true, initialTipo: 'PRODUTO', returnTo: 'Vendas' });
                     }}
                 >
                     <Ionicons name="add-circle" size={20} color="#FFF" />
@@ -72,7 +72,7 @@ export default function ProductModal({ visible, onClose, onCreated }) {
                                     style={{ padding: 8, marginRight: 4 }}
                                     onPress={() => {
                                         onClose();
-                                        navigation.navigate('CadastroForm', { isEdit: true, item: item, returnTo: 'Vendas' });
+                                        navigation.navigate('Cadastro', { isEdit: true, item: item, initialTipo: 'PRODUTO', returnTo: 'Vendas' });
                                     }}
                                 >
                                     <View style={{ backgroundColor: 'rgba(255,255,255,0.05)', padding: 6, borderRadius: 8 }}>

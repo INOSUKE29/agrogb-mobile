@@ -20,7 +20,10 @@ import BottomDock from '../BottomDock';
 
 const SERVICE_ITEMS = [
     { id: 'agenda', label: 'Agenda', icon: MODULE_ICONS.agenda, screen: 'Tasks' },
+    { id: 'analises', label: 'Análises de Solo', icon: 'flask-outline', screen: 'AnalisesSolo' },
+    { id: 'biblioteca', label: 'Biblioteca Global', icon: 'library-outline', screen: 'BibliotecaGlobal' },
     { id: 'insumos', label: 'Cadastro', icon: MODULE_ICONS.insumos, screen: 'Cadastro' },
+    { id: 'caderno', label: 'Caderno de Campo', icon: 'book-outline', screen: 'CadernoCampo' },
     { id: 'clientes', label: 'Clientes', icon: MODULE_ICONS.clientes, screen: 'Clientes' },
     { id: 'clima', label: 'Clima', icon: MODULE_ICONS.clima, screen: 'Clima' },
     { id: 'colheita', label: 'Colheita', icon: MODULE_ICONS.colheita, screen: 'Colheita' },
@@ -55,10 +58,13 @@ const SERVICE_ITEMS = [
         screen: 'Frota',
         financial: true,
     },
+    { id: 'historico_aplicacoes', label: 'Histórico Aplicações', icon: 'time-outline', screen: 'HistoricoAplicacoes' },
+    { id: 'manejo', label: 'Manejo da Lavoura', icon: 'earth-outline', screen: 'ManejoLavoura' },
     { id: 'monitorar', label: 'Monitorar', icon: MODULE_ICONS.monitorar, screen: 'Monitoramento' },
     { id: 'pedidos', label: 'Pedidos', icon: MODULE_ICONS.pedidos, screen: 'Encomendas' },
     { id: 'plantio', label: 'Plantio', icon: MODULE_ICONS.plantio, screen: 'Plantio' },
     { id: 'pulverizacao', label: 'Pulverização', icon: 'water-outline', screen: 'Aplicacoes' },
+    { id: 'recomendacoes', label: 'Recomendações', icon: 'document-text-outline', screen: 'RecommendationsList' },
     {
         id: 'relatorios',
         label: 'Relatórios',

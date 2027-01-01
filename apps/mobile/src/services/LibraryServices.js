@@ -309,13 +309,24 @@ export const TalhaoLibraryService = {
             // Ignora caso coluna não exista
         }
 
-        if (rows.length > 0) return rows;
+        // Mescla também a tabela legada talhoes (garante que nenhum talhão suma entre telas)
+        try {
+            const sql = `SELECT uuid, nome, area_ha, observacao, 'talhao' as origem FROM talhoes WHERE is_deleted = 0 AND nome LIKE ? ORDER BY nome ASC LIMIT 15`;
+            const res = await executeQuery(sql, [`%${cleanQuery}%`]);
+            for (let i = 0; i < res.rows.length; i++) {
+                const r = res.rows.item(i);
+                const key = up(r.nome);
+                if (key && !seen.has(key)) {
+                    seen.add(key);
+                    rows.push(r);
+                }
+            }
+        } catch {
+            // Ignora caso tabela talhoes não exista
+        }
 
-        // Fallback: lê da tabela legada talhoes se fields e cadastro estiverem vazios
-        const sql = `SELECT uuid, nome, area_ha, observacao, 'talhao' as origem FROM talhoes WHERE is_deleted = 0 AND nome LIKE ? ORDER BY nome ASC LIMIT 15`;
-        const res = await executeQuery(sql, [`%${cleanQuery}%`]);
-        for (let i = 0; i < res.rows.length; i++) rows.push(res.rows.item(i));
-        return rows;
+        rows.sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+        return rows.slice(0, 20);
     },
 
     async getRecents() {

@@ -358,9 +358,6 @@ export default function PlanejamentoSafraAnualScreen({ navigation }) {
                         <Text style={styles.heroTitle}>Safra Anual</Text>
                         <Text style={styles.heroSubtitle}>Rotação de culturas e janelas de plantio</Text>
                     </View>
-                    <TouchableOpacity style={styles.iconBtn} onPress={openNewModal} accessibilityLabel="Adicionar talhão">
-                        <Ionicons name="add" size={24} color="#FFFFFF" />
-                    </TouchableOpacity>
                 </View>
                 <Svg width="100%" height={24} viewBox="0 0 1440 48" preserveAspectRatio="none" style={styles.wave}>
                     <Path d="M0,24 C360,52 1080,-4 1440,24 L1440,48 L0,48 Z" fill={colors.background} />

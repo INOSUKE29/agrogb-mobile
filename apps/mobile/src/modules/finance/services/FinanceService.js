@@ -20,7 +20,10 @@ export const FinanceService = {
             // 1. CHAMA A LÓGICA NO BANCO
             let produtoUuid = v.produto_uuid;
             if (!produtoUuid) {
-                const res = await executeQuery('SELECT uuid FROM cadastro WHERE nome = ?', [up(v.produto)]);
+                const res = await executeQuery(
+                    'SELECT id AS uuid FROM v2_produtos WHERE is_deleted = 0 AND UPPER(TRIM(nome)) = UPPER(TRIM(?))',
+                    [up(v.produto)]
+                );
                 if (res.rows.length > 0) produtoUuid = res.rows.item(0).uuid;
             }
 

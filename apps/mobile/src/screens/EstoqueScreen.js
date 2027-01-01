@@ -167,6 +167,7 @@ export default function EstoqueScreen({ navigation }) {
                 <View style={styles.searchInputWrap}>
                     <AgroInput
                         placeholder="Buscar produto..."
+                        uppercase
                         value={searchText}
                         onChangeText={setSearchText}
                         icon="search-outline"

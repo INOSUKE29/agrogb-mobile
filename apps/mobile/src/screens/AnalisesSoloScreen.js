@@ -23,10 +23,15 @@ export default function AnalisesSoloScreen({ navigation }) {
         setLoading(true);
         try {
             const query = `
-                SELECT a.*, t.nome as talhao_nome, f.nome as fazenda_nome
+                SELECT a.*,
+                       COALESCE(t.nome, fl.nome, tl.nome, 'Talhão') as talhao_nome,
+                       COALESCE(f.nome, fm.nome, 'Propriedade') as fazenda_nome
                 FROM v2_analise_solo a
-                JOIN v2_talhoes t ON t.id = a.talhao_id
-                JOIN v2_fazendas f ON f.id = t.fazenda_id
+                LEFT JOIN v2_talhoes t ON t.id = a.talhao_id
+                LEFT JOIN v2_fazendas f ON f.id = t.fazenda_id
+                LEFT JOIN fields fl ON fl.uuid = a.talhao_id
+                LEFT JOIN farms fm ON fm.uuid = fl.farm_uuid
+                LEFT JOIN talhoes tl ON tl.uuid = a.talhao_id
                 ORDER BY a.data_analise DESC
             `;
             const result = await executeQuery(query);
@@ -122,9 +127,11 @@ export default function AnalisesSoloScreen({ navigation }) {
                         <AgroStateView
                             state="empty"
                             title="Nenhum laudo de solo cadastrado"
-                            description="Registre laudos laboratoriais para acompanhar pH, CTC e saturação por bases."
-                            actionLabel={canCreate ? 'Nova análise' : undefined}
-                            onAction={canCreate ? () => navigation.navigate('AnaliseSoloForm') : undefined}
+                            description={
+                                canCreate
+                                    ? 'Toque no botão + abaixo para registrar laudos laboratoriais de pH, CTC e saturação por bases.'
+                                    : 'Nenhum laudo laboratorial registrado para seus talhões ainda.'
+                            }
                         />
                     }
                 />

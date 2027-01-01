@@ -76,9 +76,9 @@ export default function DescarteScreen({ navigation }) {
                         title="SELECIONAR PRODUTO"
                         placeholder="EX: MORANGO ESPECIAL"
                         icon="cube-outline"
-                        quickAddFields={[
-                            { key: 'nome', label: 'NOME DO PRODUTO', placeholder: 'Ex: Morango Refugo' }
-                        ]}
+                        createRoute="Cadastro"
+                        createParams={{ initialTipo: 'PRODUTO' }}
+                        entityLabel="Novo produto"
                     />
 
                     <AgroInput 

@@ -143,8 +143,6 @@ export default function RecommendationsListScreen({ navigation, isTabbed }) {
                             ? 'Crie sua primeira prescrição técnica clicando no botão abaixo.'
                             : 'Aguarde seu agrônomo vinculado enviar as primeiras prescrições técnicas.'
                     }
-                    actionLabel={isAgro ? 'Nova prescrição' : undefined}
-                    onAction={isAgro ? () => navigation.navigate('CreateRecommendation') : undefined}
                 />
             ) : (
                 recommendations.map((item) => {

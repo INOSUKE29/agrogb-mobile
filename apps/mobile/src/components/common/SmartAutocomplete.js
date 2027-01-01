@@ -2,8 +2,10 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../../theme/ThemeContext';
 import { AgroAddButton } from '../../design-system/components/AgroAddButton';
+import { registerCadastroCallback } from '../../utils/cadastroBridge';
 import LibraryPickerModal from './LibraryPickerModal';
 
 export default function SmartAutocomplete({
@@ -21,6 +23,7 @@ export default function SmartAutocomplete({
     icon = 'search-outline',
 }) {
     const { colors } = useTheme();
+    const navigation = useNavigation();
     const [modalVisible, setModalVisible] = useState(false);
 
     const getDisplayName = () => {
@@ -36,6 +39,29 @@ export default function SmartAutocomplete({
 
     const handleClear = () => {
         onSelect(null);
+    };
+
+    const handleDirectCreate = () => {
+        if (createRoute) {
+            const callbackToken = registerCadastroCallback((newItem) => {
+                if (!newItem) return;
+                if (service?.addRecent) {
+                    service.addRecent(newItem).catch(() => {});
+                }
+                onSelect?.(newItem);
+            });
+            const targetNav = service?.navigation || navigation;
+            if (targetNav?.navigate) {
+                targetNav.navigate(createRoute, {
+                    ...createParams,
+                    autoOpenCreate: true,
+                    returnCallbackId: callbackToken,
+                    returnToScreen: service?.route?.name,
+                });
+                return;
+            }
+        }
+        setModalVisible(true);
     };
 
     return (
@@ -94,7 +120,7 @@ export default function SmartAutocomplete({
                 {!isSelected && canQuickCreate ? (
                     <AgroAddButton
                         compact
-                        onPress={() => setModalVisible(true)}
+                        onPress={handleDirectCreate}
                         accessibilityLabel={entityLabel || `Adicionar em ${title}`}
                     />
                 ) : null}

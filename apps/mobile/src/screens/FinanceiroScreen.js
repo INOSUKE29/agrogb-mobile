@@ -289,12 +289,7 @@ export default function FinanceiroScreen({ navigation }) {
                         <AgroStateView
                             state="empty"
                             title="Nenhuma transação encontrada"
-                            description="Registre lançamentos financeiros ou vendas/compras para controlar seu fluxo de caixa."
-                            actionLabel="Nova transação"
-                            onAction={() => {
-                                resetForm();
-                                setModalVisible(true);
-                            }}
+                            description="Toque no botão + abaixo para registrar lançamentos financeiros ou controle seu fluxo de caixa."
                         />
                     }
                 />

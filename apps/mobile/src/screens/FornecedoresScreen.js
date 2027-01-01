@@ -182,9 +182,7 @@ export default function FornecedoresScreen({ navigation }) {
                         <AgroStateView
                             state="empty"
                             title="Nenhum fornecedor cadastrado"
-                            description="Cadastre seus fornecedores de insumos para agilizar compras e cotações."
-                            actionLabel="Novo fornecedor"
-                            onAction={openNewModal}
+                            description="Toque no botão + abaixo para cadastrar seus fornecedores de insumos e agilizar compras."
                         />
                     }
                 />
