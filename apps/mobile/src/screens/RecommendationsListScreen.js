@@ -86,7 +86,9 @@ export default function RecommendationsListScreen({ navigation, isTabbed }) {
                         if (res.success) {
                             Alert.alert(
                                 'Sucesso!',
-                                `Prescrição marcada como ${newStatus === 'APPLIED' ? 'APLICADA' : 'RECUSADA'}.`
+                                newStatus === 'APPLIED'
+                                    ? 'Aplicação registrada no histórico como dentro do plano e enviada ao agrônomo.'
+                                    : 'Prescrição marcada como RECUSADA.'
                             );
                             loadRecommendations();
                         } else {

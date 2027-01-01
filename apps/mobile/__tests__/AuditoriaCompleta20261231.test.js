@@ -3,6 +3,20 @@ import path from 'path';
 import { formatMonitoramentoDisplay } from '../src/utils/monitoramentoFormat';
 import FEATURE_FLAGS from '../src/config/featureFlags';
 
+jest.mock('../src/database/database', () => ({
+    executeQuery: jest.fn(),
+    atualizarEstoque: jest.fn(),
+    inserirAlerta: jest.fn(),
+}));
+jest.mock('../src/services/SyncWorker', () => ({
+    SyncWorker: { enqueue: jest.fn() },
+}));
+jest.mock('uuid', () => ({
+    v4: () => 'mock-uuid',
+}));
+
+const { checkApplicationAgainstPlans } = require('../src/services/ManejoService');
+
 const MOBILE_ROOT = path.resolve(__dirname, '..');
 
 const readMobile = (rel) => fs.readFileSync(path.join(MOBILE_ROOT, rel), 'utf8');
@@ -90,5 +104,49 @@ describe('Auditoria Completa 31/12/2026 — Regressão P0/P1/P2', () => {
             const src = readMobile(rel);
             expect(src).not.toMatch(/FROM\s+cadastro\b/i);
         });
+    });
+
+    it('P0-3b: identifica aplicação dentro do plano da recomendação', () => {
+        const recs = [
+            {
+                uuid: 'rec-1',
+                agronomist_id: 'agro-1',
+                field_uuid: 'field-1',
+                status: 'PENDING',
+                recipe_data: JSON.stringify([{ product: 'Nitrato de Cálcio', dosage: '2' }]),
+            },
+        ];
+        const res = checkApplicationAgainstPlans('NITRATO DE CALCIO', 'field-1', recs);
+        expect(res).toEqual({
+            matched: true,
+            foraDoPlano: false,
+            recommendationUuid: 'rec-1',
+            agronomistId: 'agro-1',
+        });
+    });
+
+    it('P0-3b: marca produto fora do plano (ex.: estresse) e mantém agrônomo para notificação', () => {
+        const recs = [
+            {
+                uuid: 'rec-1',
+                agronomist_id: 'agro-1',
+                field_uuid: 'field-1',
+                status: 'PENDING',
+                recipe_data: JSON.stringify([{ product: 'Nitrato de Cálcio', dosage: '2' }]),
+            },
+        ];
+        const res = checkApplicationAgainstPlans('BIOESTIMULANTE ESTRESSE', 'field-1', recs);
+        expect(res).toEqual({
+            matched: false,
+            foraDoPlano: true,
+            recommendationUuid: null,
+            agronomistId: 'agro-1',
+        });
+    });
+
+    it('P0-3b: AgronomistRecommendationsScreen mapeia APPLIED como Aplicada (não Rejeitada)', () => {
+        const src = readMobile('src/screens/agronomist/AgronomistRecommendationsScreen.js');
+        expect(src).toContain("r.status === 'APPLIED'");
+        expect(src).toContain("'Aplicada'");
     });
 });

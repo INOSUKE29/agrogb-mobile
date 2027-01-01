@@ -70,7 +70,7 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
             setTalhoes(rowsT);
 
             const resH = await executeQuery(
-                `SELECT a.*, COALESCE(f.nome, t.nome) as talhao_nome 
+                `SELECT a.*, COALESCE(f.nome, t.nome, a.talhao_nome) as talhao_nome 
                  FROM aplicacoes a 
                  LEFT JOIN fields f ON a.talhao_uuid = f.uuid 
                  LEFT JOIN talhoes t ON a.talhao_uuid = t.uuid 
@@ -103,9 +103,12 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
         try {
             const res = await ManejoService.registrarManejo(form);
             if (res.success) {
+                const statusInfo = res.foraDoPlano
+                    ? 'Marcada como FORA DO PLANO e enviada ao agrônomo para acompanhamento.'
+                    : 'Marcada como dentro do plano (recomendação) e enviada ao agrônomo.';
                 Alert.alert(
-                    'Sucesso',
-                    `Aplicação registrada. Liberado para colheita em: ${res.dataLibStr.split('-').reverse().join('/')}`
+                    res.foraDoPlano ? 'Aplicação registrada (fora do plano)' : 'Sucesso',
+                    `${statusInfo}\nLiberado para colheita em: ${res.dataLibStr.split('-').reverse().join('/')}`
                 );
                 setForm({
                     talhao_uuid: '',
@@ -196,11 +199,18 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
                     description="As aplicações registradas aparecerão aqui com a data de liberação de colheita."
                 />
             ) : (
-                history.map((item) => (
-                    <AgroCard key={item.uuid} variant="amber" style={styles.histCard}>
+                history.map((item) => {
+                    const isOffPlan = Number(item.fora_do_plano) === 1 || String(item.praga_alvo || '').includes('FORA DO PLANO');
+                    const hasPlan = Boolean(item.recommendation_uuid);
+                    return (
+                    <AgroCard key={item.uuid} variant={isOffPlan ? 'amber' : 'accent'} style={styles.histCard}>
                         <View style={styles.histRow}>
                             <View style={styles.histIcon}>
-                                <Ionicons name="shield-checkmark-outline" size={20} color={AGRO_COLORS.amberDark} />
+                                <Ionicons
+                                    name={isOffPlan ? 'alert-circle-outline' : 'shield-checkmark-outline'}
+                                    size={20}
+                                    color={isOffPlan ? AGRO_COLORS.amberDark : AGRO_COLORS.primary}
+                                />
                             </View>
                             <View style={styles.flex}>
                                 <Text style={styles.histTalhao}>{item.talhao_nome || 'Talhão'}</Text>
@@ -208,14 +218,28 @@ export default function AplicacoesScreen({ navigation, isTabbed }) {
                                 <Text style={styles.histCarencia}>
                                     Carência: {item.carencia_dias} dias • Liberação:{' '}
                                     {(item.data_liberacao || '').split('-').reverse().join('/')}
+                                    {item.notificado_agronomo ? ' • Agrônomo avisado' : ''}
                                 </Text>
                             </View>
-                            <View style={styles.statusBadge}>
-                                <Text style={styles.statusText}>ATIVO</Text>
+                            <View
+                                style={[
+                                    styles.statusBadge,
+                                    { backgroundColor: isOffPlan ? AGRO_COLORS.amberBg : AGRO_COLORS.primarySoftBg },
+                                ]}
+                            >
+                                <Text
+                                    style={[
+                                        styles.statusText,
+                                        { color: isOffPlan ? AGRO_COLORS.amberDark : AGRO_COLORS.primaryDarkText },
+                                    ]}
+                                >
+                                    {isOffPlan ? 'FORA DO PLANO' : hasPlan ? 'NO PLANO' : 'ATIVO'}
+                                </Text>
                             </View>
                         </View>
                     </AgroCard>
-                ))
+                    );
+                })
             )}
 
             <Modal visible={modalTalhao} animationType="fade" transparent>

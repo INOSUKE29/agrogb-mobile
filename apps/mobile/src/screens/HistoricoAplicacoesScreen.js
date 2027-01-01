@@ -70,20 +70,51 @@ export default function HistoricoAplicacoesScreen({ navigation }) {
 
     const loadData = useCallback(async () => {
         try {
-            // 1. Talhões
-            const resT = await executeQuery(
-                'SELECT uuid, nome FROM talhoes WHERE is_deleted = 0 ORDER BY nome ASC'
-            );
+            // 1. Talhões (mescla fields canônica + talhoes legado)
+            const seenT = new Set();
             const tRows = [];
-            for (let i = 0; i < resT.rows.length; i++) tRows.push(resT.rows.item(i));
+            try {
+                const resF = await executeQuery(
+                    'SELECT uuid, nome FROM fields WHERE is_deleted = 0 ORDER BY nome ASC'
+                );
+                for (let i = 0; i < resF.rows.length; i++) {
+                    const row = resF.rows.item(i);
+                    const key = String(row.nome || '').trim().toUpperCase();
+                    if (key && !seenT.has(key)) {
+                        seenT.add(key);
+                        tRows.push(row);
+                    }
+                }
+            } catch {
+                // Fallback para talhoes
+            }
+            try {
+                const resT = await executeQuery(
+                    'SELECT uuid, nome FROM talhoes WHERE is_deleted = 0 ORDER BY nome ASC'
+                );
+                for (let i = 0; i < resT.rows.length; i++) {
+                    const row = resT.rows.item(i);
+                    const key = String(row.nome || '').trim().toUpperCase();
+                    if (key && !seenT.has(key)) {
+                        seenT.add(key);
+                        tRows.push(row);
+                    }
+                }
+            } catch {
+                // Ignora
+            }
+            tRows.sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
             setTalhoes(tRows);
 
             // 2. Aplicações (sem valores financeiros)
             const resA = await executeQuery(
                 `SELECT a.uuid, a.talhao_uuid, a.produto_nome, a.praga_alvo,
                         a.dose_ha, a.volume_calda_l, a.carencia_dias,
-                        a.data, a.data_liberacao, t.nome as talhao_nome
+                        a.data, a.data_liberacao,
+                        a.fora_do_plano, a.recommendation_uuid, a.notificado_agronomo,
+                        COALESCE(f.nome, t.nome, a.talhao_nome, 'Talhão') as talhao_nome
                  FROM aplicacoes a
+                 LEFT JOIN fields f ON a.talhao_uuid = f.uuid
                  LEFT JOIN talhoes t ON a.talhao_uuid = t.uuid
                  WHERE a.is_deleted = 0
                  ORDER BY a.data DESC`
@@ -93,6 +124,7 @@ export default function HistoricoAplicacoesScreen({ navigation }) {
                 const row = resA.rows.item(i);
                 const libISO = extractISODate(row.data_liberacao);
                 const inCarencia = Boolean(libISO && libISO > todayISO);
+                const foraDoPlano = Number(row.fora_do_plano) === 1 || String(row.praga_alvo || '').includes('FORA DO PLANO');
                 combined.push({
                     key: `apl-${row.uuid}`,
                     kind: 'Aplicação',
@@ -106,6 +138,9 @@ export default function HistoricoAplicacoesScreen({ navigation }) {
                     data: extractISODate(row.data),
                     dataLiberacao: libISO,
                     inCarencia,
+                    foraDoPlano,
+                    recommendationUuid: row.recommendation_uuid || null,
+                    notificadoAgronomo: Number(row.notificado_agronomo) === 1,
                 });
             }
 
@@ -197,6 +232,9 @@ export default function HistoricoAplicacoesScreen({ navigation }) {
 
         const metaParts = [item.kind, item.talhaoNome];
         if (item.pragaAlvo) metaParts.push(`Alvo: ${item.pragaAlvo}`);
+        if (item.foraDoPlano) metaParts.push('FORA DO PLANO');
+        else if (item.recommendationUuid) metaParts.push('CONFORME PLANO');
+        if (item.notificadoAgronomo) metaParts.push('Agrônomo avisado');
 
         return (
             <View

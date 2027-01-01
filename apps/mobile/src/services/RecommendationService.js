@@ -131,17 +131,20 @@ export const RecommendationService = {
                         if (!Array.isArray(recipeData)) recipeData = [];
 
                         let areaHectares = 1;
+                        let fieldName = '';
                         const fieldKey = rec.field_uuid || rec.field_id;
                         if (fieldKey) {
                             try {
-                                const resField = await executeQuery('SELECT area FROM fields WHERE uuid = ? LIMIT 1', [fieldKey]);
+                                const resField = await executeQuery('SELECT nome, area FROM fields WHERE uuid = ? LIMIT 1', [fieldKey]);
                                 if (resField?.rows?.length > 0) {
+                                    fieldName = resField.rows.item(0).nome || '';
                                     areaHectares = parseFloat(resField.rows.item(0).area) || 1;
                                 }
                             } catch {
                                 try {
-                                    const resT = await executeQuery('SELECT area_ha FROM talhoes WHERE uuid = ? LIMIT 1', [fieldKey]);
+                                    const resT = await executeQuery('SELECT nome, area_ha FROM talhoes WHERE uuid = ? LIMIT 1', [fieldKey]);
                                     if (resT?.rows?.length > 0) {
+                                        fieldName = resT.rows.item(0).nome || '';
                                         areaHectares = parseFloat(resT.rows.item(0).area_ha) || 1;
                                     }
                                 } catch {
@@ -151,11 +154,13 @@ export const RecommendationService = {
                         }
 
                         for (const item of recipeData) {
-                            const produtoNome = item.product || item.name || '';
+                            const produtoNome = item.product || item.name || item.produto || '';
                             const dose = parseFloat(item.dosage) || 0;
 
                             const manejoObj = {
                                 talhao_uuid: fieldKey,
+                                talhao_nome: fieldName,
+                                cultura: rec.planting_culture || '',
                                 produto_nome: produtoNome,
                                 praga_alvo: `PRESCRIÇÃO ${rec.application_type || 'TECNICA'}`,
                                 dose_ha: dose,
@@ -164,6 +169,9 @@ export const RecommendationService = {
                                 area_hectares: areaHectares,
                                 preco_unitario: 0,
                                 data: now.split('T')[0],
+                                recommendation_uuid: rec.uuid || uuid,
+                                agronomist_id: rec.agronomist_id || null,
+                                fora_do_plano: 0,
                             };
 
                             await ManejoService.registrarManejo(manejoObj);

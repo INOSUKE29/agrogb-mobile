@@ -341,6 +341,22 @@ export const initDB = async () => {
             } catch (talhaoMigErr) {
                 console.warn('⚠️ [P0-1] Aviso na migração talhoes -> fields:', talhaoMigErr?.message || talhaoMigErr);
             }
+            // P0-3b: Colunas de vínculo com recomendação, flag fora-do-plano e notificação ao agrônomo
+            const aplicacoesColsP03b = [
+                'recommendation_uuid TEXT',
+                'fora_do_plano INTEGER DEFAULT 0',
+                'notificado_agronomo INTEGER DEFAULT 0',
+                'agronomist_id TEXT',
+                'cultura TEXT',
+                'talhao_nome TEXT',
+            ];
+            for (const colDef of aplicacoesColsP03b) {
+                try {
+                    await executeQuery(`ALTER TABLE aplicacoes ADD COLUMN ${colDef}`, [], { skipAudit: true });
+                } catch (_) {
+                    // Coluna já existe
+                }
+            }
             isDbInitialized = true;
             return db;
         } catch (error) {
