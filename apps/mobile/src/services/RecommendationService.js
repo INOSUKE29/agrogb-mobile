@@ -2,8 +2,12 @@ import { executeQuery, genericUpsert } from '../database/database';
 import { SyncWorker } from './SyncWorker';
 import { ManejoService } from './ManejoService';
 import { NotificationService } from './notificationService';
+import { getSupabase } from './supabase';
 import 'react-native-get-random-values';
 import { v4 as uuidv4 } from 'uuid';
+
+const isValidUuidString = (val) =>
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(val || ''));
 
 // Fase 1: Contrato unificado de status entre recommendations (mobile) e receitas_adubacao (desktop)
 export const mapMobileStatusToDesktop = (status) => {
@@ -88,6 +92,56 @@ export const RecommendationService = {
      */
     getRecommendations: async (userUuid, role) => {
         try {
+            // Fase 4: puxa recomendações mais recentes do Supabase (inclui planos criados no Desktop)
+            if (isValidUuidString(userUuid)) {
+                try {
+                    const supabase = getSupabase();
+                    if (supabase) {
+                        let query = supabase
+                            .from('recommendations')
+                            .select('*')
+                            .order('created_at', { ascending: false })
+                            .limit(60);
+                        if (role === 'AGRONOMO') {
+                            query = query.eq('agronomist_id', userUuid);
+                        } else if (role === 'CLIENTE' || role === 'AGRICULTOR' || role === 'PRODUTOR') {
+                            query = query.eq('client_id', userUuid);
+                        }
+                        const { data: remoteRows, error: remoteErr } = await query;
+                        if (!remoteErr && Array.isArray(remoteRows)) {
+                            for (const r of remoteRows) {
+                                const rowUuid = r.uuid || r.id;
+                                if (!rowUuid) continue;
+                                const recipeStr = typeof r.recipe_data === 'string'
+                                    ? r.recipe_data
+                                    : JSON.stringify(r.recipe_data || []);
+                                await genericUpsert('recommendations', {
+                                    uuid: String(rowUuid),
+                                    agronomist_id: r.agronomist_id || null,
+                                    client_id: r.client_id || userUuid,
+                                    farm_uuid: r.farm_uuid || r.farm_id || null,
+                                    field_uuid: r.field_uuid || r.field_id || null,
+                                    planting_uuid: r.planting_uuid || r.planting_id || null,
+                                    title: r.title || `Prescrição ${r.application_type || r.recipe_type || 'Técnica'}`,
+                                    description: r.description || r.notes || '',
+                                    application_type: r.application_type || r.recipe_type || 'GOTEJO',
+                                    recipe_data: recipeStr,
+                                    scheduled_date: r.scheduled_date || null,
+                                    status: r.status || 'PENDING',
+                                    receita_adubacao_id: r.receita_adubacao_id || null,
+                                    source_platform: r.source_platform || 'desktop',
+                                    sync_status: 1,
+                                    is_deleted: Number(r.is_deleted) ? 1 : 0,
+                                    last_updated: r.last_updated || r.created_at || new Date().toISOString(),
+                                });
+                            }
+                        }
+                    }
+                } catch {
+                    // Offline — usa cache SQLite local abaixo
+                }
+            }
+
             let sql = `
                 SELECT r.*,
                        u.nome_completo as agronomist_name,
@@ -151,6 +205,19 @@ export const RecommendationService = {
                 status,
                 last_updated: now,
             });
+
+            // Fase 4: propaga resposta imediatamente ao Supabase para o Desktop ver em segundos
+            try {
+                const supabase = getSupabase();
+                if (supabase && isValidUuidString(uuid)) {
+                    await supabase
+                        .from('recommendations')
+                        .update({ status, last_updated: now })
+                        .or(`id.eq.${uuid},uuid.eq.${uuid}`);
+                }
+            } catch {
+                // Offline — fila outbox sincronizará ao reconectar
+            }
 
             if (status === 'APPLIED' || status === 'CANCELLED') {
                 try {

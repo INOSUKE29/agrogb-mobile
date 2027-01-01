@@ -33,6 +33,18 @@ export function formatPlantCount(value: unknown): string {
     return `${count.toLocaleString('pt-BR')} plantas`;
 }
 
+export type CanonicalReceitaStatus = 'rascunho' | 'enviada' | 'aceita' | 'em_execucao' | 'concluida' | 'cancelada';
+
+export function normalizeReceitaStatus(status?: string | null): CanonicalReceitaStatus {
+    const norm = String(status || '').trim().toLowerCase();
+    if (['rascunho', 'draft'].includes(norm)) return 'rascunho';
+    if (['aceita', 'approved'].includes(norm)) return 'aceita';
+    if (['em_execucao', 'execucao', 'in_progress'].includes(norm)) return 'em_execucao';
+    if (['concluida', 'concluída', 'aprovada', 'applied'].includes(norm)) return 'concluida';
+    if (['cancelada', 'rejeitada', 'recusada', 'cancelled'].includes(norm)) return 'cancelada';
+    return 'enviada';
+}
+
 export function mapReceitaStatusToRecommendation(status?: string | null): MobileRecStatus {
     const norm = String(status || '').trim().toLowerCase();
     if (['concluida', 'aprovada', 'applied', 'approved'].includes(norm)) return 'APPLIED';
@@ -76,17 +88,52 @@ export async function linkReceitaToRecommendation(input: LinkedReceitaInput): Pr
         const mappedStatus = mapReceitaStatusToRecommendation(input.status);
         const recStatusForDb = mappedStatus === 'DRAFT' ? 'PENDING' : mappedStatus;
 
+        // Fase 4: resolve farm_id real para satisfazer constraint NOT NULL em recommendations
+        let resolvedFarmId: string | null = null;
+        if (isValidUuid(input.fieldId)) {
+            try {
+                const { data: fieldRow } = await supabase
+                    .from('fields')
+                    .select('farm_id')
+                    .eq('id', input.fieldId)
+                    .maybeSingle();
+                if (fieldRow?.farm_id) resolvedFarmId = String(fieldRow.farm_id);
+            } catch {
+                // Segue para busca por owner_id
+            }
+        }
+        if (!resolvedFarmId && isValidUuid(input.clientId)) {
+            try {
+                const { data: farmRow } = await supabase
+                    .from('farms')
+                    .select('id')
+                    .eq('owner_id', input.clientId)
+                    .limit(1)
+                    .maybeSingle();
+                if (farmRow?.id) resolvedFarmId = String(farmRow.id);
+            } catch {
+                // Deixa null caso cliente ainda não tenha fazenda cadastrada
+            }
+        }
+
+        const appType = mapMethodToRecipeType(input.method);
         const basePayload: Record<string, unknown> = {
             agronomist_id: isValidUuid(input.agronomistId) ? input.agronomistId : null,
             client_id: input.clientId,
+            ...(resolvedFarmId ? { farm_id: resolvedFarmId } : {}),
             field_id: isValidUuid(input.fieldId) ? input.fieldId : null,
-            recipe_type: mapMethodToRecipeType(input.method),
+            title: input.title?.trim() || 'Prescrição Técnica',
+            description: input.instructions || '',
+            application_type: appType,
+            scheduled_date: nowIso.split('T')[0],
+            recipe_type: appType,
             recipe_data: (input.products && input.products.length > 0)
                 ? input.products
                 : [{ product: input.title, dosage: 'Conforme receita', notes: input.instructions || '' }],
             notes: input.instructions || input.title,
             status: recStatusForDb,
             source_platform: 'desktop',
+            created_by: isValidUuid(input.agronomistId) ? input.agronomistId : null,
             last_updated: nowIso,
         };
 
