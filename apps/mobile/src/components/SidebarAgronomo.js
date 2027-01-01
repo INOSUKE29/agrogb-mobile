@@ -103,20 +103,18 @@ export default function SidebarAgronomo({ visible, onClose }) {
                                 <Text style={styles.sectionTitle}>TÉCNICO & CAMPO</Text>
                                 <MenuItem icon="stats-chart" label="Meus Indicadores" screen="ConsultorDashboard" />
                                 <MenuItem icon="people-outline" label="Clientes" screen="AgronomistClients" />
-                                <MenuItem icon="home-outline" label="Propriedades" screen="Propriedades" />
-                                <MenuItem icon="map-outline" label="Áreas / Talhões" screen="TalhoesAgronomo" />
+                                <MenuItem icon="calendar-outline" label="Visitas" screen="Visitas" />
+                                <MenuItem icon="book-outline" label="Caderno de Visita" screen="AgronomistCaderno" />
+                                <MenuItem icon="map-outline" label="Talhões" screen="TalhoesAgronomo" />
                                 <MenuItem icon="camera-outline" label="Monitoramento" screen="Monitoramento" />
                                 <MenuItem icon="medkit-outline" label="Diagnósticos" screen="Diagnosticos" />
-                                <MenuItem icon="earth-outline" label="Manejo" screen="AgronomistReceitas" />
-                                <MenuItem icon="shield-checkmark-outline" label="Aplicações" screen="AgronomistReceitas" />
+                                <MenuItem icon="library-outline" label="Biblioteca Global" screen="BibliotecaGlobal" />
 
                                 <View style={styles.divider} />
                                 <Text style={styles.sectionTitle}>RECOMENDAÇÃO</Text>
-                                <MenuItem icon="receipt-outline" label="Receitas" screen="AgronomistReceitas" />
-                                <MenuItem icon="document-text-outline" label="Prescrições" screen="CreateRecommendation" />
-                                {FEATURE_FLAGS.FASE_3_IA_E_AVANCADO && (
-                                    <MenuItem icon="library-outline" label="Biblioteca Global" screen="BibliotecaGlobal" />
-                                )}
+                                <MenuItem icon="receipt-outline" label="Receitas" screen="AgronomistRecommendations" />
+                                <MenuItem icon="document-text-outline" label="Prescrições" screen="AgronomistRecommendations" />
+                                <MenuItem icon="add-circle-outline" label="Nova Recomendação" screen="CreateRecommendation" />
                             </>
                         ) : (
                             <View style={{ paddingHorizontal: 20, paddingVertical: 16 }}>

@@ -1308,6 +1308,24 @@ const createTables = async () => {
                 is_deleted INTEGER DEFAULT 0
             )`);
             console.log('✅ Tabela caderno_notas verificada/criada');
+            // Fase 2: colunas do caderno técnico com foto, talhão, tag de praga/doença e GPS
+            const cadernoColsFase2 = [
+                'client_id TEXT',
+                'agronomist_id TEXT',
+                'field_uuid TEXT',
+                'talhao_nome TEXT',
+                'foto_uri TEXT',
+                'praga_doenca_tag TEXT',
+                'latitude REAL',
+                'longitude REAL',
+            ];
+            for (const colDef of cadernoColsFase2) {
+                try {
+                    await executeQuery(`ALTER TABLE caderno_notas ADD COLUMN ${colDef}`, [], { skipAudit: true });
+                } catch (_) {
+                    // Coluna já existe
+                }
+            }
         } catch (e) { }
 
         // MIGRATION: Sync Support for Legacy Tables (v8.2)
@@ -1470,10 +1488,65 @@ export const deletePlanoAdubacao = async (uuid) => {
 // --- CADERNO DE NOTAS (v8.1) ---
 
 export const insertCadernoNota = async (d) => {
-    await executeQuery(
-        `INSERT INTO caderno_notas (uuid, observacao, data, last_updated, sync_status) VALUES (?, ?, ?, ?, ?)`,
-        [d.uuid || uuidv4(), up(d.observacao), d.data, new Date().toISOString(), 0]
-    );
+    const uuid = d.uuid || uuidv4();
+    const nowIso = new Date().toISOString();
+    const obsUpper = up(d.observacao);
+    const dataStr = d.data || nowIso;
+
+    try {
+        await executeQuery(
+            `INSERT INTO caderno_notas (
+                uuid, observacao, data, last_updated, sync_status,
+                client_id, agronomist_id, field_uuid, talhao_nome, foto_uri, praga_doenca_tag, latitude, longitude
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                uuid,
+                obsUpper,
+                dataStr,
+                nowIso,
+                0,
+                d.client_id || null,
+                d.agronomist_id || null,
+                d.field_uuid || null,
+                d.talhao_nome || null,
+                d.foto_uri || null,
+                d.praga_doenca_tag || null,
+                d.latitude ?? null,
+                d.longitude ?? null,
+            ]
+        );
+    } catch {
+        // Fallback compatível com schema mínimo pré-migração
+        await executeQuery(
+            `INSERT INTO caderno_notas (uuid, observacao, data, last_updated, sync_status) VALUES (?, ?, ?, ?, ?)`,
+            [uuid, obsUpper, dataStr, nowIso, 0]
+        );
+    }
+
+    try {
+        const SyncWorkerMod = require('../services/SyncWorker');
+        const worker = SyncWorkerMod?.SyncWorker || SyncWorkerMod?.default;
+        if (typeof worker?.enqueue === 'function') {
+            await worker.enqueue('caderno_notas', 'INSERT', uuid, {
+                uuid,
+                observacao: obsUpper,
+                data: dataStr,
+                last_updated: nowIso,
+                client_id: d.client_id || null,
+                agronomist_id: d.agronomist_id || null,
+                field_id: d.field_uuid || null,
+                talhao_nome: d.talhao_nome || null,
+                foto_uri: d.foto_uri || null,
+                praga_doenca_tag: d.praga_doenca_tag || null,
+                latitude: d.latitude ?? null,
+                longitude: d.longitude ?? null,
+            });
+        }
+    } catch {
+        // Sync outbox opcional em testes unitários
+    }
+
+    return uuid;
 };
 
 export const getCadernoNotas = async () => {

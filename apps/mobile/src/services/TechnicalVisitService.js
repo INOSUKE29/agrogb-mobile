@@ -1,5 +1,6 @@
 import { executeQuery } from '../database/database';
 import { SyncWorker } from './SyncWorker';
+import { supabase } from './supabaseClient';
 import { v4 as uuidv4 } from 'uuid';
 
 /**
@@ -8,21 +9,55 @@ import { v4 as uuidv4 } from 'uuid';
  */
 export const TechnicalVisitService = {
     async listVisits(agronomistId = null) {
+        const merged = [];
+        const seen = new Set();
         try {
             const sql = agronomistId
                 ? 'SELECT * FROM technical_visits WHERE is_deleted = 0 AND (agronomist_id = ? OR agronomist_id IS NULL) ORDER BY visit_date ASC, visit_time ASC'
                 : 'SELECT * FROM technical_visits WHERE is_deleted = 0 ORDER BY visit_date ASC, visit_time ASC';
             const params = agronomistId ? [agronomistId] : [];
             const res = await executeQuery(sql, params);
-            const rows = [];
             for (let i = 0; i < (res?.rows?.length || 0); i++) {
-                rows.push(res.rows.item(i));
+                const row = res.rows.item(i);
+                const key = String(row.uuid || row.id || i);
+                seen.add(key);
+                merged.push(row);
             }
-            return rows;
         } catch (err) {
-            console.error('[TechnicalVisitService] Erro ao listar visitas:', err?.message || err);
-            return [];
+            console.error('[TechnicalVisitService] Erro ao listar visitas locais:', err?.message || err);
         }
+
+        // Mescla visitas criadas no Desktop (technical_visits no Supabase)
+        if (supabase && agronomistId) {
+            try {
+                const { data, error } = await supabase
+                    .from('technical_visits')
+                    .select('id, uuid, agronomist_id, client_id, client_name, farm_name, visit_date, visit_time, reason, notes, status')
+                    .eq('agronomist_id', agronomistId)
+                    .order('visit_date', { ascending: true });
+                if (!error && Array.isArray(data)) {
+                    data.forEach((remote) => {
+                        const key = String(remote.uuid || remote.id);
+                        if (seen.has(key)) return;
+                        seen.add(key);
+                        merged.push({
+                            uuid: key,
+                            agronomist_id: remote.agronomist_id,
+                            client_id: remote.client_id,
+                            client_name: remote.client_name || 'Produtor',
+                            farm_name: remote.farm_name || 'Propriedade',
+                            visit_date: remote.visit_date || '',
+                            visit_time: remote.visit_time || '',
+                            notes: remote.notes || remote.reason || '',
+                            status: String(remote.status || 'PENDENTE').toUpperCase(),
+                        });
+                    });
+                }
+            } catch {
+                // Offline — mantém somente SQLite local
+            }
+        }
+        return merged;
     },
 
     async scheduleVisit({

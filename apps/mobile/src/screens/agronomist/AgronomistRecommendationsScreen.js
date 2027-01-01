@@ -67,7 +67,7 @@ export default function AgronomistRecommendationsScreen({ route, navigation }) {
         }
     };
 
-    const filtered = recommendations.filter(r => r.type === activeTab || (activeTab === 'Enviadas' && r.status !== 'Aprovada'));
+    const filtered = recommendations.filter(r => r.type === activeTab);
 
     return (
         <SafeAreaView style={styles.container}>
