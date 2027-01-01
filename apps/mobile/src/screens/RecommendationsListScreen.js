@@ -105,10 +105,13 @@ export default function RecommendationsListScreen({ navigation, isTabbed }) {
     const handleShare = async (item) => {
         try {
             const dateStr = new Date(item.last_updated).toLocaleDateString('pt-BR');
+            const tipoLabel = item.application_type || item.recipe_type || 'Técnica';
+            const notesText = item.notes || item.description || '';
             let recipeLines = '';
             if (Array.isArray(item.recipe_data)) {
                 item.recipe_data.forEach((r, idx) => {
-                    recipeLines += `• *Insumo #${idx + 1}:* ${r.product} — ${r.dosage} ${r.unit}\n`;
+                    const pName = r.product || r.name || r.produto || 'Insumo';
+                    recipeLines += `• *Insumo #${idx + 1}:* ${pName} — ${r.dosage || 'Conforme receita'} ${r.unit || ''}\n`;
                 });
             }
 
@@ -117,9 +120,9 @@ export default function RecommendationsListScreen({ navigation, isTabbed }) {
                 `👤 *Agrônomo:* ${item.agronomist_name || 'Técnico'}\n` +
                 `🌾 *Cliente:* ${item.client_name || 'Produtor'}\n` +
                 `📅 *Data Emissão:* ${dateStr}\n` +
-                `🧪 *Método:* Adubação ${item.recipe_type}\n\n` +
+                `🧪 *Método:* ${tipoLabel}\n\n` +
                 `⚡ *RECEITUÁRIO:*\n${recipeLines}\n` +
-                `📝 *Observações:* ${item.notes || 'Nenhuma.'}\n\n` +
+                `📝 *Observações:* ${notesText || 'Nenhuma.'}\n\n` +
                 `_Gerado automaticamente pelo aplicativo AgroGB._`;
 
             await Share.share({ message });
@@ -160,11 +163,13 @@ export default function RecommendationsListScreen({ navigation, isTabbed }) {
                                 style={styles.cardHeader}
                             >
                                 <View style={styles.headerLeft}>
-                                    <Text style={styles.cardTitle}>Adubação {item.recipe_type}</Text>
+                                    <Text style={styles.cardTitle}>
+                                        {item.title || `Prescrição ${item.application_type || item.recipe_type || 'Técnica'}`}
+                                    </Text>
                                     <Text style={styles.cardMeta}>
                                         {isAgro
-                                            ? `Destinatário: ${item.client_name}`
-                                            : `Emitido por: ${item.agronomist_name}`}
+                                            ? `Destinatário: ${item.client_name || 'Produtor vinculado'}`
+                                            : `Emitido por: ${item.agronomist_name || 'Agrônomo'}`}
                                     </Text>
                                     <Text style={styles.cardDate}>Emissão: {dateStr}</Text>
                                 </View>
@@ -195,9 +200,11 @@ export default function RecommendationsListScreen({ navigation, isTabbed }) {
                                         {Array.isArray(item.recipe_data) &&
                                             item.recipe_data.map((r, i) => (
                                                 <View key={i} style={styles.gridRow}>
-                                                    <Text style={[styles.gridText, styles.col3]}>{r.product}</Text>
+                                                    <Text style={[styles.gridText, styles.col3]}>
+                                                        {r.product || r.name || r.produto || 'Insumo'}
+                                                    </Text>
                                                     <Text style={[styles.gridText, styles.col1, styles.alignRight, styles.bold]}>
-                                                        {r.dosage}
+                                                        {r.dosage || '—'}
                                                     </Text>
                                                     <Text
                                                         style={[
@@ -207,16 +214,16 @@ export default function RecommendationsListScreen({ navigation, isTabbed }) {
                                                             { color: AGRO_COLORS.primary, fontWeight: '800' },
                                                         ]}
                                                     >
-                                                        {r.unit}
+                                                        {r.unit || ''}
                                                     </Text>
                                                 </View>
                                             ))}
                                     </View>
 
-                                    {item.notes ? (
+                                    {(item.notes || item.description) ? (
                                         <View style={styles.notesContainer}>
                                             <Text style={styles.notesTitle}>Instruções Técnicas</Text>
-                                            <Text style={styles.notesText}>{item.notes}</Text>
+                                            <Text style={styles.notesText}>{item.notes || item.description}</Text>
                                         </View>
                                     ) : null}
 

@@ -211,24 +211,36 @@ export default function AgroDashboard() {
                     setAgendaDia([]);
                 }
 
-                // 6. Últimas Recomendações (Real)
+                // 6. Últimas Recomendações (Real — sem relacionamento inválido profiles.nome)
                 const { data: ultimasRec } = await supabase
                     .from('recommendations')
-                    .select(`
-                        id,
-                        status,
-                        created_at,
-                        profiles!recommendations_client_id_fkey ( nome )
-                    `)
+                    .select('id, title, recipe_type, application_type, status, client_id, created_at')
                     .eq('agronomist_id', user.id)
                     .order('created_at', { ascending: false })
                     .limit(5);
 
-                if (ultimasRec) {
-                    setUltimasRecomendacoes((ultimasRec as unknown as RecommendationRow[]).map((r) => ({
+                if (ultimasRec && ultimasRec.length > 0) {
+                    const recRows = ultimasRec as unknown as Array<RecommendationRow & {
+                        title?: string | null;
+                        recipe_type?: string | null;
+                        application_type?: string | null;
+                        client_id?: string | null;
+                    }>;
+                    const recClientIds = Array.from(new Set(recRows.map((r) => r.client_id).filter(Boolean) as string[]));
+                    const recClientNameMap = new Map<string, string>();
+                    if (recClientIds.length > 0) {
+                        const { data: recProfs } = await supabase
+                            .from('profiles')
+                            .select('id, nome_completo, full_name')
+                            .in('id', recClientIds);
+                        ((recProfs || []) as Array<{ id: string; nome_completo?: string | null; full_name?: string | null }>).forEach((p) => {
+                            recClientNameMap.set(String(p.id), p.nome_completo || p.full_name || 'Produtor vinculado');
+                        });
+                    }
+                    setUltimasRecomendacoes(recRows.map((r) => ({
                         id: r.id,
-                        cliente: r.profiles?.nome || 'Cliente Desconhecido',
-                        cultura: 'Geral', // Será ajustado quando houver link com cultura
+                        cliente: (r.client_id && recClientNameMap.get(String(r.client_id))) || 'Produtor vinculado',
+                        cultura: r.title || r.application_type || r.recipe_type || 'Prescrição Técnica',
                         data: new Date(r.created_at).toLocaleDateString('pt-BR'),
                         status:
                             r.status === 'APPLIED'
@@ -540,8 +552,9 @@ export default function AgroDashboard() {
                                         </div>
                                     </div>
                                     <span className={`text-xs font-bold px-2 py-1 rounded ${
-                                        rec.status === 'Aprovada' ? 'bg-green-500/20 text-green-400' :
+                                        rec.status === 'Aprovada' || rec.status === 'Aplicada' ? 'bg-green-500/20 text-green-400' :
                                         rec.status === 'Pendente' ? 'bg-yellow-500/20 text-yellow-400' :
+                                        rec.status === 'Recusada' ? 'bg-red-500/20 text-red-400' :
                                         'bg-blue-500/20 text-blue-400'
                                     }`}>
                                         {rec.status}
