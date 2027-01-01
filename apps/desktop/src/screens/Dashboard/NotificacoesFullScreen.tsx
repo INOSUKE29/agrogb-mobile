@@ -83,7 +83,7 @@ export const NotificacoesFullScreen: React.FC = () => {
     } catch {
       setClients([]);
     }
-  }, [isAgronomoOrAdmin, user?.id, recipientId]);
+  }, [isAgronomoOrAdmin, user, recipientId]);
 
   useEffect(() => {
     refreshNotifications();

@@ -59,7 +59,7 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
             setNotifications(inboxRes.data as AppNotification[]);
         }
         setSentNotifications(sentRows);
-    }, [user?.id]);
+    }, [user]);
 
     useEffect(() => {
         if (!user?.id) return;
@@ -109,7 +109,7 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
         return () => {
             supabase.removeChannel(subscription);
         };
-    }, [user?.id, refreshNotifications]);
+    }, [user, refreshNotifications]);
 
     const markAsRead = async (id: string) => {
         const nowIso = new Date().toISOString();
@@ -142,7 +142,7 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
             setSentNotifications(refreshed);
         }
         return res;
-    }, [user?.id]);
+    }, [user]);
 
     return (
         <NotificationContext.Provider
