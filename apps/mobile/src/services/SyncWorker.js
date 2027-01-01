@@ -26,6 +26,7 @@ const BOOLEAN_IS_DELETED_TABLES = new Set(SHARED_BOOLEAN_IS_DELETED_TABLES);
 // Tabelas V2/Financeiras cuja chave primária no Supabase e no SQLite é `id` em vez de `uuid`
 export const ID_PRIMARY_KEY_TABLES = new Set([
     'v2_produtos',
+    'v2_notifications',
     'global_library_submissions',
     'v2_custos',
     'financial_accounts',
@@ -535,6 +536,85 @@ class SyncWorkerService {
                     '[SyncWorker] Aviso ao atualizar sync_status em usuarios:',
                     tableErr?.message || tableErr
                 );
+            }
+
+            await executeQuery(
+                "UPDATE sync_outbox SET status = 'CONCLUIDO', payload_json = NULL, last_error = NULL WHERE uuid = ?",
+                [item.uuid],
+                { skipAudit: true }
+            );
+            return;
+        }
+
+        if (normalizedTable === 'v2_notifications') {
+            const notifId = payload.id || recordKey || payload.uuid;
+            if (!notifId) {
+                throw new Error('Notificação sem ID válido para sincronização.');
+            }
+            const nowIso = new Date().toISOString();
+
+            if (action === 'UPDATE') {
+                const isReadBool = toBooleanFlag(payload.is_read);
+                const readAtVal = payload.read_at || (isReadBool ? nowIso : null);
+                const { error } = await supabase
+                    .from('v2_notifications')
+                    .update({ is_read: isReadBool, read_at: readAtVal })
+                    .eq('id', notifId);
+                if (error) {
+                    const fallback = await supabase
+                        .from('v2_notifications')
+                        .update({ is_read: isReadBool })
+                        .eq('id', notifId);
+                    if (fallback.error) {
+                        throw new Error(`Erro no UPDATE (v2_notifications): ${fallback.error.message}`);
+                    }
+                }
+            } else if (action === 'SOFT_DELETE' || action === 'DELETE') {
+                const { error } = await supabase
+                    .from('v2_notifications')
+                    .update({ is_deleted: 1 })
+                    .eq('id', notifId);
+                if (error) {
+                    throw new Error(`Erro no SOFT_DELETE (v2_notifications): ${error.message}`);
+                }
+            } else {
+                const recipientId = payload.user_id || authContext?.userId;
+                const derivedSender =
+                    payload.sender_id ||
+                    (recipientId && authContext?.userId && recipientId !== authContext.userId
+                        ? authContext.userId
+                        : null);
+                const notifRecord = {
+                    id: notifId,
+                    user_id: recipientId,
+                    sender_id: derivedSender,
+                    title: payload.title || 'Notificação',
+                    message: payload.message || '',
+                    type: payload.type || 'info',
+                    category: payload.category || 'SYSTEM',
+                    reference_id: payload.reference_id || null,
+                    is_read: toBooleanFlag(payload.is_read),
+                    read_at: payload.read_at || null,
+                    link: payload.link || null,
+                    created_at: payload.created_at || nowIso,
+                    is_deleted: toBooleanFlag(payload.is_deleted) ? 1 : 0,
+                };
+                const { error } = await supabase
+                    .from('v2_notifications')
+                    .upsert(notifRecord, { onConflict: 'id' });
+                if (error) {
+                    throw new Error(`Erro no ${action} (v2_notifications): ${error.message}`);
+                }
+            }
+
+            try {
+                await executeQuery(
+                    'UPDATE v2_notifications SET sync_status = 1 WHERE id = ?',
+                    [notifId],
+                    { skipAudit: true }
+                );
+            } catch (_) {
+                // Tabela local pode ainda estar indisponível em mocks de teste
             }
 
             await executeQuery(

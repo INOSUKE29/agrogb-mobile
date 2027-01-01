@@ -5,6 +5,7 @@ import { AuthService } from '../services/authService';
 import { getSupabase } from '../services/supabase';
 import { SecureStoreAdapter } from '../services/supabaseClient';
 import { BiometricService } from '../services/BiometricService';
+import { NotificationService } from '../services/notificationService';
 import { clearLocalDatabaseForLogout, executeQuery } from '../database/database';
 
 const AuthContext = createContext({});
@@ -290,6 +291,10 @@ export function AuthProvider({ children }) {
                     userRef.current = validatedSession;
                     setUser(validatedSession);
                     setIsOfflineFallbackSession(isOffline);
+
+                    if (!isOffline && session.user.id) {
+                        NotificationService.registerExpoPushToken(session.user.id).catch(() => {});
+                    }
 
                     if (checkBiometric) {
                         const bioEnabled = await BiometricService.isBiometricEnabled();

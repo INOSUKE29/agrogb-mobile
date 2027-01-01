@@ -14,16 +14,19 @@ import {
 import toast from 'react-hot-toast';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../services/supabase';
+import { sendNotification } from '../../services/NotificationWriterService';
 
 interface TimelineItem {
     id: string;
-    tipo: 'COLHEITA' | 'VENDA' | 'CUSTO' | 'COMPRA' | 'PLANTIO' | 'ADUBAÇÃO' | 'ANOTAÇÃO';
+    tipo: 'COLHEITA' | 'VENDA' | 'CUSTO' | 'COMPRA' | 'PLANTIO' | 'ADUBAÇÃO' | 'APLICAÇÃO' | 'ANOTAÇÃO';
     data: string;
     descricao: string;
     observacao?: string;
     foto_uri?: string | null;
     talhao_nome?: string | null;
     praga_doenca_tag?: string | null;
+    foraDoPlano?: boolean;
+    conformePlano?: boolean;
     icon: React.ComponentType<{ className?: string }>;
     colorClass: string;
     bgClass: string;
@@ -56,6 +59,11 @@ interface CadernoRow {
     observacao_usuario?: string;
     foto_uri?: string | null;
     praga_doenca_tag?: string | null;
+    produto_nome?: string;
+    praga_alvo?: string;
+    dose_ha?: number;
+    fora_do_plano?: number;
+    recommendation_uuid?: string | null;
 }
 
 export default function CadernoAgricolaScreen() {
@@ -69,6 +77,7 @@ export default function CadernoAgricolaScreen() {
     // Form Modal
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [novaNota, setNovaNota] = useState('');
+    const [enviarRecado, setEnviarRecado] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
 
     const fetchTimeline = useCallback(async () => {
@@ -76,6 +85,10 @@ export default function CadernoAgricolaScreen() {
         try {
             // Acesso limitado (D1): agrônomo NUNCA lê vendas, custos ou compras (zero R$)
             const emptyRes = Promise.resolve({ data: null as CadernoRow[] | null });
+            const aplicacoesQuery = clientOverrideId
+                ? supabase.from('aplicacoes').select('*').eq('user_id', clientOverrideId).eq('is_deleted', 0)
+                : supabase.from('aplicacoes').select('*').eq('is_deleted', 0);
+
             const [
                 resColheitas,
                 resVendas,
@@ -84,6 +97,7 @@ export default function CadernoAgricolaScreen() {
                 resPlantio,
                 resNotas,
                 resAdubacao,
+                resAplicacoes,
                 resCadernoNotas
             ] = await Promise.allSettled([
                 supabase.from('colheitas').select('*').eq('is_deleted', false),
@@ -93,6 +107,7 @@ export default function CadernoAgricolaScreen() {
                 supabase.from('v2_plantios').select('*').or('is_deleted.is.null,is_deleted.eq.0'),
                 supabase.from('v2_monitoramentos').select('*').eq('status', 'ANOTACAO').or('is_deleted.is.null,is_deleted.eq.0'),
                 supabase.from('planos_adubacao').select('*').eq('is_deleted', false),
+                aplicacoesQuery,
                 supabase.from('caderno_notas').select('*').eq('is_deleted', 0).order('data', { ascending: false })
             ]);
 
@@ -224,6 +239,27 @@ export default function CadernoAgricolaScreen() {
                 });
             }
 
+            // Processar Aplicações (P0-3b — zero financeiro, exibe flag FORA DO PLANO)
+            if (resAplicacoes.status === 'fulfilled' && resAplicacoes.value.data) {
+                (resAplicacoes.value.data as CadernoRow[]).forEach((row) => {
+                    const pragaTxt = String(row.praga_alvo || '');
+                    const foraDoPlano = Number(row.fora_do_plano) === 1 || pragaTxt.toUpperCase().includes('FORA DO PLANO');
+                    allItems.push({
+                        id: row.uuid || Math.random().toString(),
+                        tipo: 'APLICAÇÃO',
+                        data: row.data || row.created_at || new Date().toISOString(),
+                        descricao: `${row.produto_nome || row.produto || 'Aplicação'}${row.dose_ha ? ` • Dose: ${row.dose_ha}/ha` : ''}`,
+                        observacao: pragaTxt ? `Alvo: ${pragaTxt}` : (row.observacao || undefined),
+                        talhao_nome: row.talhao_nome || null,
+                        foraDoPlano,
+                        conformePlano: !foraDoPlano && Boolean(row.recommendation_uuid),
+                        icon: Activity,
+                        colorClass: foraDoPlano ? 'text-amber-400' : 'text-emerald-400',
+                        bgClass: foraDoPlano ? 'bg-amber-500/10' : 'bg-emerald-500/10'
+                    });
+                });
+            }
+
             // Processar Notas de Visita (caderno_notas com foto, talhão e tag)
             if (resCadernoNotas.status === 'fulfilled' && resCadernoNotas.value.data) {
                 (resCadernoNotas.value.data as CadernoRow[]).forEach((row) => {
@@ -252,7 +288,7 @@ export default function CadernoAgricolaScreen() {
         } finally {
             setLoading(false);
         }
-    }, [isAgronomoMode]);
+    }, [isAgronomoMode, clientOverrideId]);
 
     useEffect(() => {
         fetchTimeline();
@@ -306,8 +342,23 @@ export default function CadernoAgricolaScreen() {
                 if (error) throw error;
             }
 
+            // Fase 3: envia como recado em v2_notifications quando agrônomo marca a opção
+            if (enviarRecado && isAgronomoMode && targetClientId && targetClientId !== user.id) {
+                await sendNotification({
+                    recipientId: targetClientId,
+                    senderId: user.id,
+                    title: 'Recado da Visita Técnica',
+                    message: novaNota.trim(),
+                    type: 'info',
+                    category: 'VISIT_NOTE',
+                    referenceId: noteUuid,
+                    link: 'NotificacoesAlertas',
+                });
+            }
+
             toast.success('Anotação salva no Caderno Agrícola!');
             setNovaNota('');
+            setEnviarRecado(true);
             setIsModalOpen(false);
             fetchTimeline();
         } catch (err) {
@@ -423,6 +474,16 @@ export default function CadernoAgricolaScreen() {
                                                 <span className={`px-3 py-1 rounded-full text-xs font-black tracking-wider ${item.bgClass} ${item.colorClass}`}>
                                                     {item.tipo}
                                                 </span>
+                                                {item.foraDoPlano && (
+                                                    <span className="px-2.5 py-1 rounded-full text-[11px] font-black tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                                        FORA DO PLANO
+                                                    </span>
+                                                )}
+                                                {item.conformePlano && (
+                                                    <span className="px-2.5 py-1 rounded-full text-[11px] font-black tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                                        CONFORME PLANO
+                                                    </span>
+                                                )}
                                             </div>
                                             <div className="flex items-center gap-2 text-[var(--color-muted)] text-sm font-bold">
                                                 <CalendarIcon className="w-4 h-4" />
@@ -496,6 +557,17 @@ export default function CadernoAgricolaScreen() {
                                     className="w-full bg-[var(--color-background)] border border-[var(--color-border)] text-white text-base rounded-xl focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent outline-none ring-offset-2 ring-offset-[var(--color-card)] block p-4 transition-all resize-none shadow-inner"
                                     placeholder="Ex: Pulverização realizada no Talhão 02 devido à praga identificada. Dia muito quente."
                                 />
+                                {isAgronomoMode && clientOverrideId && (
+                                    <label className="mt-4 flex items-center gap-2 text-sm text-gray-300 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={enviarRecado}
+                                            onChange={(e) => setEnviarRecado(e.target.checked)}
+                                            className="w-4 h-4 accent-emerald-500"
+                                        />
+                                        Enviar também como recado ao produtor (v2_notifications)
+                                    </label>
+                                )}
                             </form>
                         </div>
 

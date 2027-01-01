@@ -6,6 +6,7 @@ import { jsPDF } from 'jspdf';
 import { useLocation, useNavigate } from 'react-router-dom';
 import SearchableSelect from '../../components/common/SearchableSelect';
 import { syncReceitaStatusToRecommendation } from '../../services/RecommendationLinkService';
+import { sendNotification } from '../../services/NotificationWriterService';
 
 interface ReceitaProduto {
     id: number;
@@ -17,6 +18,7 @@ interface ReceitaProduto {
 
 interface ReceitaAgronomica {
     id: string;
+    agronomist_id?: string | null;
     nome?: string;
     tipo?: string;
     instrucoes?: string;
@@ -82,6 +84,19 @@ export default function ReceituarioAgronomicoScreen() {
 
             if (error) throw error;
             await syncReceitaStatusToRecommendation(id, 'Aprovada');
+            if (selectedReceita?.agronomist_id) {
+                const { data: { user } } = await supabase.auth.getUser();
+                await sendNotification({
+                    recipientId: selectedReceita.agronomist_id,
+                    senderId: user?.id || null,
+                    title: 'Receita aprovada pelo produtor',
+                    message: `${selectedReceita.nome || 'Prescrição técnica'} foi aprovada.`,
+                    type: 'success',
+                    category: 'RECOMMENDATION_RESPONSE',
+                    referenceId: id,
+                    link: 'AgronomistRecommendations',
+                });
+            }
             toast.success("Receita aprovada! Seu Agrônomo será notificado.");
             setSelectedReceita(null);
             fetchReceitas();
@@ -100,6 +115,19 @@ export default function ReceituarioAgronomicoScreen() {
 
             if (error) throw error;
             await syncReceitaStatusToRecommendation(id, 'Rejeitada');
+            if (selectedReceita?.agronomist_id) {
+                const { data: { user } } = await supabase.auth.getUser();
+                await sendNotification({
+                    recipientId: selectedReceita.agronomist_id,
+                    senderId: user?.id || null,
+                    title: 'Receita rejeitada pelo produtor',
+                    message: `${selectedReceita.nome || 'Prescrição técnica'} foi rejeitada.`,
+                    type: 'warning',
+                    category: 'RECOMMENDATION_RESPONSE',
+                    referenceId: id,
+                    link: 'AgronomistRecommendations',
+                });
+            }
             toast.success("Receita rejeitada.");
             setSelectedReceita(null);
             fetchReceitas();

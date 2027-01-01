@@ -1,5 +1,7 @@
 import { executeQuery, atualizarEstoque, inserirAlerta } from '../database/database';
 import { SyncWorker } from './SyncWorker';
+import { NotificationService } from './notificationService';
+import { getSupabase } from './supabase';
 import { v4 as uuidv4 } from 'uuid';
 
 const normalizeProductKey = (value) =>
@@ -197,9 +199,11 @@ export const ManejoService = {
             }
 
             // TITANIUM QUEUE: Motor Offline-First (Aplicação)
+            // Mantém compatibilidade com a coluna `produto` no Supabase live; flag [FORA DO PLANO] segue em praga_alvo.
             SyncWorker.enqueue('aplicacoes', 'INSERT', appUuid, {
                 uuid: appUuid,
                 talhao_uuid: dados.talhao_uuid,
+                produto: produtoUpper,
                 produto_nome: produtoUpper,
                 praga_alvo: pragaTargetPayload,
                 dose_ha: dose,
@@ -211,7 +215,7 @@ export const ManejoService = {
                 is_deleted: 0,
             });
 
-            // P0-3b: Avisar o agrônomo (alerta local + fila v2_notifications) sem nunca bloquear o produtor
+            // P0-3b: Avisar o agrônomo (alerta local + escritor v2_notifications + push) sem nunca bloquear o produtor
             const notifTitle = foraDoPlano
                 ? 'Aplicação fora do plano registrada'
                 : 'Aplicação confirmada (dentro do plano)';
@@ -231,16 +235,25 @@ export const ManejoService = {
 
             try {
                 if (agronomistId) {
-                    const notifUuid = uuidv4();
-                    SyncWorker.enqueue('v2_notifications', 'INSERT', notifUuid, {
-                        id: notifUuid,
-                        user_id: agronomistId,
+                    let currentUserId = dados.user_id || null;
+                    if (!currentUserId) {
+                        try {
+                            const sb = getSupabase();
+                            const { data: sessionData } = await sb?.auth?.getSession?.() || {};
+                            currentUserId = sessionData?.session?.user?.id || null;
+                        } catch {
+                            currentUserId = null;
+                        }
+                    }
+                    await NotificationService.createAndSendNotification({
+                        recipientId: agronomistId,
+                        senderId: currentUserId,
                         title: notifTitle,
                         message: notifMessage,
-                        type: foraDoPlano ? 'APLICACAO_FORA_PLANO' : 'APLICACAO_CONFORME_PLANO',
-                        is_read: false,
+                        type: foraDoPlano ? 'warning' : 'success',
+                        category: foraDoPlano ? 'APLICACAO_FORA_PLANO' : 'APLICACAO_CONFORME_PLANO',
+                        referenceId: appUuid,
                         link: 'HistoricoAplicacoes',
-                        created_at: nowIso,
                     });
                 }
             } catch {

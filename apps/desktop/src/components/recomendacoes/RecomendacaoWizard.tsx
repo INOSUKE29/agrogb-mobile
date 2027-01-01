@@ -7,6 +7,7 @@ import { ProductAutocomplete } from '../common/ProductAutocomplete';
 import SearchableSelect from '../common/SearchableSelect';
 import { AgronomistService } from '../../../../../packages/services/src/agronomistService';
 import { linkReceitaToRecommendation } from '../../services/RecommendationLinkService';
+import { sendNotification } from '../../services/NotificationWriterService';
 
 interface Props {
     isAgronomo: boolean;
@@ -286,6 +287,20 @@ export default function RecomendacaoWizard({ isAgronomo, onComplete, onCancel: _
                             dosage: i.dose ? `${i.dose} ${i.unidade}` : 'Conforme receita',
                             unit: i.unidade,
                         })),
+                });
+            }
+
+            // Fase 3: notifica o produtor quando a recomendação é enviada (não rascunho)
+            if (status === 'enviada' && data.cliente_id) {
+                await sendNotification({
+                    recipientId: data.cliente_id,
+                    senderId: user.id,
+                    title: 'Nova Recomendação Técnica',
+                    message: `${nomeReceita} (${firstMetodo})`,
+                    type: 'info',
+                    category: 'RECOMMENDATION',
+                    referenceId: inserted?.id ? String(inserted.id) : null,
+                    link: 'RecommendationsList',
                 });
             }
 
