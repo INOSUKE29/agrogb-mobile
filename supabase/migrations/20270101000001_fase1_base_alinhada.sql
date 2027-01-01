@@ -302,10 +302,11 @@ BEGIN
                 FOR SELECT
                 TO authenticated
                 USING (
-                    EXISTS (
+                    COALESCE(v2_produtos.is_global, FALSE) = TRUE
+                    OR EXISTS (
                         SELECT 1 FROM public.agronomist_client_links l
                         WHERE l.agronomist_id = auth.uid()
-                          AND l.client_id = v2_produtos.usuario_id
+                          AND l.client_id = v2_produtos.user_id
                           AND UPPER(COALESCE(l.status, '')) = 'ACTIVE'
                     )
                 );

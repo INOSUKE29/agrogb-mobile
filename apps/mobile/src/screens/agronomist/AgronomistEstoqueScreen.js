@@ -32,7 +32,7 @@ export default function AgronomistEstoqueScreen({ route, navigation }) {
                         const { data: prodData } = await supabase
                             .from('v2_produtos')
                             .select('uuid, id, nome, categoria, unidade_medida, unidade')
-                            .eq('usuario_id', clientId);
+                            .or(`user_id.eq.${clientId},is_global.eq.true`);
 
                         const prodMap = new Map();
                         (prodData || []).forEach((p) => {
