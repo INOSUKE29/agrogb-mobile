@@ -26,7 +26,7 @@ import { AuthService } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
 
-const OFFICIAL_LOGO = require('../../assets/logo_agrogb_oficial.png');
+const LOGIN_LOGO = require('../../assets/logo_agrogb_nome.png');
 const APP_VERSION = `v${require('../../app.json')?.expo?.version || '1.2.1'}`;
 const AGROGB_BIO_STORAGE = 'agrogb_biometric_credentials';
 const REMEMBER_ACCESS_KEY = '@agrogb_remember_access';
@@ -445,8 +445,19 @@ export default function LoginScreen({ navigation }) {
                     keyboardShouldPersistTaps="handled"
                     contentContainerStyle={styles.scrollContent}
                 >
-                    {/* 1. TOPO COM LOGO OFICIAL (SEM REPETIR NOME/SLOGAN EM JSX) */}
+                    {/* 1. TOPO COM LOGO AGROGB (SEM REPETIR NOME/SLOGAN EM JSX) */}
                     <View style={styles.headerSection}>
+                        {navigation?.canGoBack?.() ? (
+                            <TouchableOpacity
+                                testID="login-back-button"
+                                accessibilityRole="button"
+                                accessibilityLabel="Voltar para tela inicial"
+                                onPress={() => navigation.goBack()}
+                                style={styles.quickBackBtn}
+                            >
+                                <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
+                            </TouchableOpacity>
+                        ) : null}
                         <TouchableOpacity
                             testID="login-theme-toggle"
                             accessibilityRole="button"
@@ -464,10 +475,10 @@ export default function LoginScreen({ navigation }) {
                         <View pointerEvents="none" style={[styles.logoGlowInner, { backgroundColor: colors.loginGlowInner }]} />
                         <Image
                             testID="login-official-logo"
-                            source={OFFICIAL_LOGO}
+                            source={LOGIN_LOGO}
                             style={styles.logoImage}
                             resizeMode="contain"
-                            accessibilityLabel="Logotipo oficial AgroGB"
+                            accessibilityLabel="Logotipo AgroGB"
                         />
                     </View>
 
@@ -699,6 +710,20 @@ const styles = StyleSheet.create({
         paddingTop: 4,
         paddingBottom: 4,
         position: 'relative',
+    },
+    quickBackBtn: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        width: 48,
+        height: 48,
+        borderRadius: 14,
+        backgroundColor: 'rgba(255, 255, 255, 0.14)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.24)',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 10,
     },
     quickThemeBtn: {
         position: 'absolute',

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+    Image,
     RefreshControl,
     ScrollView,
     StatusBar,
@@ -34,6 +35,8 @@ import {
 } from './styles/homeAgricultorStyles';
 
 export { resolveGeneralWeatherAlert };
+
+const BRAND_SYMBOL_LOGO = require('../../assets/logo_agrogb_simbolo.png');
 
 export default function HomeAgricultorScreen({ navigation }) {
     const { colors, metrics, touchTarget } = useTheme();
@@ -258,17 +261,13 @@ export default function HomeAgricultorScreen({ navigation }) {
                             </Text>
                         </View>
                         <View style={styles.brandRow}>
-                            <LinearGradient
-                                colors={colors.miniLogoGrad}
-                                start={{ x: 0, y: 0 }}
-                                end={{ x: 1, y: 1 }}
-                                style={[
-                                    styles.miniLogo,
-                                    { borderColor: colors.miniLogoBorder },
-                                ]}
-                            >
-                                <Ionicons name="leaf" size={14} color={colors.white} />
-                            </LinearGradient>
+                            <Image
+                                testID="home-brand-symbol"
+                                source={BRAND_SYMBOL_LOGO}
+                                style={styles.miniLogoImage}
+                                resizeMode="contain"
+                                accessibilityLabel="Símbolo AgroGB"
+                            />
                             <Text style={[styles.brandText, { color: colors.white }]}>
                                 Agro
                                 <Text style={{ color: colors.accent }}>GB</Text>
