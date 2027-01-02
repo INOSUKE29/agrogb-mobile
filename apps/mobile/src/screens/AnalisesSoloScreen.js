@@ -1,15 +1,15 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, FlatList } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { executeQuery } from '../database/database';
 import { useAuth } from '../context/AuthContext';
 import {
     BaseInternalScreen,
     AgroCard,
+    AgroAddButton,
     AgroStateView,
     useAgroColors,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 export default function AnalisesSoloScreen({ navigation }) {
@@ -113,6 +113,14 @@ export default function AnalisesSoloScreen({ navigation }) {
                 state={loading ? 'loading' : 'success'}
                 contentContainerStyle={styles.listWrap}
             >
+                {canCreate ? (
+                    <AgroAddButton
+                        title="Novo laudo de solo"
+                        onPress={() => navigation.navigate('AnaliseSoloForm')}
+                        style={styles.addBtn}
+                    />
+                ) : null}
+
                 <FlatList
                     data={analises}
                     keyExtractor={(item) => String(item.id || item.uuid)}
@@ -129,24 +137,13 @@ export default function AnalisesSoloScreen({ navigation }) {
                             title="Nenhum laudo de solo cadastrado"
                             description={
                                 canCreate
-                                    ? 'Toque no botão + abaixo para registrar laudos laboratoriais de pH, CTC e saturação por bases.'
+                                    ? 'Toque em novo laudo acima para registrar pH, CTC e saturação por bases.'
                                     : 'Nenhum laudo laboratorial registrado para seus talhões ainda.'
                             }
                         />
                     }
                 />
             </BaseInternalScreen>
-
-            {canCreate ? (
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Adicionar análise de solo"
-                    style={[styles.fab, AGRO_SHADOWS.floating]}
-                    onPress={() => navigation.navigate('AnaliseSoloForm')}
-                >
-                    <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
-                </TouchableOpacity>
-            ) : null}
         </View>
     );
 }
@@ -154,7 +151,8 @@ export default function AnalisesSoloScreen({ navigation }) {
 const createStyles = (AGRO_COLORS) => StyleSheet.create({
     root: { flex: 1 },
     listWrap: { paddingTop: 10, paddingBottom: 0 },
-    listContent: { paddingBottom: 100, gap: 12 },
+    addBtn: { marginBottom: 4 },
+    listContent: { paddingBottom: 36, gap: 12 },
     card: { gap: 8 },
     cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     badge: {
@@ -190,15 +188,4 @@ const createStyles = (AGRO_COLORS) => StyleSheet.create({
     },
     metricLabel: { color: AGRO_COLORS.textMuted, fontSize: 10, fontWeight: '800' },
     metricValue: { color: AGRO_COLORS.textPrimary, fontSize: 14.5, fontWeight: '800', marginTop: 2 },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
 });

@@ -9,11 +9,11 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroButton,
+    AgroAddButton,
     AgroInput,
     AgroStateView,
     useAgroColors,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 export default function TalhoesScreen({ navigation }) {
@@ -190,6 +190,12 @@ export default function TalhoesScreen({ navigation }) {
                 state={loading ? 'loading' : 'success'}
                 contentContainerStyle={styles.listWrap}
             >
+                <AgroAddButton
+                    title="Novo talhão"
+                    onPress={openNewModal}
+                    style={styles.addBtn}
+                />
+
                 <FlatList
                     data={talhoes}
                     renderItem={renderItem}
@@ -204,20 +210,11 @@ export default function TalhoesScreen({ navigation }) {
                         <AgroStateView
                             state="empty"
                             title="Nenhum talhão cadastrado"
-                            description="Toque no botão + abaixo para adicionar um talhão e começar a monitorar a fazenda."
+                            description="Toque em novo talhão acima para adicionar uma área produtiva e monitorar a fazenda."
                         />
                     }
                 />
             </BaseInternalScreen>
-
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Adicionar talhão"
-                style={[styles.fab, AGRO_SHADOWS.floating]}
-                onPress={openNewModal}
-            >
-                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
-            </TouchableOpacity>
 
             <Modal visible={modalVisible} animationType="slide" transparent>
                 <View style={styles.overlay}>
@@ -280,7 +277,8 @@ export default function TalhoesScreen({ navigation }) {
 const createStyles = (AGRO_COLORS) => StyleSheet.create({
     root: { flex: 1 },
     listWrap: { paddingTop: 10, paddingBottom: 0 },
-    listContent: { paddingBottom: 100, gap: 12 },
+    addBtn: { marginBottom: 4 },
+    listContent: { paddingBottom: 36, gap: 12 },
     itemCard: { padding: 14 },
     itemHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     iconContainer: {
@@ -294,17 +292,6 @@ const createStyles = (AGRO_COLORS) => StyleSheet.create({
     itemBody: { flex: 1 },
     itemName: { fontSize: 15.5, fontWeight: '800', color: AGRO_COLORS.textPrimary },
     itemSub: { fontSize: 12.5, color: AGRO_COLORS.textSecondary, marginTop: 2 },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
     overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: 20 },
     modal: {
         backgroundColor: AGRO_COLORS.surface,
