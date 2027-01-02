@@ -1,11 +1,18 @@
-import ScreenLayout from '../components/layout/ScreenLayout';
-import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import React, { useState, useMemo } from 'react';
+import { Text, StyleSheet, Alert } from 'react-native';
 import InputField from '../components/ui/InputField';
 import { AuthService } from '../services/authService';
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroButton,
+    useAgroColors,
+} from '../design-system';
 
 export default function ResetPasswordScreen({ route, navigation }) {
-    const { tokenId } = route.params;
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
+    const { tokenId } = route?.params || {};
     const [password, setPassword] = useState('');
     const [confirm, setConfirm] = useState('');
     const [loading, setLoading] = useState(false);
@@ -25,82 +32,71 @@ export default function ResetPasswordScreen({ route, navigation }) {
         setLoading(false);
 
         if (result.success) {
-            Alert.alert(
-                'Sucesso',
-                'Sua senha foi redefinida com sucesso!',
-                [{ text: 'Ir para Login', onPress: () => navigation.popToTop() }]
-            );
+            Alert.alert('Sucesso', 'Sua senha foi redefinida com sucesso!', [
+                { text: 'Ir para Login', onPress: () => navigation.popToTop() },
+            ]);
         } else {
             Alert.alert('Erro', result.message);
         }
     };
 
     return (
-        <ScreenLayout title="Redefinir Senha" onBack={() => navigation.goBack()} scrollable noPadding>
-            
-
-            <View style={styles.content}>
-                <Text style={styles.title}>Nova Senha</Text>
+        <BaseInternalScreen
+            title="Nova Senha"
+            subtitle="Crie uma senha segura"
+            onBack={() => navigation.goBack()}
+            scrollable
+        >
+            <AgroCard variant="accent" style={styles.card}>
+                <Text style={styles.title}>Redefinir senha de acesso</Text>
                 <Text style={styles.subtitle}>
-                    Crie uma nova senha segura para acessar sua conta.
+                    Escolha uma senha com no mínimo 6 caracteres para proteger os dados da sua propriedade.
                 </Text>
 
-                <View style={styles.card}>
-                    <InputField
-                        label="Nova Senha"
-                        icon="lock-closed-outline"
-                        value={password}
-                        onChangeText={setPassword}
-                        placeholder="Mínimo 6 caracteres"
-                        secureTextEntry
-                    />
+                <InputField
+                    label="Nova Senha"
+                    icon="lock-closed-outline"
+                    value={password}
+                    onChangeText={setPassword}
+                    placeholder="Mínimo 6 caracteres"
+                    secureTextEntry
+                />
 
-                    <InputField
-                        label="Confirmar Senha"
-                        icon="lock-closed-outline"
-                        value={confirm}
-                        onChangeText={setConfirm}
-                        placeholder="Repita a senha"
-                        secureTextEntry
-                    />
+                <InputField
+                    label="Confirmar Senha"
+                    icon="lock-closed-outline"
+                    value={confirm}
+                    onChangeText={setConfirm}
+                    placeholder="Repita a senha"
+                    secureTextEntry
+                />
 
-                    <TouchableOpacity
-                        style={styles.button}
-                        onPress={handleReset}
-                        disabled={loading}
-                    >
-                        {loading ? (
-                            <ActivityIndicator color="#064e3b" />
-                        ) : (
-                            <Text style={styles.btnText}>REDEFINIR SENHA</Text>
-                        )}
-                    </TouchableOpacity>
-                </View>
-            </View>
-        </ScreenLayout>
+                <AgroButton
+                    title="Redefinir Senha"
+                    icon="shield-checkmark-outline"
+                    onPress={handleReset}
+                    loading={loading}
+                    style={styles.button}
+                />
+            </AgroCard>
+        </BaseInternalScreen>
     );
 }
 
-const styles = StyleSheet.create({
-    container: { flex: 1 },
-    content: { flex: 1, justifyContent: 'center', padding: 24 },
-    title: { fontSize: 24, fontWeight: 'bold', color: '#FFF', textAlign: 'center', marginBottom: 8 },
-    subtitle: { fontSize: 14, color: '#A7F3D0', textAlign: 'center', marginBottom: 32 },
-    card: {
-        backgroundColor: 'rgba(255,255,255,0.05)',
-        borderRadius: 16,
-        padding: 24,
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.1)'
-    },
-    button: {
-        backgroundColor: '#10B981',
-        borderRadius: 12,
-        height: 50,
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginTop: 24,
-        elevation: 4
-    },
-    btnText: { color: '#064e3b', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 }
-});
+const createStyles = (colors) =>
+    StyleSheet.create({
+        card: { gap: 12 },
+        title: {
+            fontSize: 18,
+            fontWeight: '800',
+            color: colors.textPrimary,
+        },
+        subtitle: {
+            fontSize: 13,
+            lineHeight: 20,
+            color: colors.textSecondary,
+        },
+        button: {
+            marginTop: 6,
+        },
+    });

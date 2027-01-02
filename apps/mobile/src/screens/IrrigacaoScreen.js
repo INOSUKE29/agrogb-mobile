@@ -7,11 +7,11 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroButton,
+    AgroAddButton,
     AgroInput,
     AgroStateView,
     useAgroColors,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 export default function IrrigacaoScreen({ navigation }) {
@@ -114,6 +114,12 @@ export default function IrrigacaoScreen({ navigation }) {
                 state={loading ? 'loading' : 'success'}
                 contentContainerStyle={styles.listWrap}
             >
+                <AgroAddButton
+                    title="Registrar irrigação"
+                    onPress={() => setModalVisible(true)}
+                    style={styles.addBtn}
+                />
+
                 <FlatList
                     data={history}
                     renderItem={renderItem}
@@ -131,20 +137,11 @@ export default function IrrigacaoScreen({ navigation }) {
                         <AgroStateView
                             state="empty"
                             title="Nenhum turno registrado"
-                            description="Toque no botão + abaixo para registrar os turnos de irrigação por talhão."
+                            description="Toque em registrar irrigação acima para acompanhar os turnos por talhão."
                         />
                     }
                 />
             </BaseInternalScreen>
-
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Registrar irrigação"
-                style={[styles.fab, AGRO_SHADOWS.floating]}
-                onPress={() => setModalVisible(true)}
-            >
-                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
-            </TouchableOpacity>
 
             <Modal visible={modalVisible} animationType="slide" transparent>
                 <View style={styles.overlay}>
@@ -263,7 +260,8 @@ export default function IrrigacaoScreen({ navigation }) {
 const createStyles = (AGRO_COLORS) => StyleSheet.create({
     root: { flex: 1 },
     listWrap: { paddingTop: 10, paddingBottom: 0 },
-    listContent: { paddingBottom: 100, gap: 12 },
+    addBtn: { marginBottom: 4 },
+    listContent: { paddingBottom: 36, gap: 12 },
     sectionTitle: {
         fontSize: 11,
         fontWeight: '800',
@@ -290,17 +288,6 @@ const createStyles = (AGRO_COLORS) => StyleSheet.create({
         borderRadius: AGRO_RADIUS.pill,
     },
     statusText: { fontSize: 11.5, fontWeight: '800', color: AGRO_COLORS.info },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
     overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: 20 },
     modal: {
         backgroundColor: AGRO_COLORS.surface,

@@ -16,10 +16,10 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroButton,
+    AgroAddButton,
     AgroInput,
     useAgroColors,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 const getIconMeta = (tipo, AGRO_COLORS) => {
@@ -128,6 +128,14 @@ export default function CadernoCampoScreen({ navigation }) {
                 onStateAction={() => setModalVisible(true)}
                 contentContainerStyle={styles.scrollContent}
             >
+                {timeline.length > 0 ? (
+                    <AgroAddButton
+                        title="Nova anotação"
+                        onPress={() => setModalVisible(true)}
+                        style={styles.addBtn}
+                    />
+                ) : null}
+
                 {timeline.map((item, index) => {
                     const iconCfg = getIconMeta(item.tipo, AGRO_COLORS);
                     const date = item.data?.includes('T') ? item.data.split('T')[0] : item.data;
@@ -166,15 +174,6 @@ export default function CadernoCampoScreen({ navigation }) {
                 })}
             </BaseInternalScreen>
 
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Nova anotação"
-                style={[styles.fab, AGRO_SHADOWS.floating]}
-                onPress={() => setModalVisible(true)}
-            >
-                <Ionicons name="pencil" size={26} color={AGRO_COLORS.textOnDark} />
-            </TouchableOpacity>
-
             <Modal visible={modalVisible} transparent animationType="slide">
                 <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.overlay}>
                     <View style={styles.modalContent}>
@@ -205,7 +204,8 @@ export default function CadernoCampoScreen({ navigation }) {
 
 const createStyles = (AGRO_COLORS) => StyleSheet.create({
     root: { flex: 1 },
-    scrollContent: { paddingBottom: 100, gap: 0 },
+    scrollContent: { paddingBottom: 36, gap: 0 },
+    addBtn: { marginBottom: 14 },
     timelineRow: { flexDirection: 'row' },
     timelineLeft: { alignItems: 'center', width: 38, marginRight: 12 },
     iconCircle: {
@@ -232,17 +232,6 @@ const createStyles = (AGRO_COLORS) => StyleSheet.create({
         gap: 6,
     },
     obsText: { fontSize: 12.5, color: AGRO_COLORS.textSecondary, flex: 1, lineHeight: 18 },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
     overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'flex-end' },
     modalContent: {
         backgroundColor: AGRO_COLORS.surface,

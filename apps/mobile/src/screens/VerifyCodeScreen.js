@@ -1,12 +1,18 @@
-import ScreenLayout from '../components/layout/ScreenLayout';
-import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useState, useMemo } from 'react';
+import { Text, StyleSheet, Alert } from 'react-native';
 import InputField from '../components/ui/InputField';
 import { AuthService } from '../services/authService';
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroButton,
+    useAgroColors,
+} from '../design-system';
 
 export default function VerifyCodeScreen({ route, navigation }) {
-    const { identifier } = route.params;
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
+    const { identifier = '' } = route?.params || {};
     const [code, setCode] = useState('');
     const [loading, setLoading] = useState(false);
 
@@ -28,70 +34,65 @@ export default function VerifyCodeScreen({ route, navigation }) {
     };
 
     return (
-        <ScreenLayout title="Verificar Código" onBack={() => navigation.goBack()} scrollable noPadding>
-            
-
-            <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-                <Ionicons name="arrow-back" size={24} color="#FFF" />
-            </TouchableOpacity>
-
-            <View style={styles.content}>
-                <Text style={styles.title}>Verificar Código</Text>
+        <BaseInternalScreen
+            title="Verificar Código"
+            subtitle="Confirmação em 6 dígitos"
+            onBack={() => navigation.goBack()}
+            scrollable
+        >
+            <AgroCard variant="accent" style={styles.card}>
+                <Text style={styles.title}>Digite o código enviado</Text>
                 <Text style={styles.subtitle}>
-                    Digite o código de 6 dígitos enviado para{'\n'}
-                    <Text style={{ fontWeight: 'bold' }}>{identifier}</Text>
+                    Informe o código de 6 dígitos enviado para{' '}
+                    <Text style={styles.bold}>{identifier || 'seu contato'}</Text>
                 </Text>
 
-                <View style={styles.card}>
-                    <InputField
-                        label="Código de Verificação"
-                        icon="key-outline"
-                        value={code}
-                        onChangeText={setCode}
-                        keyboardType="number-pad"
-                        placeholder="000000"
-                        maxLength={6}
-                        style={{ letterSpacing: 8, fontSize: 24, textAlign: 'center' }}
-                    />
+                <InputField
+                    label="Código de Verificação"
+                    icon="key-outline"
+                    value={code}
+                    onChangeText={setCode}
+                    keyboardType="number-pad"
+                    placeholder="000000"
+                    maxLength={6}
+                    style={styles.codeInput}
+                />
 
-                    <TouchableOpacity
-                        style={styles.button}
-                        onPress={handleVerify}
-                        disabled={loading}
-                    >
-                        {loading ? (
-                            <ActivityIndicator color="#064e3b" />
-                        ) : (
-                            <Text style={styles.btnText}>CONFIRMAR</Text>
-                        )}
-                    </TouchableOpacity>
-                </View>
-            </View>
-        </ScreenLayout>
+                <AgroButton
+                    title="Confirmar Código"
+                    icon="checkmark-circle-outline"
+                    onPress={handleVerify}
+                    loading={loading}
+                    style={styles.button}
+                />
+            </AgroCard>
+        </BaseInternalScreen>
     );
 }
 
-const styles = StyleSheet.create({
-    container: { flex: 1 },
-    backBtn: { position: 'absolute', top: 50, left: 20, zIndex: 10, padding: 8 },
-    content: { flex: 1, justifyContent: 'center', padding: 24 },
-    title: { fontSize: 24, fontWeight: 'bold', color: '#FFF', textAlign: 'center', marginBottom: 8 },
-    subtitle: { fontSize: 14, color: '#A7F3D0', textAlign: 'center', marginBottom: 32, lineHeight: 20 },
-    card: {
-        backgroundColor: 'rgba(255,255,255,0.05)',
-        borderRadius: 16,
-        padding: 24,
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.1)'
-    },
-    button: {
-        backgroundColor: '#10B981',
-        borderRadius: 12,
-        height: 50,
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginTop: 24,
-        elevation: 4
-    },
-    btnText: { color: '#064e3b', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 }
-});
+const createStyles = (colors) =>
+    StyleSheet.create({
+        card: { gap: 12 },
+        title: {
+            fontSize: 18,
+            fontWeight: '800',
+            color: colors.textPrimary,
+        },
+        subtitle: {
+            fontSize: 13,
+            lineHeight: 20,
+            color: colors.textSecondary,
+        },
+        bold: {
+            fontWeight: '800',
+            color: colors.textPrimary,
+        },
+        codeInput: {
+            letterSpacing: 8,
+            fontSize: 22,
+            textAlign: 'center',
+        },
+        button: {
+            marginTop: 6,
+        },
+    });

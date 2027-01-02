@@ -1,27 +1,27 @@
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, Text, FlatList, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { StyleSheet, View, Text, FlatList, TouchableOpacity, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { executeQuery } from '../database/database';
-import { useTheme } from '../theme/ThemeContext';
-import AppContainer from '../components/ui/AppContainer';
-import ScreenHeader from '../components/ui/ScreenHeader';
 import { showToast } from '../components/ui/Toast';
 import { LoggingService } from '../modules/system/services/LoggingService';
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroStateView,
+    useAgroColors,
+    AGRO_RADIUS,
+} from '../design-system';
 
 export default function AuditScreen({ navigation }) {
-    const { theme } = useTheme();
-    const colors = theme?.colors || {};
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
 
-    const [activeTab, setActiveTab] = useState('audit'); // 'audit' | 'errors'
+    const [activeTab, setActiveTab] = useState('audit');
     const [auditLogs, setAuditLogs] = useState([]);
     const [errorLogs, setErrorLogs] = useState([]);
     const [loading, setLoading] = useState(false);
 
-    useEffect(() => {
-        loadLogs();
-    }, [activeTab]);
-
-    const loadLogs = async () => {
+    const loadLogs = useCallback(async () => {
         setLoading(true);
         try {
             if (activeTab === 'audit') {
@@ -37,7 +37,11 @@ export default function AuditScreen({ navigation }) {
         } finally {
             setLoading(false);
         }
-    };
+    }, [activeTab]);
+
+    useEffect(() => {
+        loadLogs();
+    }, [loadLogs]);
 
     const handleExport = async () => {
         try {
@@ -53,230 +57,167 @@ export default function AuditScreen({ navigation }) {
         }
     };
 
-    const formatActionColor = (action) => {
-        switch (action) {
-            case 'INSERT': return '#10B981';
-            case 'UPDATE': return '#3B82F6';
-            case 'DELETE': return '#EF4444';
-            default: return colors.text || '#111827';
-        }
+    const getActionTone = (action) => {
+        if (action === 'INSERT') return { color: AGRO_COLORS.primary, bg: AGRO_COLORS.primarySoftBg };
+        if (action === 'UPDATE') return { color: AGRO_COLORS.info, bg: AGRO_COLORS.infoBg };
+        if (action === 'DELETE') return { color: AGRO_COLORS.danger, bg: AGRO_COLORS.dangerBg };
+        return { color: AGRO_COLORS.textSecondary, bg: AGRO_COLORS.surfaceMuted || AGRO_COLORS.border };
     };
 
-    const renderAuditItem = ({ item }) => (
-        <View style={[styles.logCard, { backgroundColor: colors.card || '#FFFFFF', borderColor: colors.border || '#E5E7EB' }]}>
-            <View style={styles.logHeader}>
-                <View style={[styles.badge, { backgroundColor: formatActionColor(item.acao) + '15' }]}>
-                    <Text style={[styles.badgeText, { color: formatActionColor(item.acao) }]}>
-                        {item.acao}
+    const renderAuditItem = ({ item }) => {
+        const tone = getActionTone(item.acao);
+        return (
+            <AgroCard style={styles.logCard}>
+                <View style={styles.logHeader}>
+                    <View style={[styles.badge, { backgroundColor: tone.bg }]}>
+                        <Text style={[styles.badgeText, { color: tone.color }]}>{item.acao}</Text>
+                    </View>
+                    <Text style={styles.logTime}>
+                        {new Date(item.data).toLocaleTimeString()} • {new Date(item.data).toLocaleDateString('pt-BR')}
                     </Text>
                 </View>
-                <Text style={[styles.logTime, { color: colors.textMuted || '#9CA3AF' }]}>
-                    {new Date(item.data).toLocaleTimeString()} - {new Date(item.data).toLocaleDateString()}
+                <Text style={styles.logText}>
+                    Tabela: <Text style={styles.bold}>{item.tabela}</Text>
                 </Text>
-            </View>
-            <Text style={[styles.logText, { color: colors.text || '#1F2937' }]}>
-                Tabela: <Text style={styles.bold}>{item.tabela}</Text>
-            </Text>
-            {item.detalhes && (
-                <Text style={[styles.logDetails, { color: colors.textMuted || '#4B5563' }]} numberOfLines={2}>
-                    {item.detalhes}
-                </Text>
-            )}
-            <Text style={[styles.logUser, { color: colors.textMuted || '#9CA3AF' }]}>
-                User UUID: {item.usuario_uuid || 'SISTEMA'}
-            </Text>
-        </View>
-    );
+                {item.detalhes ? (
+                    <Text style={styles.logDetails} numberOfLines={2}>
+                        {item.detalhes}
+                    </Text>
+                ) : null}
+                <Text style={styles.logUser}>User UUID: {item.usuario_uuid || 'SISTEMA'}</Text>
+            </AgroCard>
+        );
+    };
 
     const renderErrorItem = ({ item }) => (
-        <View style={[styles.logCard, { backgroundColor: colors.card || '#FFFFFF', borderColor: '#EF4444' + '40', borderWidth: 1 }]}>
+        <AgroCard variant="danger" style={styles.logCard}>
             <View style={styles.logHeader}>
-                <View style={[styles.badge, { backgroundColor: '#EF444415' }]}>
-                    <Text style={[styles.badgeText, { color: '#EF4444' }]}>
-                        ERRO
-                    </Text>
+                <View style={[styles.badge, { backgroundColor: AGRO_COLORS.dangerBg }]}>
+                    <Text style={[styles.badgeText, { color: AGRO_COLORS.danger }]}>ERRO</Text>
                 </View>
-                <Text style={[styles.logTime, { color: colors.textMuted || '#9CA3AF' }]}>
-                    {item.created_at || item.data}
-                </Text>
+                <Text style={styles.logTime}>{item.created_at || item.data}</Text>
             </View>
-            <Text style={[styles.logText, { color: colors.text || '#1F2937' }]}>
+            <Text style={styles.logText}>
                 Tela: <Text style={styles.bold}>{item.tela || 'N/A'}</Text>
             </Text>
-            <Text style={[styles.logErrorText, { color: '#EF4444' }]}>
-                {item.erro}
-            </Text>
-            {item.stack && (
-                <Text style={[styles.logDetails, { color: colors.textMuted || '#4B5563', fontFamily: 'monospace', fontSize: 10 }]} numberOfLines={3}>
+            <Text style={styles.logErrorText}>{item.erro}</Text>
+            {item.stack ? (
+                <Text style={styles.logStack} numberOfLines={3}>
                     {item.stack}
                 </Text>
-            )}
-        </View>
+            ) : null}
+        </AgroCard>
     );
 
     return (
-        <AppContainer>
-            <ScreenHeader title="Auditoria de Logs" onBack={() => navigation.goBack()} />
-
-            {/* Abas */}
-            <View style={[styles.tabBar, { borderBottomColor: colors.border || '#E5E7EB' }]}>
-                <TouchableOpacity 
-                    style={[styles.tab, activeTab === 'audit' && { borderBottomColor: colors.primary || '#10B981' }]}
+        <BaseInternalScreen
+            title="Auditoria e Logs"
+            subtitle="Rastreabilidade local e erros"
+            roleLabel="Sistema"
+            onBack={() => navigation.goBack()}
+            scrollable={false}
+            state={loading ? 'loading' : 'success'}
+            rightSlot={
+                <TouchableOpacity onPress={handleExport} style={styles.exportBtn} accessibilityLabel="Exportar logs">
+                    <Ionicons name="share-outline" size={18} color="#FFFFFF" />
+                </TouchableOpacity>
+            }
+        >
+            <View style={styles.tabs}>
+                <TouchableOpacity
+                    style={[styles.tabPill, activeTab === 'audit' && styles.tabPillActive]}
                     onPress={() => setActiveTab('audit')}
                 >
-                    <Ionicons name="shield-outline" size={16} color={activeTab === 'audit' ? (colors.primary || '#10B981') : (colors.textMuted || '#9CA3AF')} />
-                    <Text style={[styles.tabText, { color: activeTab === 'audit' ? (colors.text || '#111827') : (colors.textMuted || '#9CA3AF') }]}>
-                        AUDITORIA
+                    <Ionicons
+                        name="shield-outline"
+                        size={16}
+                        color={activeTab === 'audit' ? (AGRO_COLORS.textOnPrimary || '#FFFFFF') : AGRO_COLORS.textSecondary}
+                    />
+                    <Text style={[styles.tabText, activeTab === 'audit' && styles.tabTextActive]}>
+                        Auditoria
                     </Text>
                 </TouchableOpacity>
-                
-                <TouchableOpacity 
-                    style={[styles.tab, activeTab === 'errors' && { borderBottomColor: colors.primary || '#10B981' }]}
+                <TouchableOpacity
+                    style={[styles.tabPill, activeTab === 'errors' && styles.tabPillActive]}
                     onPress={() => setActiveTab('errors')}
                 >
-                    <Ionicons name="bug-outline" size={16} color={activeTab === 'errors' ? (colors.primary || '#10B981') : (colors.textMuted || '#9CA3AF')} />
-                    <Text style={[styles.tabText, { color: activeTab === 'errors' ? (colors.text || '#111827') : (colors.textMuted || '#9CA3AF') }]}>
-                        ERROS
+                    <Ionicons
+                        name="bug-outline"
+                        size={16}
+                        color={activeTab === 'errors' ? (AGRO_COLORS.textOnPrimary || '#FFFFFF') : AGRO_COLORS.textSecondary}
+                    />
+                    <Text style={[styles.tabText, activeTab === 'errors' && styles.tabTextActive]}>
+                        Erros
                     </Text>
                 </TouchableOpacity>
             </View>
 
-            {loading ? (
-                <View style={styles.center}>
-                    <ActivityIndicator size="large" color={colors.primary || '#10B981'} />
-                </View>
-            ) : (
-                <FlatList
-                    data={activeTab === 'audit' ? auditLogs : errorLogs}
-                    keyExtractor={item => item.id.toString()}
-                    initialNumToRender={8}
-                    maxToRenderPerBatch={10}
-                    windowSize={5}
-                    removeClippedSubviews={true}
-                    renderItem={activeTab === 'audit' ? renderAuditItem : renderErrorItem}
-                    contentContainerStyle={styles.listContent}
-                    ListEmptyComponent={
-                        <Text style={[styles.empty, { color: colors.textMuted || '#9CA3AF' }]}>
-                            Nenhum log registrado para esta categoria.
-                        </Text>
-                    }
-                />
-            )}
-
-            {/* Botão de Exportação */}
-            <TouchableOpacity 
-                style={[styles.fab, { backgroundColor: colors.primary || '#10B981' }]} 
-                onPress={handleExport}
-                activeOpacity={0.8}
-            >
-                <Ionicons name="share-outline" size={24} color="#FFF" />
-            </TouchableOpacity>
-        </AppContainer>
+            <FlatList
+                data={activeTab === 'audit' ? auditLogs : errorLogs}
+                keyExtractor={(item) => String(item.id)}
+                initialNumToRender={8}
+                maxToRenderPerBatch={10}
+                windowSize={5}
+                removeClippedSubviews
+                renderItem={activeTab === 'audit' ? renderAuditItem : renderErrorItem}
+                contentContainerStyle={styles.listContent}
+                showsVerticalScrollIndicator={false}
+                ListEmptyComponent={
+                    <AgroStateView
+                        state="empty"
+                        title="Nenhum log registrado"
+                        description="Nenhum evento encontrado para esta categoria."
+                    />
+                }
+            />
+        </BaseInternalScreen>
     );
 }
 
-const styles = StyleSheet.create({
-    tabBar: {
-        flexDirection: 'row',
-        borderBottomWidth: 1,
-        height: 48,
-    },
-    tab: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        flexDirection: 'row',
-        gap: 8,
-        borderBottomWidth: 2,
-        borderBottomColor: 'transparent',
-    },
-    tabText: {
-        fontSize: 12,
-        fontWeight: 'bold',
-        letterSpacing: 1,
-    },
-    center: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    listContent: {
-        padding: 16,
-        paddingBottom: 100,
-    },
-    logCard: {
-        padding: 16,
-        borderRadius: 16,
-        marginBottom: 12,
-        borderWidth: 1,
-        elevation: 1,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 4,
-    },
-    logHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 8,
-    },
-    badge: {
-        paddingHorizontal: 8,
-        paddingVertical: 4,
-        borderRadius: 8,
-    },
-    badgeText: {
-        fontSize: 9,
-        fontWeight: '900',
-        letterSpacing: 0.5,
-    },
-    logTime: {
-        fontSize: 10,
-        fontWeight: '600',
-    },
-    logText: {
-        fontSize: 13,
-        fontWeight: '600',
-        marginBottom: 4,
-    },
-    logErrorText: {
-        fontSize: 12,
-        fontWeight: 'bold',
-        marginVertical: 4,
-    },
-    bold: {
-        fontWeight: 'bold',
-    },
-    logDetails: {
-        fontSize: 12,
-        fontWeight: '500',
-        marginTop: 4,
-    },
-    logUser: {
-        fontSize: 9,
-        fontWeight: '600',
-        marginTop: 8,
-    },
-    empty: {
-        textAlign: 'center',
-        marginTop: 60,
-        fontSize: 13,
-        fontWeight: 'bold',
-    },
-    fab: {
-        position: 'absolute',
-        bottom: 24,
-        right: 24,
-        width: 56,
-        height: 56,
-        borderRadius: 28,
-        justifyContent: 'center',
-        alignItems: 'center',
-        elevation: 6,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.2,
-        shadowRadius: 5,
-    }
-});
+const createStyles = (colors) =>
+    StyleSheet.create({
+        exportBtn: {
+            width: 38,
+            height: 38,
+            borderRadius: 19,
+            backgroundColor: 'rgba(255,255,255,0.16)',
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        tabs: { flexDirection: 'row', gap: 10 },
+        tabPill: {
+            flex: 1,
+            minHeight: 42,
+            borderRadius: AGRO_RADIUS.pill,
+            backgroundColor: colors.surface,
+            borderWidth: 1,
+            borderColor: colors.border,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+        },
+        tabPillActive: {
+            backgroundColor: colors.primary,
+            borderColor: colors.primary,
+        },
+        tabText: { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
+        tabTextActive: { color: colors.textOnPrimary || '#FFFFFF', fontWeight: '800' },
+        listContent: { paddingBottom: 32, gap: 12 },
+        logCard: { gap: 6 },
+        logHeader: {
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+        },
+        badge: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: AGRO_RADIUS.pill },
+        badgeText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
+        logTime: { fontSize: 11, fontWeight: '600', color: colors.textMuted },
+        logText: { fontSize: 13, fontWeight: '600', color: colors.textPrimary },
+        bold: { fontWeight: '800' },
+        logDetails: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
+        logErrorText: { fontSize: 12, fontWeight: '700', color: colors.danger },
+        logStack: { fontSize: 10, color: colors.textMuted, fontFamily: 'monospace' },
+        logUser: { fontSize: 10, fontWeight: '600', color: colors.textMuted },
+    });
