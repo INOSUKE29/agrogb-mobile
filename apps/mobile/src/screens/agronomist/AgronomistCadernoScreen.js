@@ -3,10 +3,8 @@ import {
     View,
     Text,
     StyleSheet,
-    SafeAreaView,
     TouchableOpacity,
     ScrollView,
-    Platform,
     ActivityIndicator,
     RefreshControl,
     Modal,
@@ -23,6 +21,7 @@ import { getSupabase } from '../../services/supabase';
 import { NotificationService } from '../../services/notificationService';
 import { useTheme } from '../../theme/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
+import { AgroHeader, AgroAddButton } from '../../design-system';
 
 const FILTERS = ['TODOS', 'APLICAÇÃO', 'COLHEITA', 'PLANTIO', 'ANOTAÇÃO'];
 const QUICK_TAGS = ['Deficiência', 'Praga', 'Doença', 'Estresse hídrico', 'Rotina', 'Maturação'];
@@ -240,7 +239,7 @@ export default function AgronomistCadernoScreen({ route, navigation }) {
                 // Offline ou tabela ainda não migrada no Supabase
             }
 
-            // 5. Colheitas e plantios locais (apenas quantidades — zero R$)
+            // 5. Colheitas e plantios locais (apenas quantidades — sem valores financeiros)
             try {
                 const resCol = await executeQuery(
                     `SELECT uuid, cultura, produto, quantidade, data, observacao FROM colheitas WHERE (is_deleted = 0 OR is_deleted IS NULL) ORDER BY data DESC LIMIT 20`
@@ -437,26 +436,25 @@ export default function AgronomistCadernoScreen({ route, navigation }) {
     };
 
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: THEME.bg }]}>
-            <View style={[styles.header, { backgroundColor: THEME.surface, borderColor: THEME.border }]}>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.backBtn, { backgroundColor: THEME.muted }]}>
-                    <Ionicons name="arrow-back" size={22} color={THEME.text} />
-                </TouchableOpacity>
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text style={[styles.headerTitle, { color: THEME.text }]}>Caderno de Visita</Text>
-                    <Text style={[styles.headerSub, { color: THEME.textSub }]}>{clientName || 'Fazenda selecionada'}</Text>
-                </View>
-                <TouchableOpacity
-                    style={[styles.addHeaderBtn, { backgroundColor: THEME.primary }]}
+        <View style={[styles.container, { backgroundColor: THEME.bg }]}>
+            <AgroHeader
+                title="Caderno de Campo"
+                subtitle={clientName || 'Registros técnicos e rastreabilidade'}
+                roleLabel="Agrônomo"
+                onBack={() => navigation.goBack()}
+                waveColor={THEME.bg}
+            />
+
+            <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 6 }}>
+                <AgroAddButton
+                    title="Nova Anotação de Campo"
                     onPress={() => setModalVisible(true)}
                     accessibilityLabel="Nova anotação de visita"
-                >
-                    <Ionicons name="add" size={24} color={THEME.onPrimary} />
-                </TouchableOpacity>
+                />
             </View>
 
             {/* FILTROS */}
-            <View style={[styles.filterBar, { backgroundColor: THEME.surface, borderColor: THEME.border }]}>
+            <View style={[styles.filterBar, { backgroundColor: THEME.bg, borderColor: 'transparent' }]}>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterContent}>
                     {FILTERS.map((f) => {
                         const active = filter === f;
@@ -466,7 +464,7 @@ export default function AgronomistCadernoScreen({ route, navigation }) {
                                 onPress={() => setFilter(f)}
                                 style={[
                                     styles.filterChip,
-                                    { borderColor: active ? THEME.primary : THEME.border, backgroundColor: active ? THEME.primary : THEME.muted },
+                                    { borderColor: active ? THEME.primary : THEME.border, backgroundColor: active ? THEME.primary : THEME.surface },
                                 ]}
                             >
                                 <Text style={[styles.filterText, { color: active ? THEME.onPrimary : THEME.textSub }]}>{f}</Text>
@@ -686,7 +684,7 @@ export default function AgronomistCadernoScreen({ route, navigation }) {
                     ) : null}
                 </View>
             </Modal>
-        </SafeAreaView>
+        </View>
     );
 }
 
@@ -696,7 +694,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         paddingHorizontal: 16,
-        paddingTop: Platform.OS === 'android' ? 40 : 14,
+        paddingTop: 14,
         paddingBottom: 14,
         borderBottomWidth: 1,
     },

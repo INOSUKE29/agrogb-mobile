@@ -1,12 +1,25 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TextInput, TouchableOpacity, ScrollView, Platform, Alert } from 'react-native';
+import {
+    View,
+    Text,
+    StyleSheet,
+    TextInput,
+    TouchableOpacity,
+    ScrollView,
+    Alert,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { TechnicalVisitService } from '../../services/TechnicalVisitService';
 import { supabase } from '../../services/supabaseClient';
 import { executeQuery } from '../../database/database';
 import { useAuth } from '../../context/AuthContext';
-import { useAgroColors } from '../../design-system';
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroButton,
+    useAgroColors,
+    AGRO_RADIUS,
+} from '../../design-system';
 
 export default function ScheduleVisitFormScreen({ route, navigation }) {
     const { user } = useAuth();
@@ -58,12 +71,12 @@ export default function ScheduleVisitFormScreen({ route, navigation }) {
             if (list.length === 0) {
                 try {
                     const res = await executeQuery(
-                        'SELECT client_id, name, farm FROM agronomist_clients_cache WHERE agronomist_id = ? ORDER BY name ASC',
+                        'SELECT client_id, name, farm_name FROM agronomist_clients_cache WHERE agronomist_id = ? ORDER BY name ASC',
                         [user.id]
                     );
                     for (let i = 0; i < (res?.rows?.length || 0); i++) {
                         const r = res.rows.item(i);
-                        list.push({ id: r.client_id, name: r.name || 'Produtor', farm: r.farm || 'Propriedade' });
+                        list.push({ id: r.client_id, name: r.name || 'Produtor', farm: r.farm_name || 'Propriedade' });
                     }
                 } catch {
                     // Sem cache local
@@ -103,21 +116,17 @@ export default function ScheduleVisitFormScreen({ route, navigation }) {
     };
 
     return (
-        <SafeAreaView style={styles.container}>
-            <LinearGradient colors={['#15803D', '#166534']} style={styles.header}>
-                <View style={styles.headerRow}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-                        <Ionicons name="arrow-back" size={24} color="#FFF" />
-                    </TouchableOpacity>
-                    <Text style={styles.headerTitle}>Agendar Visita</Text>
-                    <View style={{ width: 40 }} />
-                </View>
-            </LinearGradient>
-
-            <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-                <Text style={styles.sectionTitle}>Produtor / Fazenda</Text>
+        <BaseInternalScreen
+            title="Agendar Visita"
+            subtitle="Nova vistoria técnica em campo"
+            roleLabel="Agrônomo"
+            onBack={() => navigation.goBack()}
+            scrollable
+        >
+            <AgroCard style={styles.card}>
+                <Text style={styles.eyebrow}>PRODUTOR / FAZENDA</Text>
                 {clients.length > 0 && !params.clientId ? (
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
                         {clients.map((cli) => {
                             const active = selectedClient?.id === cli.id;
                             return (
@@ -135,41 +144,44 @@ export default function ScheduleVisitFormScreen({ route, navigation }) {
                     </ScrollView>
                 ) : null}
 
-                <View style={styles.infoCard}>
-                    <Ionicons name="person-circle" size={40} color={AGRO_COLORS.primary} />
-                    <View style={styles.infoTexts}>
-                        <Text style={styles.infoLabel}>Produtor Selecionado</Text>
-                        <Text style={styles.infoValue}>
+                <View style={styles.selectedBox}>
+                    <Ionicons name="person-circle-outline" size={34} color={AGRO_COLORS.primary} />
+                    <View style={styles.selectedTexts}>
+                        <Text style={styles.selectedTitle}>
                             {selectedClient?.name || 'Selecione um produtor vinculado'}
+                        </Text>
+                        <Text style={styles.selectedSub}>
+                            {selectedClient?.farm || 'Propriedade não selecionada'}
                         </Text>
                     </View>
                 </View>
+            </AgroCard>
 
-                <Text style={styles.sectionTitle}>Data e Hora</Text>
+            <AgroCard style={styles.card}>
+                <Text style={styles.eyebrow}>DATA E HORÁRIO *</Text>
                 <View style={styles.row}>
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Data (DD/MM/AAAA)</Text>
                         <View style={styles.inputWrap}>
-                            <Ionicons name="calendar-outline" size={20} color={AGRO_COLORS.textMuted} style={styles.inputIcon} />
+                            <Ionicons name="calendar-outline" size={18} color={AGRO_COLORS.inputPlaceholder} />
                             <TextInput
                                 style={styles.input}
                                 placeholder="Ex: 25/05/2027"
-                                placeholderTextColor={AGRO_COLORS.textMuted}
+                                placeholderTextColor={AGRO_COLORS.inputPlaceholder}
                                 value={date}
                                 onChangeText={setDate}
                                 keyboardType="numbers-and-punctuation"
                             />
                         </View>
                     </View>
-                    <View style={{ width: 15 }} />
                     <View style={styles.inputGroup}>
                         <Text style={styles.label}>Horário</Text>
                         <View style={styles.inputWrap}>
-                            <Ionicons name="time-outline" size={20} color={AGRO_COLORS.textMuted} style={styles.inputIcon} />
+                            <Ionicons name="time-outline" size={18} color={AGRO_COLORS.inputPlaceholder} />
                             <TextInput
                                 style={styles.input}
                                 placeholder="Ex: 14:30"
-                                placeholderTextColor={AGRO_COLORS.textMuted}
+                                placeholderTextColor={AGRO_COLORS.inputPlaceholder}
                                 value={time}
                                 onChangeText={setTime}
                                 keyboardType="numbers-and-punctuation"
@@ -178,55 +190,89 @@ export default function ScheduleVisitFormScreen({ route, navigation }) {
                     </View>
                 </View>
 
-                <Text style={styles.sectionTitle}>Pauta / Observações</Text>
+                <Text style={[styles.eyebrow, { marginTop: 10 }]}>PAUTA / OBSERVAÇÕES</Text>
                 <TextInput
                     style={styles.textArea}
                     placeholder="Ex: Vistoria de floração, checar armadilhas..."
-                    placeholderTextColor={AGRO_COLORS.textMuted}
+                    placeholderTextColor={AGRO_COLORS.inputPlaceholder}
                     value={notes}
                     onChangeText={setNotes}
                     multiline
                     numberOfLines={4}
                     textAlignVertical="top"
                 />
+            </AgroCard>
 
-                <TouchableOpacity
-                    style={[styles.saveBtn, saving && { opacity: 0.7 }]}
-                    onPress={handleSave}
-                    disabled={saving}
-                >
-                    <Ionicons name="checkmark-circle-outline" size={22} color="#FFF" />
-                    <Text style={styles.saveBtnText}>{saving ? 'Agendando...' : 'Confirmar Visita'}</Text>
-                </TouchableOpacity>
-            </ScrollView>
-        </SafeAreaView>
+            <AgroButton
+                title="Confirmar Visita"
+                icon="checkmark-circle-outline"
+                onPress={handleSave}
+                loading={saving}
+            />
+        </BaseInternalScreen>
     );
 }
 
-const createStyles = (AGRO_COLORS) => StyleSheet.create({
-    container: { flex: 1, backgroundColor: AGRO_COLORS.bg },
-    header: { paddingTop: Platform.OS === 'android' ? 42 : 18, paddingBottom: 18, paddingHorizontal: 18 },
-    headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.18)', justifyContent: 'center', alignItems: 'center' },
-    headerTitle: { fontSize: 18, fontWeight: '800', color: '#FFF' },
-    content: { padding: 20, paddingBottom: 48 },
-    sectionTitle: { fontSize: 13, fontWeight: '800', color: AGRO_COLORS.textSecondary, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 18, marginBottom: 10 },
-    chipRow: { marginBottom: 12 },
-    chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: AGRO_COLORS.border, backgroundColor: AGRO_COLORS.surface, marginRight: 8 },
-    chipActive: { backgroundColor: AGRO_COLORS.primary, borderColor: AGRO_COLORS.primary },
-    chipText: { fontSize: 13, fontWeight: '700', color: AGRO_COLORS.textPrimary },
-    chipTextActive: { color: '#FFFFFF' },
-    infoCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: AGRO_COLORS.surface, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: AGRO_COLORS.border, gap: 12 },
-    infoTexts: { flex: 1 },
-    infoLabel: { fontSize: 11, fontWeight: '700', color: AGRO_COLORS.textMuted, textTransform: 'uppercase' },
-    infoValue: { fontSize: 15, fontWeight: '800', color: AGRO_COLORS.textPrimary, marginTop: 2 },
-    row: { flexDirection: 'row' },
-    inputGroup: { flex: 1 },
-    label: { fontSize: 12, fontWeight: '700', color: AGRO_COLORS.textSecondary, marginBottom: 6 },
-    inputWrap: { flexDirection: 'row', alignItems: 'center', backgroundColor: AGRO_COLORS.surface, borderWidth: 1, borderColor: AGRO_COLORS.border, borderRadius: 12, paddingHorizontal: 12 },
-    inputIcon: { marginRight: 8 },
-    input: { flex: 1, height: 46, color: AGRO_COLORS.textPrimary, fontSize: 15 },
-    textArea: { backgroundColor: AGRO_COLORS.surface, borderWidth: 1, borderColor: AGRO_COLORS.border, borderRadius: 14, padding: 14, minHeight: 110, color: AGRO_COLORS.textPrimary, fontSize: 15 },
-    saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: AGRO_COLORS.primary, borderRadius: 14, paddingVertical: 15, marginTop: 24, gap: 8 },
-    saveBtnText: { color: '#FFF', fontSize: 15, fontWeight: '800' },
-});
+const createStyles = (colors) =>
+    StyleSheet.create({
+        card: { gap: 10 },
+        eyebrow: {
+            fontSize: 11,
+            fontWeight: '800',
+            color: colors.textMuted,
+            letterSpacing: 0.7,
+        },
+        chipRow: { gap: 8, paddingVertical: 2 },
+        chip: {
+            paddingHorizontal: 14,
+            paddingVertical: 8,
+            borderRadius: AGRO_RADIUS.pill,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surfaceMuted || colors.background,
+        },
+        chipActive: {
+            backgroundColor: colors.primary,
+            borderColor: colors.primary,
+        },
+        chipText: { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
+        chipTextActive: { color: colors.textOnPrimary || '#FFFFFF' },
+        selectedBox: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 12,
+            backgroundColor: colors.primarySoftBg,
+            borderWidth: 1,
+            borderColor: colors.primarySoftBorder,
+            borderRadius: 14,
+            padding: 12,
+        },
+        selectedTexts: { flex: 1 },
+        selectedTitle: { fontSize: 14, fontWeight: '800', color: colors.textPrimary },
+        selectedSub: { fontSize: 12, fontWeight: '600', color: colors.textSecondary, marginTop: 1 },
+        row: { flexDirection: 'row', gap: 10 },
+        inputGroup: { flex: 1, gap: 6 },
+        label: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
+        inputWrap: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            backgroundColor: colors.inputBg || '#FFFFFF',
+            borderWidth: 1,
+            borderColor: colors.borderInput || colors.border,
+            borderRadius: AGRO_RADIUS.input,
+            paddingHorizontal: 12,
+            minHeight: 48,
+        },
+        input: { flex: 1, fontSize: 15, color: colors.inputText || '#0F172A' },
+        textArea: {
+            backgroundColor: colors.inputBg || '#FFFFFF',
+            borderWidth: 1,
+            borderColor: colors.borderInput || colors.border,
+            borderRadius: AGRO_RADIUS.input,
+            padding: 14,
+            minHeight: 108,
+            color: colors.inputText || '#0F172A',
+            fontSize: 15,
+        },
+    });

@@ -1,32 +1,27 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { View, Text, StyleSheet, FlatList } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useTheme } from '../../theme/ThemeContext';
 import { executeQuery } from '../../database/database';
-import AgroStateOverlay from '../../components/common/AgroStateOverlay';
+import {
+    BaseInternalScreen,
+    AgroAddButton,
+    AgroStateView,
+    useAgroColors,
+    AGRO_RADIUS,
+} from '../../design-system';
 
 export default function ReceitasScreen({ navigation }) {
-    const { theme } = useTheme();
-    const activeColors = theme?.colors || {};
-    const isDark = theme?.theme_mode === 'dark';
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
 
     const [loading, setLoading] = useState(true);
     const [receitas, setReceitas] = useState([]);
 
-    useEffect(() => {
-        const unsubscribe = navigation.addListener('focus', () => {
-            loadReceitas();
-        });
-        loadReceitas();
-        return unsubscribe;
-    }, [navigation]);
-
-    const loadReceitas = async () => {
+    const loadReceitas = useCallback(async () => {
         setLoading(true);
         try {
             const query = `
-                SELECT 
+                SELECT
                     r.uuid, r.title, r.scheduled_date, r.status, r.application_type,
                     c.nome as cliente_nome, f.nome as farm_nome
                 FROM recommendations r
@@ -46,29 +41,44 @@ export default function ReceitasScreen({ navigation }) {
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
-    const getStatusColor = (status) => {
-        switch(status) {
-            case 'PENDING': return { bg: 'rgba(234, 179, 8, 0.2)', text: '#EAB308', label: 'Pendente' };
-            case 'COMPLETED': return { bg: 'rgba(16, 185, 129, 0.2)', text: '#10B981', label: 'Aplicado' };
-            case 'CANCELLED': return { bg: 'rgba(239, 68, 68, 0.2)', text: '#EF4444', label: 'Cancelado' };
-            default: return { bg: 'rgba(156, 163, 175, 0.2)', text: '#9CA3AF', label: status };
+    useEffect(() => {
+        const unsubscribe = navigation.addListener('focus', loadReceitas);
+        loadReceitas();
+        return unsubscribe;
+    }, [navigation, loadReceitas]);
+
+    const getStatusStyle = (status) => {
+        switch (status) {
+            case 'PENDING':
+                return { bg: AGRO_COLORS.amberSoft, text: AGRO_COLORS.amberDark, label: 'Pendente' };
+            case 'COMPLETED':
+            case 'APPLIED':
+                return { bg: AGRO_COLORS.primarySoftBg, text: AGRO_COLORS.primary, label: 'Aplicado' };
+            case 'CANCELLED':
+                return { bg: AGRO_COLORS.dangerBg, text: AGRO_COLORS.danger, label: 'Cancelado' };
+            default:
+                return { bg: AGRO_COLORS.surfaceMuted, text: AGRO_COLORS.textSecondary, label: status || 'Rascunho' };
         }
     };
 
     const renderItem = ({ item }) => {
-        const st = getStatusColor(item.status);
+        const st = getStatusStyle(item.status);
+        const dateLabel = item.scheduled_date
+            ? new Date(item.scheduled_date).toLocaleDateString('pt-BR')
+            : 'Sem data';
+
         return (
-            <View style={[styles.card, { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF', borderColor: isDark ? 'rgba(255,255,255,0.1)' : '#E5E7EB' }]}>
+            <View style={styles.card}>
                 <View style={styles.cardHeader}>
                     <View style={styles.iconContainer}>
-                        <Ionicons name="document-text-outline" size={24} color="#10B981" />
+                        <Ionicons name="document-text-outline" size={22} color={AGRO_COLORS.primary} />
                     </View>
-                    <View style={{ flex: 1 }}>
-                        <Text style={[styles.fieldTitle, { color: activeColors.text || '#1F2937' }]}>{item.title}</Text>
-                        <Text style={[styles.farmName, { color: activeColors.textSub || '#6B7280' }]}>
-                            {item.cliente_nome} • {item.farm_nome}
+                    <View style={styles.titleBlock}>
+                        <Text style={styles.fieldTitle}>{item.title}</Text>
+                        <Text style={styles.farmName}>
+                            {item.cliente_nome || 'Produtor'} • {item.farm_nome || 'Fazenda'}
                         </Text>
                     </View>
                     <View style={[styles.statusBadge, { backgroundColor: st.bg }]}>
@@ -78,16 +88,12 @@ export default function ReceitasScreen({ navigation }) {
 
                 <View style={styles.cardFooter}>
                     <View style={styles.infoBadge}>
-                        <Ionicons name="calendar-outline" size={14} color={activeColors.textSub || '#6B7280'} />
-                        <Text style={[styles.infoText, { color: activeColors.textSub || '#6B7280' }]}>
-                            Data: {new Date(item.scheduled_date).toLocaleDateString('pt-BR')}
-                        </Text>
+                        <Ionicons name="calendar-outline" size={14} color={AGRO_COLORS.textSecondary} />
+                        <Text style={styles.infoText}>{dateLabel}</Text>
                     </View>
                     <View style={styles.infoBadge}>
-                        <Ionicons name="flask-outline" size={14} color={activeColors.textSub || '#6B7280'} />
-                        <Text style={[styles.infoText, { color: activeColors.textSub || '#6B7280' }]}>
-                            {item.application_type}
-                        </Text>
+                        <Ionicons name="flask-outline" size={14} color={AGRO_COLORS.textSecondary} />
+                        <Text style={styles.infoText}>{item.application_type || 'Técnica'}</Text>
                     </View>
                 </View>
             </View>
@@ -95,69 +101,88 @@ export default function ReceitasScreen({ navigation }) {
     };
 
     return (
-        <View style={[styles.container, { backgroundColor: activeColors.bg || '#F3F4F6' }]}>
-            <LinearGradient colors={['#06111C', '#0A1522']} style={styles.header}>
-                <View style={styles.headerTop}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-                        <Ionicons name="arrow-back" size={24} color="#FFF" />
-                    </TouchableOpacity>
-                    <Text style={styles.headerTitle}>RECEITAS (PRESCRIÇÕES)</Text>
-                </View>
-            </LinearGradient>
-
-            {loading ? (
-                <View style={styles.center}>
-                    <ActivityIndicator size="large" color="#10B981" />
-                </View>
-            ) : (
-                <FlatList
-                    data={receitas}
-                    renderItem={renderItem}
-                    keyExtractor={item => item.uuid}
-                    contentContainerStyle={receitas.length === 0 ? { flex: 1 } : styles.list}
-                    ListEmptyComponent={
-                        <AgroStateOverlay 
-                            state="empty" 
-                            message="Nenhuma receita agronômica emitida ainda."
-                            icon="document-text-outline"
-                        />
-                    }
-                />
-            )}
-
-            <TouchableOpacity 
-                style={[styles.fab, { backgroundColor: '#10B981' }]} 
+        <BaseInternalScreen
+            title="Receitas"
+            subtitle="Prescrições agronômicas locais"
+            roleLabel="Agrônomo"
+            onBack={() => navigation.goBack()}
+            scrollable={false}
+            state={loading ? 'loading' : 'success'}
+        >
+            <AgroAddButton
+                title="Nova receita agronômica"
                 onPress={() => navigation.navigate('NovaReceita')}
-            >
-                <Ionicons name="add" size={32} color="#FFF" />
-            </TouchableOpacity>
-        </View>
+            />
+
+            <FlatList
+                data={receitas}
+                renderItem={renderItem}
+                keyExtractor={(item) => item.uuid}
+                contentContainerStyle={styles.list}
+                showsVerticalScrollIndicator={false}
+                ListEmptyComponent={
+                    <AgroStateView
+                        state="empty"
+                        title="Nenhuma receita emitida"
+                        description="Toque em nova receita agronômica para cadastrar uma prescrição offline."
+                        actionLabel="Nova receita"
+                        onAction={() => navigation.navigate('NovaReceita')}
+                    />
+                }
+            />
+        </BaseInternalScreen>
     );
 }
 
-const styles = StyleSheet.create({
-    container: { flex: 1 },
-    header: { paddingBottom: 20, paddingTop: 50, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)' },
-    headerTop: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20 },
-    backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
-    headerTitle: { color: '#FFF', fontSize: 18, fontWeight: '900', marginLeft: 15, letterSpacing: 1 },
-    list: { padding: 15, paddingBottom: 100 },
-    card: { 
-        borderRadius: 16, 
-        padding: 16, 
-        marginBottom: 15, 
-        borderWidth: 1,
-        shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 4
-    },
-    cardHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 15 },
-    iconContainer: { width: 48, height: 48, borderRadius: 12, backgroundColor: 'rgba(16, 185, 129, 0.1)', alignItems: 'center', justifyContent: 'center', marginRight: 15 },
-    fieldTitle: { fontSize: 16, fontWeight: 'bold', marginBottom: 4 },
-    farmName: { fontSize: 13, fontWeight: '600' },
-    statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: 'transparent' },
-    statusText: { fontSize: 10, fontWeight: '900', textTransform: 'uppercase' },
-    cardFooter: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: 'rgba(156, 163, 175, 0.2)', paddingTop: 15, gap: 15 },
-    infoBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(156, 163, 175, 0.1)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
-    infoText: { fontSize: 12, fontWeight: 'bold' },
-    center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    fab: { position: 'absolute', bottom: 30, right: 30, width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 10, elevation: 8 }
-});
+const createStyles = (colors) =>
+    StyleSheet.create({
+        list: { paddingBottom: 32, gap: 12 },
+        card: {
+            backgroundColor: colors.surface,
+            borderRadius: AGRO_RADIUS.card,
+            borderWidth: 1,
+            borderColor: colors.border,
+            padding: 16,
+            gap: 12,
+        },
+        cardHeader: {
+            flexDirection: 'row',
+            alignItems: 'flex-start',
+            gap: 12,
+        },
+        iconContainer: {
+            width: 44,
+            height: 44,
+            borderRadius: 12,
+            backgroundColor: colors.primarySoftBg,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        titleBlock: { flex: 1 },
+        fieldTitle: { fontSize: 15, fontWeight: '800', color: colors.textPrimary, marginBottom: 2 },
+        farmName: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
+        statusBadge: {
+            paddingHorizontal: 10,
+            paddingVertical: 4,
+            borderRadius: AGRO_RADIUS.pill,
+        },
+        statusText: { fontSize: 11, fontWeight: '800' },
+        cardFooter: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            borderTopWidth: 1,
+            borderTopColor: colors.border,
+            paddingTop: 10,
+            gap: 12,
+        },
+        infoBadge: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            backgroundColor: colors.surfaceMuted || colors.background,
+            paddingHorizontal: 10,
+            paddingVertical: 5,
+            borderRadius: 8,
+        },
+        infoText: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
+    });

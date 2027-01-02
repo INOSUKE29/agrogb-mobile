@@ -20,7 +20,8 @@ export function AgroAddButton({
     style,
     testID = 'agro-add-button',
 }) {
-    const { colors } = useTheme();
+    const { colors, theme } = useTheme();
+    const safeColors = colors || theme?.colors || {};
     const displayLabel = title || label || '';
     const isIconOnly = compact || !displayLabel;
 
@@ -36,8 +37,8 @@ export function AgroAddButton({
                 styles.base,
                 isIconOnly ? styles.compact : styles.labeled,
                 {
-                    backgroundColor: colors.mintSoft || colors.trustBg,
-                    borderColor: colors.mintBorder || colors.trustBorder,
+                    backgroundColor: safeColors.mintSoft || safeColors.trustBg || '#ECFDF5',
+                    borderColor: safeColors.mintBorder || safeColors.trustBorder || '#A7F3D0',
                 },
                 disabled && styles.disabled,
                 style,
@@ -46,12 +47,12 @@ export function AgroAddButton({
             <Ionicons
                 name="add"
                 size={isIconOnly ? 24 : 20}
-                color={colors.primary}
+                color={safeColors.primary || '#15803D'}
             />
             {!isIconOnly ? (
                 <Text
                     numberOfLines={1}
-                    style={[styles.label, { color: colors.primary }]}
+                    style={[styles.label, { color: safeColors.primary || '#15803D' }]}
                 >
                     {displayLabel}
                 </Text>
