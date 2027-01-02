@@ -1,67 +1,72 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useTheme } from '../../theme/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../services/supabaseClient';
 import { executeQuery } from '../../database/database';
 import { formatPlantCount } from '../../utils/plantCount';
-import AgroStateOverlay from '../../components/common/AgroStateOverlay';
+import {
+    BaseInternalScreen,
+    AgroStateView,
+    useAgroColors,
+    AGRO_RADIUS,
+} from '../../design-system';
 
 export default function TalhoesAgronomoScreen({ navigation, route }) {
-    const { theme } = useTheme();
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
     const { user } = useAuth();
     const filterClientId = route?.params?.clientId || null;
-    const activeColors = theme?.colors || {};
-    const isDark = theme?.theme_mode === 'dark';
 
     const [loading, setLoading] = useState(true);
     const [talhoes, setTalhoes] = useState([]);
     const [hasLinkedClients, setHasLinkedClients] = useState(true);
 
-    const getLinkedClientIds = useCallback(async (agronomistId) => {
-        if (!agronomistId) return [];
-        const ids = new Set();
+    const getLinkedClientIds = useCallback(
+        async (agronomistId) => {
+            if (!agronomistId) return [];
+            const ids = new Set();
 
-        if (supabase) {
-            try {
-                const { data, error } = await supabase
-                    .from('agronomist_client_links')
-                    .select('client_id, status')
-                    .eq('agronomist_id', agronomistId);
-                if (!error && Array.isArray(data)) {
-                    data.forEach((row) => {
-                        if (String(row?.status || '').toUpperCase() === 'ACTIVE' && row?.client_id) {
-                            ids.add(String(row.client_id));
-                        }
-                    });
+            if (supabase) {
+                try {
+                    const { data, error } = await supabase
+                        .from('agronomist_client_links')
+                        .select('client_id, status')
+                        .eq('agronomist_id', agronomistId);
+                    if (!error && Array.isArray(data)) {
+                        data.forEach((row) => {
+                            if (String(row?.status || '').toUpperCase() === 'ACTIVE' && row?.client_id) {
+                                ids.add(String(row.client_id));
+                            }
+                        });
+                    }
+                } catch {
+                    // Usa fallback local abaixo
                 }
-            } catch {
-                // Usa fallback local abaixo
             }
-        }
 
-        if (ids.size === 0) {
-            try {
-                const localLinks = await executeQuery(
-                    `SELECT client_id FROM agronomist_client_links WHERE agronomist_id = ? AND UPPER(COALESCE(status, '')) = 'ACTIVE'`,
-                    [agronomistId]
-                );
-                for (let i = 0; i < (localLinks?.rows?.length || 0); i++) {
-                    const cid = localLinks.rows.item(i)?.client_id;
-                    if (cid) ids.add(String(cid));
+            if (ids.size === 0) {
+                try {
+                    const localLinks = await executeQuery(
+                        `SELECT client_id FROM agronomist_client_links WHERE agronomist_id = ? AND UPPER(COALESCE(status, '')) = 'ACTIVE'`,
+                        [agronomistId]
+                    );
+                    for (let i = 0; i < (localLinks?.rows?.length || 0); i++) {
+                        const cid = localLinks.rows.item(i)?.client_id;
+                        if (cid) ids.add(String(cid));
+                    }
+                } catch {
+                    // Sem vínculos locais
                 }
-            } catch {
-                // Sem vínculos locais
             }
-        }
 
-        if (filterClientId) {
-            return ids.has(String(filterClientId)) ? [String(filterClientId)] : [];
-        }
-        return Array.from(ids);
-    }, [filterClientId]);
+            if (filterClientId) {
+                return ids.has(String(filterClientId)) ? [String(filterClientId)] : [];
+            }
+            return Array.from(ids);
+        },
+        [filterClientId]
+    );
 
     const loadLinkedTalhoes = useCallback(async () => {
         setLoading(true);
@@ -155,106 +160,142 @@ export default function TalhoesAgronomoScreen({ navigation, route }) {
         return unsubscribe;
     }, [navigation, loadLinkedTalhoes]);
 
+    const totalHa = useMemo(
+        () => talhoes.reduce((sum, t) => sum + (Number(t?.area) || 0), 0),
+        [talhoes]
+    );
+
     const renderItem = ({ item }) => (
-        <View style={[styles.card, { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#FFFFFF', borderColor: isDark ? 'rgba(255,255,255,0.1)' : '#E5E7EB' }]}>
-            <View style={styles.cardHeader}>
-                <View style={styles.iconContainer}>
-                    <Ionicons name="map-outline" size={24} color="#10B981" />
-                </View>
-                <View style={{ flex: 1 }}>
-                    <Text style={[styles.fieldTitle, { color: activeColors.text || '#1F2937' }]}>{item.field_nome}</Text>
-                    <Text style={[styles.farmName, { color: activeColors.textSub || '#6B7280' }]}>
-                        <Ionicons name="home-outline" size={12} /> {item.farm_nome || 'Fazenda Vinculada'}
+        <TouchableOpacity
+            style={styles.card}
+            activeOpacity={0.8}
+            onPress={() =>
+                navigation.navigate('Diagnosticos', {
+                    fieldId: item.field_uuid,
+                    fieldName: item.field_nome,
+                })
+            }
+        >
+            <View style={styles.cardTop}>
+                <View style={styles.cardTitleWrap}>
+                    <Text style={styles.fieldTitle}>{item.field_nome}</Text>
+                    <Text style={styles.farmName}>
+                        {item.farm_nome || 'Fazenda Vinculada'} • {item.area ? `${Number(item.area).toLocaleString('pt-BR')} ha` : 'Área não informada'}
                     </Text>
                 </View>
-                <TouchableOpacity
-                    style={styles.actionBtn}
-                    onPress={() => navigation.navigate('Diagnosticos', { fieldId: item.field_uuid, fieldName: item.field_nome })}
-                >
-                    <Ionicons name="medkit-outline" size={18} color="#10B981" />
-                </TouchableOpacity>
+                <View style={styles.areaBadge}>
+                    <Text style={styles.areaBadgeText}>Assistido</Text>
+                </View>
             </View>
 
             <View style={styles.cardFooter}>
-                <View style={styles.infoBadge}>
-                    <Ionicons name="expand-outline" size={14} color={activeColors.textSub || '#6B7280'} />
-                    <Text style={[styles.infoText, { color: activeColors.textSub || '#6B7280' }]}>
-                        {item.area ? `${item.area} ha` : 'Área não informada'}
-                    </Text>
+                <View style={styles.infoRow}>
+                    <Ionicons name="leaf-outline" size={14} color={AGRO_COLORS.primary} />
+                    <Text style={styles.infoText}>{formatPlantCount(item.plant_count)}</Text>
                 </View>
-                <View style={styles.infoBadge}>
-                    <Ionicons name="leaf-outline" size={14} color={activeColors.textSub || '#6B7280'} />
-                    <Text style={[styles.infoText, { color: activeColors.textSub || '#6B7280' }]}>
-                        {formatPlantCount(item.plant_count)}
-                    </Text>
-                </View>
+                <Ionicons name="chevron-forward" size={18} color={AGRO_COLORS.textMuted} />
             </View>
-        </View>
+        </TouchableOpacity>
     );
 
     return (
-        <View style={[styles.container, { backgroundColor: activeColors.bg || '#F3F4F6' }]}>
-            <LinearGradient colors={['#06111C', '#0A1522']} style={styles.header}>
-                <View style={styles.headerTop}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-                        <Ionicons name="arrow-back" size={24} color="#FFF" />
-                    </TouchableOpacity>
-                    <Text style={styles.headerTitle}>Talhões</Text>
-                </View>
-            </LinearGradient>
+        <BaseInternalScreen
+            title="Talhões"
+            subtitle={`${totalHa.toFixed(1)} ha • ${talhoes.length} talhões assistidos`}
+            roleLabel="Agrônomo"
+            onBack={() => navigation.goBack()}
+            scrollable={false}
+            state={loading ? 'loading' : 'success'}
+        >
+            <Text style={styles.sectionTitle}>Talhões</Text>
 
-            {loading ? (
-                <View style={styles.center}>
-                    <ActivityIndicator size="large" color="#10B981" />
-                </View>
-            ) : (
-                <FlatList
-                    data={talhoes}
-                    renderItem={renderItem}
-                    keyExtractor={(item) => item.field_uuid}
-                    contentContainerStyle={talhoes.length === 0 ? { flex: 1 } : styles.list}
-                    ListEmptyComponent={
-                        <AgroStateOverlay
-                            state="empty"
-                            message={
-                                hasLinkedClients
-                                    ? 'Nenhum talhão cadastrado para os clientes vinculados.'
-                                    : 'Nenhum cliente vinculado ainda. Vincule um produtor para ver os talhões.'
-                            }
-                            icon="map-outline"
-                        />
-                    }
-                />
-            )}
-        </View>
+            <FlatList
+                data={talhoes}
+                renderItem={renderItem}
+                keyExtractor={(item) => item.field_uuid}
+                contentContainerStyle={styles.list}
+                showsVerticalScrollIndicator={false}
+                ListEmptyComponent={
+                    <AgroStateView
+                        state="empty"
+                        title="Nenhum talhão encontrado"
+                        description={
+                            hasLinkedClients
+                                ? 'Nenhum talhão cadastrado para os clientes vinculados.'
+                                : 'Nenhum cliente vinculado ainda. Vincule um produtor para ver os talhões.'
+                        }
+                    />
+                }
+            />
+        </BaseInternalScreen>
     );
 }
 
-const styles = StyleSheet.create({
-    container: { flex: 1 },
-    header: { paddingBottom: 20, paddingTop: 50, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)' },
-    headerTop: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20 },
-    backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
-    headerTitle: { color: '#FFF', fontSize: 18, fontWeight: '900', marginLeft: 15, letterSpacing: 0.5 },
-    list: { padding: 15, paddingBottom: 100 },
-    card: {
-        borderRadius: 16,
-        padding: 16,
-        marginBottom: 15,
-        borderWidth: 1,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 10,
-        elevation: 4,
-    },
-    cardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 15 },
-    iconContainer: { width: 48, height: 48, borderRadius: 12, backgroundColor: 'rgba(16, 185, 129, 0.1)', alignItems: 'center', justifyContent: 'center', marginRight: 15 },
-    fieldTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: 4 },
-    farmName: { fontSize: 13, fontWeight: '600' },
-    actionBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(16, 185, 129, 0.1)', alignItems: 'center', justifyContent: 'center' },
-    cardFooter: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: 'rgba(156, 163, 175, 0.2)', paddingTop: 15, gap: 15 },
-    infoBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(156, 163, 175, 0.1)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
-    infoText: { fontSize: 12, fontWeight: 'bold' },
-    center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-});
+const createStyles = (colors) =>
+    StyleSheet.create({
+        sectionTitle: {
+            fontSize: 11,
+            fontWeight: '800',
+            color: colors.textMuted,
+            textTransform: 'uppercase',
+            letterSpacing: 0.8,
+        },
+        list: {
+            paddingBottom: 32,
+            gap: 12,
+        },
+        card: {
+            backgroundColor: colors.surface,
+            borderRadius: AGRO_RADIUS.card,
+            borderWidth: 1,
+            borderColor: colors.border,
+            padding: 16,
+            gap: 12,
+        },
+        cardTop: {
+            flexDirection: 'row',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: 10,
+        },
+        cardTitleWrap: { flex: 1, gap: 3 },
+        fieldTitle: {
+            fontSize: 16,
+            fontWeight: '800',
+            color: colors.textPrimary,
+        },
+        farmName: {
+            fontSize: 13,
+            fontWeight: '600',
+            color: colors.textSecondary,
+        },
+        areaBadge: {
+            backgroundColor: colors.primarySoftBg,
+            paddingHorizontal: 10,
+            paddingVertical: 4,
+            borderRadius: AGRO_RADIUS.pill,
+        },
+        areaBadgeText: {
+            fontSize: 11,
+            fontWeight: '800',
+            color: colors.primary,
+        },
+        cardFooter: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            borderTopWidth: 1,
+            borderTopColor: colors.border,
+            paddingTop: 10,
+        },
+        infoRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+        },
+        infoText: {
+            fontSize: 12,
+            fontWeight: '700',
+            color: colors.textSecondary,
+        },
+    });

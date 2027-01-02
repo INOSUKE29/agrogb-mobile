@@ -1,204 +1,314 @@
-import React, { useState, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Dimensions, StatusBar as RNStatusBar, InteractionManager } from 'react-native';
+import React, { useState, useCallback, useMemo } from 'react';
+import {
+    View,
+    Text,
+    TouchableOpacity,
+    StyleSheet,
+    ScrollView,
+    Dimensions,
+    StatusBar as RNStatusBar,
+    InteractionManager,
+} from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Path } from 'react-native-svg';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import WeatherWidget from '../components/WeatherWidget';
 import { getDashboardAgronomoStats } from '../database/database';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
 import SidebarAgronomo from '../components/SidebarAgronomo';
 import { useTheme } from '../theme/ThemeContext';
-import { useAgroColors } from '../design-system';
-import { useDashboardData } from '../hooks/useDashboardData';
+import { useAgroColors, AGRO_GRADIENTS, AGRO_RADIUS, AgroCard } from '../design-system';
 import { useAuth } from '../context/AuthContext';
 import { SyncWorker } from '../services/SyncWorker';
 
-const { width } = Dimensions.get('window');
+const APP_VERSION = `v${require('../../app.json')?.expo?.version || '1.2.1'}`;
 
 const AGRONOMO_ATALHOS = [
-    { id: "clientes", label: "Clientes", icon: "people-outline", screen: "AgronomistClients", color: "#3B82F6" },
-    { id: "visitas", label: "Visitas", icon: "calendar-outline", screen: "Visitas", color: "#F59E0B" },
-    { id: "caderno", label: "Caderno", icon: "book-outline", screen: "AgronomistCaderno", color: "#10B981" },
-    { id: "talhoes", label: "Talhões", icon: "map-outline", screen: "TalhoesAgronomo", color: "#0D9488" },
-    { id: "monitoramento", label: "Monitoramento", icon: "camera-outline", screen: "Monitoramento", color: "#EC4899" },
-    { id: "diagnostico", label: "Diagnóstico", icon: "medkit-outline", screen: "Diagnosticos", color: "#D97706" },
-    { id: "prescricoes", label: "Prescrições", icon: "receipt-outline", screen: "AgronomistRecommendations", color: "#059669" },
-    { id: "biblioteca", label: "Biblioteca", icon: "library-outline", screen: "BibliotecaGlobal", color: "#6366F1" },
-    { id: "indicadores", label: "Indicadores", icon: "stats-chart-outline", screen: "ConsultorDashboard", color: "#0284C7" }
+    { id: 'clientes', label: 'Clientes', icon: 'people-outline', screen: 'AgronomistClients', colorKey: 'info' },
+    { id: 'visitas', label: 'Visitas', icon: 'calendar-outline', screen: 'Visitas', colorKey: 'warning' },
+    { id: 'caderno', label: 'Caderno', icon: 'book-outline', screen: 'AgronomistCaderno', colorKey: 'primary' },
+    { id: 'talhoes', label: 'Talhões', icon: 'map-outline', screen: 'TalhoesAgronomo', colorKey: 'primary' },
+    { id: 'monitoramento', label: 'Monitoramento', icon: 'camera-outline', screen: 'Monitoramento', colorKey: 'info' },
+    { id: 'diagnostico', label: 'Diagnóstico', icon: 'medkit-outline', screen: 'Diagnosticos', colorKey: 'warning' },
+    { id: 'prescricoes', label: 'Prescrições', icon: 'receipt-outline', screen: 'AgronomistRecommendations', colorKey: 'primary' },
+    { id: 'biblioteca', label: 'Biblioteca', icon: 'library-outline', screen: 'BibliotecaGlobal', colorKey: 'info' },
+    { id: 'indicadores', label: 'Indicadores', icon: 'stats-chart-outline', screen: 'ConsultorDashboard', colorKey: 'primary' },
 ];
 
 export default function HomeAgronomoScreen({ navigation }) {
-    const { theme } = useTheme();
+    const insets = useSafeAreaInsets();
+    const { isDark } = useTheme();
     const AGRO_COLORS = useAgroColors();
-    const { user, role } = useAuth();
-    const { data: dashboardData } = useDashboardData();
-    const THEME = {
-        bg: AGRO_COLORS.bg,
-        headerBg: theme?.colors?.headerBg ?? ['#15803D', '#166534'],
-        cardBg: AGRO_COLORS.surface,
-        textMain: AGRO_COLORS.textPrimary,
-        textSub: AGRO_COLORS.textSecondary,
-        border: AGRO_COLORS.border,
-        surfaceMuted: AGRO_COLORS.surfaceMuted,
-        primary: AGRO_COLORS.primary,
-    };
+    const { user } = useAuth();
+    const styles = useMemo(() => createStyles(AGRO_COLORS, isDark), [AGRO_COLORS, isDark]);
 
     const [stats, setStats] = useState({
         clientesCount: 0,
         recomendacoesPendentes: 0,
         atendimentosHoje: 0,
         pendentes: 0,
-        alertasPendentes: 0
+        alertasPendentes: 0,
     });
     const [drawerVisible, setDrawerVisible] = useState(false);
-    const [isReady, setIsReady] = useState(false); 
+    const [isReady, setIsReady] = useState(false);
 
-    const loadStats = async () => {
+    const loadStats = useCallback(async () => {
         const data = await getDashboardAgronomoStats(user?.id || null);
-        setStats(data);
-    };
+        if (data) setStats(data);
+    }, [user?.id]);
 
-    useFocusEffect(useCallback(() => {
-        const task = InteractionManager.runAfterInteractions(() => {
-            setIsReady(true);
-            setTimeout(() => {
-                loadStats();
-                // Motor offline-first respeitando sigilo financeiro (sem acesso direto ao Supabase)
-                SyncWorker?.run?.().catch((err) => {
-                    console.warn('[HomeAgronomoScreen] Falha ao acionar SyncWorker:', err?.message || err);
-                });
-            }, 50);
-        });
-        return () => task.cancel();
-    }, []));
+    useFocusEffect(
+        useCallback(() => {
+            const task = InteractionManager.runAfterInteractions(() => {
+                setIsReady(true);
+                setTimeout(() => {
+                    loadStats();
+                    SyncWorker?.run?.().catch((err) => {
+                        console.warn('[HomeAgronomoScreen] Falha ao acionar SyncWorker:', err?.message || err);
+                    });
+                }, 50);
+            });
+            return () => task.cancel();
+        }, [loadStats])
+    );
 
     const screenWidth = Dimensions.get('window').width;
     const numColumns = 3;
-    const cardWidth = (screenWidth - 40 - ((numColumns - 1) * 12)) / numColumns;
+    const cardWidth = Math.floor((screenWidth - 32 - (numColumns - 1) * 10) / numColumns);
+
+    const resolveTileTone = (colorKey) => {
+        if (colorKey === 'info') {
+            return { color: AGRO_COLORS.info || '#0284C7', bg: AGRO_COLORS.infoBg || 'rgba(2,132,199,0.12)' };
+        }
+        if (colorKey === 'warning') {
+            return { color: AGRO_COLORS.amberDark || '#D97706', bg: AGRO_COLORS.amberSoft || 'rgba(217,119,6,0.12)' };
+        }
+        return { color: AGRO_COLORS.primary, bg: AGRO_COLORS.primarySoftBg || 'rgba(21,128,61,0.12)' };
+    };
 
     return (
-        <View style={[styles.container, { backgroundColor: THEME.bg }]}>
-            <RNStatusBar barStyle="light-content" backgroundColor={THEME.headerBg[0]} />
+        <View style={styles.container}>
+            <RNStatusBar barStyle="light-content" backgroundColor={AGRO_COLORS.forestDark} />
 
-            <LinearGradient colors={THEME.headerBg} style={styles.header}>
-                <View style={[styles.headerTop, { alignItems: 'flex-start', flexDirection: 'column', width: '100%' }]}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 15 }}>
-                            <TouchableOpacity onPress={() => setDrawerVisible(true)} style={styles.profileBtn}>
-                                <Ionicons name="menu" size={30} color="#FFF" />
-                            </TouchableOpacity>
-                            <View>
-                                <Text style={styles.salutation}>Olá, {user?.name || 'Consultor'} 👋</Text>
-                                <Text style={styles.subSalutation}>Painel do Consultor</Text>
-                            </View>
+            {/* HERO HEADER VERDE-FLORESTA COM ONDA SVG DUPLA (PADRÃO STITCH) */}
+            <LinearGradient
+                colors={AGRO_GRADIENTS.hero}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 0.85, y: 1 }}
+                style={[styles.header, { paddingTop: Math.max(insets.top, 14) + 10 }]}
+            >
+                <View style={styles.headerRow}>
+                    <TouchableOpacity
+                        onPress={() => setDrawerVisible(true)}
+                        style={styles.iconBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel="Abrir menu lateral do agrônomo"
+                    >
+                        <Ionicons name="menu" size={24} color="#FFFFFF" />
+                    </TouchableOpacity>
+
+                    <View style={styles.titleBlock}>
+                        <Text style={styles.salutation} numberOfLines={1}>
+                            Olá, {user?.name || 'Consultor'}
+                        </Text>
+                        <Text style={styles.subSalutation} numberOfLines={1}>
+                            Painel do Consultor
+                        </Text>
+                    </View>
+
+                    <View style={styles.headerRight}>
+                        <View style={styles.roleBadge}>
+                            <Text style={styles.roleBadgeText}>Agrônomo</Text>
                         </View>
-                        <TouchableOpacity 
-                            onPress={() => navigation.navigate('Pendencias')} 
+                        <TouchableOpacity
+                            onPress={() => navigation.navigate('NotificacoesAlertas')}
                             style={styles.bellBtn}
+                            accessibilityRole="button"
+                            accessibilityLabel="Ver alertas e notificações"
                         >
-                            <Ionicons name={stats.alertasPendentes > 0 ? "notifications" : "notifications-outline"} size={26} color="#FFF" />
-                            {stats.alertasPendentes > 0 && (
+                            <Ionicons
+                                name={stats.alertasPendentes > 0 ? 'notifications' : 'notifications-outline'}
+                                size={22}
+                                color="#FFFFFF"
+                            />
+                            {stats.alertasPendentes > 0 ? (
                                 <View style={styles.bellBadge}>
                                     <Text style={styles.bellBadgeText}>{stats.alertasPendentes}</Text>
                                 </View>
-                            )}
+                            ) : null}
                         </TouchableOpacity>
-                    </View>
-                    <View style={{ marginTop: 10, width: '100%', flexDirection: 'row', alignItems: 'center' }}>
-                        <WeatherWidget compact={true} />
                     </View>
                 </View>
 
+                <View style={styles.weatherWrap}>
+                    <WeatherWidget compact={true} />
+                </View>
+
+                <View pointerEvents="none" style={styles.waveWrap}>
+                    <Svg width="100%" height={26} viewBox="0 0 412 26" preserveAspectRatio="none">
+                        <Path
+                            d="M0,12 C120,28 280,-4 412,14 L412,26 L0,26 Z"
+                            fill="rgba(255,255,255,0.14)"
+                        />
+                        <Path
+                            d="M0,17 C140,2 300,28 412,12 L412,26 L0,26 Z"
+                            fill={AGRO_COLORS.background}
+                        />
+                    </Svg>
+                </View>
             </LinearGradient>
 
             <View style={styles.content}>
                 {isReady ? (
                     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-
-                        <View style={[styles.dashPanel, { backgroundColor: THEME.cardBg, borderColor: THEME.border }]}>
-                            <Text style={[styles.panelTitle, { color: THEME.textSub }]}>ACOMPANHAMENTO TÉCNICO</Text>
-                            
+                        {/* RESUMO RÁPIDO 2x2 (STITCH PAINEL DO AGRÔNOMO — SIGILO FINANCEIRO) */}
+                        <View style={styles.kpiGrid}>
                             <TouchableOpacity
-                                style={[styles.listItem, { backgroundColor: THEME.surfaceMuted }]}
+                                style={styles.kpiCard}
+                                activeOpacity={0.82}
+                                onPress={() => navigation.navigate('AgronomistClients')}
+                            >
+                                <View style={[styles.kpiIconBox, { backgroundColor: AGRO_COLORS.infoBg || 'rgba(2,132,199,0.12)' }]}>
+                                    <Ionicons name="people-outline" size={20} color={AGRO_COLORS.info || '#0284C7'} />
+                                </View>
+                                <Text style={styles.kpiValue}>{stats.clientesCount}</Text>
+                                <Text style={styles.kpiLabel}>Clientes ativos</Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={styles.kpiCard}
+                                activeOpacity={0.82}
+                                onPress={() => navigation.navigate('Visitas')}
+                            >
+                                <View style={[styles.kpiIconBox, { backgroundColor: AGRO_COLORS.amberSoft || 'rgba(217,119,6,0.12)' }]}>
+                                    <Ionicons name="calendar-outline" size={20} color={AGRO_COLORS.amberDark || '#D97706'} />
+                                </View>
+                                <Text style={styles.kpiValue}>{stats.atendimentosHoje}</Text>
+                                <Text style={styles.kpiLabel}>Visitas hoje</Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={styles.kpiCard}
+                                activeOpacity={0.82}
+                                onPress={() => navigation.navigate('AgronomistRecommendations')}
+                            >
+                                <View style={[styles.kpiIconBox, { backgroundColor: AGRO_COLORS.primarySoftBg }]}>
+                                    <Ionicons name="document-text-outline" size={20} color={AGRO_COLORS.primary} />
+                                </View>
+                                <Text style={styles.kpiValue}>{stats.recomendacoesPendentes}</Text>
+                                <Text style={styles.kpiLabel}>Receitas pendentes</Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={styles.kpiCard}
+                                activeOpacity={0.82}
+                                onPress={() => navigation.navigate('NotificacoesAlertas')}
+                            >
+                                <View style={[styles.kpiIconBox, { backgroundColor: AGRO_COLORS.dangerBg || 'rgba(220,38,38,0.12)' }]}>
+                                    <Ionicons name="alert-circle-outline" size={20} color={AGRO_COLORS.danger || '#DC2626'} />
+                                </View>
+                                <Text style={styles.kpiValue}>{stats.alertasPendentes}</Text>
+                                <Text style={styles.kpiLabel}>Alertas abertos</Text>
+                            </TouchableOpacity>
+                        </View>
+
+                        {/* ACOMPANHAMENTO TÉCNICO */}
+                        <AgroCard variant="accent" style={styles.dashPanel}>
+                            <Text style={styles.panelTitle}>ACOMPANHAMENTO TÉCNICO</Text>
+
+                            <TouchableOpacity
+                                style={styles.listItem}
                                 activeOpacity={0.75}
                                 onPress={() => navigation.navigate('AgronomistClients')}
                             >
-                                <View style={[styles.listIcon, { backgroundColor: 'rgba(59,130,246,0.14)' }]}><Ionicons name="people" size={20} color="#3B82F6" /></View>
-                                <View style={{ flex: 1 }}>
-                                    <Text style={[styles.listTitle, { color: THEME.textMain }]}>Clientes para acompanhar</Text>
-                                    <Text style={[styles.listSub, { color: THEME.textSub }]}>
+                                <View style={[styles.listIcon, { backgroundColor: AGRO_COLORS.infoBg || 'rgba(2,132,199,0.12)' }]}>
+                                    <Ionicons name="people" size={18} color={AGRO_COLORS.info || '#0284C7'} />
+                                </View>
+                                <View style={styles.listTextWrap}>
+                                    <Text style={styles.listTitle}>Clientes para acompanhar</Text>
+                                    <Text style={styles.listSub}>
                                         {stats.clientesCount > 0
                                             ? `${stats.clientesCount} ${stats.clientesCount === 1 ? 'cliente ativo' : 'clientes ativos'}`
                                             : 'Nenhum cliente vinculado'}
                                     </Text>
                                 </View>
-                                <Ionicons name="chevron-forward" size={16} color={THEME.textSub} />
+                                <Ionicons name="chevron-forward" size={18} color={AGRO_COLORS.textMuted} />
                             </TouchableOpacity>
-                            
+
                             <TouchableOpacity
-                                style={[styles.listItem, { backgroundColor: THEME.surfaceMuted }]}
+                                style={styles.listItem}
                                 activeOpacity={0.75}
                                 onPress={() => navigation.navigate('NotificacoesAlertas')}
                             >
-                                <View style={[styles.listIcon, { backgroundColor: 'rgba(245,158,11,0.14)' }]}><Ionicons name="warning" size={20} color="#F59E0B" /></View>
-                                <View style={{ flex: 1 }}>
-                                    <Text style={[styles.listTitle, { color: THEME.textMain }]}>Alertas de Lavoura</Text>
-                                    <Text style={[styles.listSub, { color: THEME.textSub }]}>
+                                <View style={[styles.listIcon, { backgroundColor: AGRO_COLORS.amberSoft || 'rgba(217,119,6,0.12)' }]}>
+                                    <Ionicons name="warning" size={18} color={AGRO_COLORS.amberDark || '#D97706'} />
+                                </View>
+                                <View style={styles.listTextWrap}>
+                                    <Text style={styles.listTitle}>Alertas de Lavoura</Text>
+                                    <Text style={styles.listSub}>
                                         {stats.alertasPendentes > 0
                                             ? `${stats.alertasPendentes} ${stats.alertasPendentes === 1 ? 'ocorrência' : 'ocorrências'}`
                                             : 'Tudo em dia'}
                                     </Text>
                                 </View>
-                                <Ionicons name="chevron-forward" size={16} color={THEME.textSub} />
+                                <Ionicons name="chevron-forward" size={18} color={AGRO_COLORS.textMuted} />
                             </TouchableOpacity>
 
                             <TouchableOpacity
-                                style={[styles.listItem, { backgroundColor: THEME.surfaceMuted }]}
+                                style={[styles.listItem, styles.listItemLast]}
                                 activeOpacity={0.75}
                                 onPress={() => navigation.navigate('AgronomistRecommendations')}
                             >
-                                <View style={[styles.listIcon, { backgroundColor: 'rgba(16,185,129,0.14)' }]}><Ionicons name="receipt" size={20} color="#10B981" /></View>
-                                <View style={{ flex: 1 }}>
-                                    <Text style={[styles.listTitle, { color: THEME.textMain }]}>Recomendações Pendentes</Text>
-                                    <Text style={[styles.listSub, { color: THEME.textSub }]}>
+                                <View style={[styles.listIcon, { backgroundColor: AGRO_COLORS.primarySoftBg }]}>
+                                    <Ionicons name="receipt" size={18} color={AGRO_COLORS.primary} />
+                                </View>
+                                <View style={styles.listTextWrap}>
+                                    <Text style={styles.listTitle}>Recomendações Pendentes</Text>
+                                    <Text style={styles.listSub}>
                                         {stats.recomendacoesPendentes > 0
                                             ? `${stats.recomendacoesPendentes} aguardando envio`
                                             : 'Tudo em dia'}
                                     </Text>
                                 </View>
-                                <Ionicons name="chevron-forward" size={16} color={THEME.textSub} />
+                                <Ionicons name="chevron-forward" size={18} color={AGRO_COLORS.textMuted} />
                             </TouchableOpacity>
-                        </View>
+                        </AgroCard>
 
-                        <Text style={[styles.sectionTitle, { color: THEME.textSub, marginTop: 20 }]}>FERRAMENTAS TÉCNICAS</Text>
+                        {/* FERRAMENTAS TÉCNICAS (GRID 3×3) */}
+                        <Text style={styles.sectionTitle}>FERRAMENTAS TÉCNICAS</Text>
                         <View style={styles.grid}>
-                            {AGRONOMO_ATALHOS.map((item) => (
-                                <TouchableOpacity
-                                    key={item.id}
-                                    style={[styles.card, { width: cardWidth, height: 110, backgroundColor: THEME.cardBg, borderColor: THEME.border }]}
-                                    onPress={() => navigation.navigate(item.screen)}
-                                    activeOpacity={0.7}
-                                >
-                                    <View style={[styles.iconCirclePremium, { backgroundColor: THEME.surfaceMuted }]}>
-                                        <Ionicons name={item.icon} size={28} color={item.color || THEME.primary} />
-                                    </View>
-                                    <Text style={[styles.cardTitle, { color: THEME.textMain }]} numberOfLines={1}>{item.label}</Text>
-                                </TouchableOpacity>
-                            ))}
+                            {AGRONOMO_ATALHOS.map((item) => {
+                                const tone = resolveTileTone(item.colorKey);
+                                return (
+                                    <TouchableOpacity
+                                        key={item.id}
+                                        style={[styles.tileCard, { width: cardWidth }]}
+                                        onPress={() => navigation.navigate(item.screen)}
+                                        activeOpacity={0.75}
+                                    >
+                                        <View style={[styles.tileIconBox, { backgroundColor: tone.bg }]}>
+                                            <Ionicons name={item.icon} size={24} color={tone.color} />
+                                        </View>
+                                        <Text style={styles.tileTitle} numberOfLines={1}>
+                                            {item.label}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
                         </View>
 
                         <View style={styles.footer}>
-                            <Text style={styles.version}>AgroGB Mobile v8.0 • Premium (Agrônomo)</Text>
+                            <Text style={styles.version}>AgroGB Mobile {APP_VERSION} • Agrônomo</Text>
                         </View>
                     </ScrollView>
                 ) : (
                     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 }}>
-                            <View style={[styles.skeletonBlock, { width: '30%', height: 60 }]} />
-                            <View style={[styles.skeletonBlock, { width: '30%', height: 60 }]} />
-                            <View style={[styles.skeletonBlock, { width: '30%', height: 60 }]} />
+                        <View style={styles.skeletonRow}>
+                            <View style={[styles.skeletonBlock, styles.skeletonHalf]} />
+                            <View style={[styles.skeletonBlock, styles.skeletonHalf]} />
                         </View>
-                        <View style={[styles.skeletonBlock, { width: '100%', height: 180, marginBottom: 20 }]} />
-                        <View style={[styles.skeletonBlock, { width: '45%', height: 110, marginBottom: 10 }]} />
+                        <View style={[styles.skeletonBlock, styles.skeletonPanel]} />
                     </ScrollView>
                 )}
             </View>
@@ -208,51 +318,159 @@ export default function HomeAgronomoScreen({ navigation }) {
     );
 }
 
-const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#F3F4F6' },
-    header: { paddingHorizontal: 20, paddingTop: 50, paddingBottom: 30, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
-    headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 25 },
-    brand: { fontSize: 22, fontWeight: '900', color: '#FFF', letterSpacing: 0.5 },
-    brandPro: { fontSize: 10, backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, overflow: 'hidden', color: '#A7F3D0' },
-    salutation: { fontSize: 18, color: '#FFFFFF', fontWeight: 'bold' },
-    subSalutation: { fontSize: 12, color: '#D1FAE5' },
-    profileBtn: { padding: 8, backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 12 },
-    bellBtn: { padding: 6, position: 'relative' },
-    bellBadge: { position: 'absolute', top: 2, right: 4, backgroundColor: '#EF4444', minWidth: 16, height: 16, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-    bellBadgeText: { color: '#FFF', fontSize: 9, fontWeight: 'bold' },
-
-    kpiRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#142233', padding: 15, borderRadius: 16, shadowColor: '#10B981', shadowOpacity: 0.1, shadowRadius: 10, elevation: 5, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
-    kpiItem: { flex: 1, alignItems: 'center' },
-    kpiLabel: { fontSize: 9, color: '#9CA3AF', fontWeight: '900', marginBottom: 4, letterSpacing: 0.5 },
-    kpiValue: { fontSize: 14, color: '#FFF', fontWeight: 'bold' },
-    kpiEmoji: { fontSize: 14 },
-    unit: { fontSize: 10, color: '#6B7280' },
-    vr: { width: 1, height: 25, backgroundColor: 'rgba(255,255,255,0.1)' },
-
-    content: { flex: 1, marginTop: -10 },
-    scroll: { padding: 20 },
-
-    alertBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FEF3C7', padding: 12, borderRadius: 12, marginBottom: 20, gap: 10, borderLeftWidth: 4, borderLeftColor: '#F59E0B' },
-    alertText: { flex: 1, fontSize: 11, fontWeight: 'bold', color: '#92400E' },
-
-    sectionTitle: { fontSize: 12, fontWeight: '900', color: '#9CA3AF', marginBottom: 15, letterSpacing: 1 },
-    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-    card: { borderRadius: 18, padding: 10, alignItems: 'center', justifyContent: 'center', elevation: 2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-    iconCirclePremium: { width: 50, height: 50, borderRadius: 25, backgroundColor: 'rgba(255,255,255,0.95)', shadowColor: 'rgba(255,255,255,0.20)', shadowOffset: {width: 0, height: 2}, shadowOpacity: 1, shadowRadius: 5, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
-    cardTitle: { fontSize: 11, fontWeight: 'bold', textAlign: 'center' },
-    
-    dashPanel: { backgroundColor: '#142233', borderRadius: 16, padding: 15, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
-    panelTitle: { fontSize: 11, fontWeight: 'bold', color: '#9CA3AF', marginBottom: 15, letterSpacing: 0.5 },
-    listItem: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.03)', padding: 12, borderRadius: 12, marginBottom: 8 },
-    listIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.05)', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-    listTitle: { color: '#FFF', fontSize: 13, fontWeight: 'bold' },
-    listSub: { color: '#9CA3AF', fontSize: 11 },
-
-    badge: { position: 'absolute', top: 5, right: 5, backgroundColor: '#EF4444', minWidth: 18, height: 18, borderRadius: 9, justifyContent: 'center', alignItems: 'center' },
-    badgeText: { color: '#FFF', fontSize: 9, fontWeight: 'bold' },
-
-    skeletonBlock: { backgroundColor: 'rgba(150,150,150,0.15)', borderRadius: 12 },
-
-    footer: { marginTop: 40, alignItems: 'center' },
-    version: { color: '#D1D5DB', fontSize: 10, fontWeight: 'bold' }
-});
+const createStyles = (colors, isDark) =>
+    StyleSheet.create({
+        container: { flex: 1, backgroundColor: colors.background },
+        header: {
+            paddingHorizontal: 16,
+            paddingBottom: 38,
+            position: 'relative',
+            overflow: 'hidden',
+        },
+        headerRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+        },
+        iconBtn: {
+            width: 44,
+            height: 44,
+            borderRadius: 12,
+            backgroundColor: 'rgba(255,255,255,0.14)',
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        titleBlock: { flex: 1 },
+        salutation: { fontSize: 19, color: '#FFFFFF', fontWeight: '800' },
+        subSalutation: { fontSize: 12, color: '#DCFCE7', fontWeight: '600', marginTop: 1 },
+        headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+        roleBadge: {
+            backgroundColor: 'rgba(255,255,255,0.16)',
+            paddingHorizontal: 10,
+            paddingVertical: 4,
+            borderRadius: AGRO_RADIUS.pill,
+        },
+        roleBadgeText: { fontSize: 11, fontWeight: '700', color: '#DCFCE7' },
+        bellBtn: {
+            width: 40,
+            height: 40,
+            borderRadius: 12,
+            backgroundColor: 'rgba(255,255,255,0.14)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            position: 'relative',
+        },
+        bellBadge: {
+            position: 'absolute',
+            top: 4,
+            right: 4,
+            backgroundColor: '#EF4444',
+            minWidth: 16,
+            height: 16,
+            borderRadius: 8,
+            justifyContent: 'center',
+            alignItems: 'center',
+            paddingHorizontal: 3,
+        },
+        bellBadgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '800' },
+        weatherWrap: { marginTop: 12, width: '100%' },
+        waveWrap: { position: 'absolute', bottom: -1, left: 0, right: 0, height: 26 },
+        content: { flex: 1 },
+        scroll: { padding: 16, paddingBottom: 36, gap: 14 },
+        kpiGrid: {
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            rowGap: 10,
+        },
+        kpiCard: {
+            width: '48.5%',
+            backgroundColor: colors.surface,
+            borderRadius: 18,
+            padding: 14,
+            borderWidth: 1,
+            borderColor: colors.border,
+            gap: 6,
+        },
+        kpiIconBox: {
+            width: 38,
+            height: 38,
+            borderRadius: 11,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        kpiValue: {
+            fontSize: 26,
+            fontWeight: '900',
+            color: colors.textPrimary,
+            marginTop: 2,
+        },
+        kpiLabel: {
+            fontSize: 12,
+            fontWeight: '700',
+            color: colors.textSecondary,
+        },
+        dashPanel: { gap: 4 },
+        panelTitle: {
+            fontSize: 11,
+            fontWeight: '800',
+            color: colors.textMuted,
+            letterSpacing: 0.7,
+            marginBottom: 8,
+        },
+        listItem: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            paddingVertical: 11,
+            borderBottomWidth: 1,
+            borderBottomColor: colors.border,
+            gap: 12,
+        },
+        listItemLast: { borderBottomWidth: 0, paddingBottom: 2 },
+        listIcon: {
+            width: 36,
+            height: 36,
+            borderRadius: 10,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        listTextWrap: { flex: 1 },
+        listTitle: { fontSize: 14, fontWeight: '700', color: colors.textPrimary },
+        listSub: { fontSize: 12, fontWeight: '500', color: colors.textSecondary, marginTop: 1 },
+        sectionTitle: {
+            fontSize: 11,
+            fontWeight: '800',
+            color: colors.textMuted,
+            letterSpacing: 0.8,
+            marginTop: 4,
+        },
+        grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+        tileCard: {
+            height: 104,
+            backgroundColor: colors.surface,
+            borderRadius: 18,
+            borderWidth: 1,
+            borderColor: colors.border,
+            padding: 10,
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+        },
+        tileIconBox: {
+            width: 44,
+            height: 44,
+            borderRadius: 13,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        tileTitle: { fontSize: 12, fontWeight: '700', color: colors.textPrimary, textAlign: 'center' },
+        skeletonRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+        skeletonBlock: {
+            backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)',
+            borderRadius: 16,
+        },
+        skeletonHalf: { flex: 1, height: 100 },
+        skeletonPanel: { width: '100%', height: 180 },
+        footer: { marginTop: 14, alignItems: 'center' },
+        version: { color: colors.textMuted, fontSize: 11, fontWeight: '700' },
+    });

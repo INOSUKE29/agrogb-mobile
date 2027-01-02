@@ -1,9 +1,15 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, ScrollView, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { supabase } from '../../services/supabaseClient';
 import { executeQuery } from '../../database/database';
-import { useAgroColors } from '../../design-system';
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroStateView,
+    useAgroColors,
+    AGRO_RADIUS,
+} from '../../design-system';
 
 export default function AgronomistEstoqueScreen({ route, navigation }) {
     const { clientId, clientName } = route?.params || {};
@@ -101,160 +107,90 @@ export default function AgronomistEstoqueScreen({ route, navigation }) {
     const getIconByTipo = (tipo) => {
         const lower = String(tipo || '').toLowerCase();
         if (lower.includes('fert') || lower.includes('adub')) {
-            return <MaterialCommunityIcons name="flask" size={24} color="#8B5CF6" />;
+            return <MaterialCommunityIcons name="flask" size={22} color={AGRO_COLORS.info || '#2563EB'} />;
         }
         if (lower.includes('defen') || lower.includes('praga') || lower.includes('fung')) {
-            return <MaterialCommunityIcons name="shield-bug" size={24} color="#EF4444" />;
+            return <MaterialCommunityIcons name="shield-bug" size={22} color={AGRO_COLORS.danger} />;
         }
         if (lower.includes('sem') || lower.includes('mud')) {
-            return <Ionicons name="leaf" size={24} color="#10B981" />;
+            return <Ionicons name="leaf" size={22} color={AGRO_COLORS.primary} />;
         }
-        return <Ionicons name="cube" size={24} color={AGRO_COLORS.textMuted} />;
+        return <Ionicons name="cube-outline" size={22} color={AGRO_COLORS.textSecondary} />;
     };
 
     return (
-        <SafeAreaView style={styles.container}>
-            {/* CABEÇALHO */}
-            <View style={styles.header}>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-                    <Ionicons name="arrow-back" size={24} color={AGRO_COLORS.textPrimary} />
-                </TouchableOpacity>
-                <View style={{ flex: 1, marginLeft: 15 }}>
-                    <Text style={styles.headerTitle}>Estoque Disponível</Text>
-                    <Text style={styles.headerSub}>{clientName || 'Produtor vinculado'}</Text>
+        <BaseInternalScreen
+            title="Estoque Disponível"
+            subtitle={`${clientName || 'Produtor vinculado'} • Somente leitura`}
+            roleLabel="Agrônomo"
+            onBack={() => navigation.goBack()}
+            state={loading ? 'loading' : 'success'}
+            scrollable
+        >
+            <AgroCard variant="accent" style={styles.infoBox}>
+                <View style={styles.infoRow}>
+                    <Ionicons name="eye-outline" size={18} color={AGRO_COLORS.primary} />
+                    <Text style={styles.infoText}>
+                        Você visualiza apenas as quantidades em estoque do produtor para orientar suas recomendações. Apenas o produtor altera o estoque.
+                    </Text>
                 </View>
-                <View style={styles.readOnlyBadge}>
-                    <Ionicons name="eye" size={14} color={AGRO_COLORS.primary} />
-                    <Text style={styles.readOnlyText}>LEITURA</Text>
-                </View>
-            </View>
+            </AgroCard>
 
-            {/* LISTA */}
-            {loading ? (
-                <View style={styles.center}>
-                    <ActivityIndicator size="large" color={AGRO_COLORS.primary} />
-                    <Text style={styles.loadingText}>Consultando estoque real do produtor...</Text>
-                </View>
+            {estoque.length === 0 ? (
+                <AgroStateView
+                    state="empty"
+                    title="Sem produtos"
+                    description="Sem produtos em estoque para este produtor."
+                />
             ) : (
-                <ScrollView contentContainerStyle={styles.content}>
-                    <View style={styles.infoBox}>
-                        <Ionicons name="information-circle" size={20} color={AGRO_COLORS.primary} />
-                        <Text style={styles.infoText}>
-                            Você visualiza apenas as quantidades em estoque do produtor para orientar suas recomendações. Apenas o produtor altera o estoque.
-                        </Text>
-                    </View>
-
-                    {estoque.length === 0 ? (
-                        <View style={styles.emptyBox}>
-                            <Ionicons name="cube-outline" size={40} color={AGRO_COLORS.textMuted} />
-                            <Text style={styles.emptyTitle}>Sem produtos</Text>
-                            <Text style={styles.emptyText}>
-                                Sem produtos em estoque para este produtor.
-                            </Text>
-                        </View>
-                    ) : (
-                        estoque.map((item) => (
-                            <View key={item.id} style={styles.card}>
-                                <View style={styles.cardIconBox}>
-                                    {getIconByTipo(item.tipo)}
-                                </View>
-                                <View style={styles.cardBody}>
-                                    <Text style={styles.itemName}>{item.nome}</Text>
-                                    <Text style={styles.itemTipo}>{item.tipo}</Text>
-                                </View>
-                                <View style={styles.cardAction}>
-                                    <Text style={styles.itemQtd}>{item.quantidade}</Text>
-                                    <Text style={styles.itemUnd}>{item.unidade}</Text>
-                                </View>
+                <View style={styles.list}>
+                    {estoque.map((item) => (
+                        <View key={item.id} style={styles.card}>
+                            <View style={styles.cardIconBox}>{getIconByTipo(item.tipo)}</View>
+                            <View style={styles.cardBody}>
+                                <Text style={styles.itemName}>{item.nome}</Text>
+                                <Text style={styles.itemTipo}>{item.tipo}</Text>
                             </View>
-                        ))
-                    )}
-                </ScrollView>
+                            <View style={styles.cardAction}>
+                                <Text style={styles.itemQtd}>{item.quantidade}</Text>
+                                <Text style={styles.itemUnd}>{item.unidade}</Text>
+                            </View>
+                        </View>
+                    ))}
+                </View>
             )}
-        </SafeAreaView>
+        </BaseInternalScreen>
     );
 }
 
-const createStyles = (AGRO_COLORS) => StyleSheet.create({
-    container: { flex: 1, backgroundColor: AGRO_COLORS.bg },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        padding: 20,
-        paddingTop: Platform.OS === 'android' ? 40 : 20,
-        backgroundColor: AGRO_COLORS.surface,
-        borderBottomWidth: 1,
-        borderColor: AGRO_COLORS.border,
-    },
-    backBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 12,
-        backgroundColor: AGRO_COLORS.surfaceMuted,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    headerTitle: { fontSize: 18, fontWeight: '800', color: AGRO_COLORS.textPrimary },
-    headerSub: { fontSize: 13, color: AGRO_COLORS.textSecondary, fontWeight: '600' },
-    readOnlyBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: AGRO_COLORS.primarySoftBg,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: AGRO_COLORS.primarySoftBorder,
-    },
-    readOnlyText: { color: AGRO_COLORS.primary, fontSize: 10, fontWeight: '900', marginLeft: 4, letterSpacing: 0.5 },
-    content: { padding: 20, paddingBottom: 50 },
-    center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    loadingText: { color: AGRO_COLORS.textSecondary, marginTop: 10, fontSize: 14 },
-    infoBox: {
-        flexDirection: 'row',
-        backgroundColor: AGRO_COLORS.primarySoftBg,
-        padding: 15,
-        borderRadius: 16,
-        marginBottom: 20,
-        borderWidth: 1,
-        borderColor: AGRO_COLORS.primarySoftBorder,
-    },
-    infoText: { color: AGRO_COLORS.textPrimary, fontSize: 13, lineHeight: 18, marginLeft: 10, flex: 1 },
-    emptyBox: {
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 48,
-        paddingHorizontal: 24,
-        backgroundColor: AGRO_COLORS.surface,
-        borderRadius: 20,
-        borderWidth: 1,
-        borderColor: AGRO_COLORS.border,
-    },
-    emptyTitle: { fontSize: 16, fontWeight: '800', color: AGRO_COLORS.textPrimary, marginTop: 12 },
-    emptyText: { fontSize: 13, color: AGRO_COLORS.textSecondary, textAlign: 'center', marginTop: 6 },
-    card: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: AGRO_COLORS.surface,
-        padding: 16,
-        borderRadius: 20,
-        marginBottom: 12,
-        borderWidth: 1,
-        borderColor: AGRO_COLORS.border,
-    },
-    cardIconBox: {
-        width: 48,
-        height: 48,
-        borderRadius: 14,
-        backgroundColor: AGRO_COLORS.surfaceMuted,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginRight: 15,
-    },
-    cardBody: { flex: 1 },
-    itemName: { fontSize: 15, fontWeight: '800', color: AGRO_COLORS.textPrimary, marginBottom: 4 },
-    itemTipo: { fontSize: 12, color: AGRO_COLORS.textSecondary, fontWeight: '600' },
-    cardAction: { alignItems: 'flex-end', justifyContent: 'center' },
-    itemQtd: { fontSize: 20, fontWeight: '900', color: AGRO_COLORS.primary },
-    itemUnd: { fontSize: 12, color: AGRO_COLORS.textSecondary, fontWeight: '700' },
-});
+const createStyles = (colors) =>
+    StyleSheet.create({
+        infoBox: { padding: 14 },
+        infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+        infoText: { flex: 1, color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
+        list: { gap: 12 },
+        card: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            backgroundColor: colors.surface,
+            padding: 15,
+            borderRadius: AGRO_RADIUS.card,
+            borderWidth: 1,
+            borderColor: colors.border,
+            gap: 12,
+        },
+        cardIconBox: {
+            width: 44,
+            height: 44,
+            borderRadius: 12,
+            backgroundColor: colors.surfaceMuted || colors.primarySoftBg,
+            justifyContent: 'center',
+            alignItems: 'center',
+        },
+        cardBody: { flex: 1 },
+        itemName: { fontSize: 15, fontWeight: '800', color: colors.textPrimary, marginBottom: 2 },
+        itemTipo: { fontSize: 12, color: colors.textSecondary, fontWeight: '600' },
+        cardAction: { alignItems: 'flex-end', justifyContent: 'center' },
+        itemQtd: { fontSize: 20, fontWeight: '900', color: colors.primary },
+        itemUnd: { fontSize: 11, color: colors.textMuted, fontWeight: '700' },
+    });

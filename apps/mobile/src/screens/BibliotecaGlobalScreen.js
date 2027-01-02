@@ -15,6 +15,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { executeQuery } from '../database/database';
 import { getSupabase } from '../services/supabase';
 import { useTheme } from '../theme/ThemeContext';
+import { AgroHeader, AgroAddButton, AGRO_RADIUS } from '../design-system';
 
 const normalizeName = (value) =>
     String(value || '')
@@ -291,15 +292,18 @@ export default function BibliotecaGlobalScreen({ navigation }) {
 
     return (
         <View style={[styles.container, { backgroundColor: THEME.bg }]}>
-            <View style={styles.header}>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-                    <Ionicons name="arrow-back" size={24} color={THEME.text} />
-                </TouchableOpacity>
-                <Text style={[styles.headerTitle, { color: THEME.text }]}>Biblioteca Global</Text>
-                <TouchableOpacity onPress={() => loadItems(true)} style={styles.backBtn}>
-                    <Ionicons name="refresh" size={22} color={THEME.primary} />
-                </TouchableOpacity>
-            </View>
+            <AgroHeader
+                title="Biblioteca Global"
+                subtitle="Culturas, pragas, doenças e produtos"
+                roleLabel="Agrônomo"
+                onBack={() => navigation.goBack()}
+                waveColor={THEME.bg}
+                rightSlot={
+                    <TouchableOpacity onPress={() => loadItems(true)} style={styles.refreshBtn} accessibilityLabel="Atualizar catálogo">
+                        <Ionicons name="refresh" size={18} color="#FFFFFF" />
+                    </TouchableOpacity>
+                }
+            />
 
             <View style={styles.searchContainer}>
                 <View style={[styles.searchBox, { backgroundColor: THEME.inputBg, borderColor: THEME.border }]}>
@@ -346,6 +350,12 @@ export default function BibliotecaGlobalScreen({ navigation }) {
                         );
                     })}
                 </ScrollView>
+
+                <AgroAddButton
+                    title="Sugerir produto"
+                    onPress={() => navigation.navigate('BibliotecaForm')}
+                    accessibilityLabel="Sugerir produto para Biblioteca Global"
+                />
             </View>
 
             <View style={styles.content}>
@@ -378,7 +388,7 @@ export default function BibliotecaGlobalScreen({ navigation }) {
                         data={filteredItems}
                         keyExtractor={(item) => String(item.uuid || item.id)}
                         renderItem={renderItem}
-                        contentContainerStyle={{ padding: 20, paddingBottom: 100 }}
+                        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 36 }}
                         showsVerticalScrollIndicator={false}
                         refreshControl={
                             <RefreshControl refreshing={refreshing} onRefresh={() => loadItems(true)} tintColor={THEME.primary} />
@@ -386,43 +396,31 @@ export default function BibliotecaGlobalScreen({ navigation }) {
                     />
                 )}
             </View>
-
-            <TouchableOpacity
-                style={[styles.fab, { backgroundColor: THEME.primary }]}
-                onPress={() => navigation.navigate('BibliotecaForm')}
-                accessibilityRole="button"
-                accessibilityLabel="Sugerir produto para Biblioteca Global"
-            >
-                <Ionicons name="add" size={30} color={THEME.onPrimary} />
-            </TouchableOpacity>
         </View>
     );
 }
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 50, paddingBottom: 12 },
-    backBtn: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center' },
-    headerTitle: { fontSize: 18, fontWeight: 'bold' },
-    searchContainer: { paddingHorizontal: 20, paddingBottom: 10, gap: 10 },
-    searchBox: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, minHeight: 48, borderRadius: 12, borderWidth: 1 },
-    searchInput: { flex: 1, marginLeft: 10, fontSize: 16 },
+    refreshBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.16)', justifyContent: 'center', alignItems: 'center' },
+    searchContainer: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, gap: 10 },
+    searchBox: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, minHeight: 48, borderRadius: AGRO_RADIUS.input, borderWidth: 1 },
+    searchInput: { flex: 1, marginLeft: 10, fontSize: 15 },
     filterRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
-    filterChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },
+    filterChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: AGRO_RADIUS.pill, borderWidth: 1 },
     filterChipText: { fontSize: 13, fontWeight: '700' },
     content: { flex: 1 },
     centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 30 },
     centerText: { textAlign: 'center' },
     retryBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 18, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12 },
     retryBtnText: { fontSize: 14, fontWeight: '800' },
-    card: { borderWidth: 1, borderRadius: 14, marginBottom: 12, padding: 15 },
+    card: { borderWidth: 1, borderRadius: AGRO_RADIUS.card, marginBottom: 12, padding: 15 },
     cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
     cardHeaderLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
-    iconBox: { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+    iconBox: { width: 40, height: 40, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
     title: { fontSize: 15, fontWeight: 'bold', marginBottom: 2 },
     subtitle: { fontSize: 13 },
     cardFooter: { flexDirection: 'row', justifyContent: 'flex-start', marginTop: 12, paddingTop: 10, borderTopWidth: 1 },
-    statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
+    statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: AGRO_RADIUS.pill },
     statusText: { fontSize: 11, fontWeight: 'bold', textTransform: 'uppercase' },
-    fab: { position: 'absolute', bottom: 25, right: 25, width: 58, height: 58, borderRadius: 29, justifyContent: 'center', alignItems: 'center', elevation: 5, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 3 },
 });

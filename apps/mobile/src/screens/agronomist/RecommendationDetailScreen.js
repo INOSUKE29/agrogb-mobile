@@ -1,7 +1,12 @@
 import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, ScrollView, Platform } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useAgroColors } from '../../design-system';
+import { View, Text, StyleSheet, Share } from 'react-native';
+import {
+    BaseInternalScreen,
+    AgroCard,
+    AgroButton,
+    useAgroColors,
+    AGRO_RADIUS,
+} from '../../design-system';
 
 export default function RecommendationDetailScreen({ route, navigation }) {
     const { recommendation, clientName } = route?.params || {};
@@ -68,116 +73,198 @@ export default function RecommendationDetailScreen({ route, navigation }) {
             ? String(recommendation.uuid).substring(0, 6).toUpperCase()
             : '------';
 
+    const createdDateLabel = recommendation?.created_at
+        ? `Emitido em ${new Date(recommendation.created_at).toLocaleDateString('pt-BR')}`
+        : 'Receituário técnico';
+
+    const handleShare = async () => {
+        const productLines = products.map(
+            (p) => `- ${p.product || p.name || p.produto || 'Insumo'}: ${p.dosage || 'Conforme receita'}${p.unit ? ` ${p.unit}` : ''}`
+        );
+        const message = [
+            `AgroGB — Receituário #${shortId}`,
+            `Produtor: ${clientName || 'Produtor vinculado'}`,
+            `Título: ${recommendation?.title || 'Prescrição Técnica'}`,
+            `Status: ${getStatusText()}`,
+            '',
+            'Insumos recomendados:',
+            ...(productLines.length > 0 ? productLines : ['- Nenhum produto listado']),
+            '',
+            `Orientações: ${instructions || 'Nenhuma instrução adicional.'}`,
+        ].join('\n');
+
+        try {
+            await Share.share({ message });
+        } catch {
+            // Cancelado pelo usuário
+        }
+    };
+
     return (
-        <SafeAreaView style={styles.container}>
-            <View style={styles.header}>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-                    <Ionicons name="arrow-back" size={24} color={AGRO_COLORS.textPrimary} />
-                </TouchableOpacity>
-                <Text style={styles.headerTitle}>Detalhe da Recomendação</Text>
-                <View style={{ width: 40 }} />
-            </View>
-
-            <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-                <View style={styles.headerCard}>
-                    <Text style={styles.recId}>Recomendação #{shortId}</Text>
-                    <Text style={styles.farmName}>{clientName || 'Produtor vinculado'}</Text>
-                    <Text style={styles.cultureName}>
-                        {recommendation?.title || `Prescrição ${recommendation?.application_type || 'Técnica'}`}
+        <BaseInternalScreen
+            title={`Receituário #${shortId}`}
+            subtitle={createdDateLabel}
+            roleLabel="Agrônomo"
+            onBack={() => navigation.goBack()}
+            scrollable
+        >
+            {/* CARD RESUMO (STITCH) */}
+            <AgroCard variant="accent" style={styles.summaryCard}>
+                <View style={styles.summaryTop}>
+                    <Text style={styles.farmName} numberOfLines={1}>
+                        {clientName || 'Produtor vinculado'}
                     </Text>
-
-                    <View style={[styles.statusBox, { backgroundColor: statusBg }]}>
-                        <Text style={[styles.statusText, { color: statusFg }]}>
-                            {getStatusText()}
+                    <View style={[styles.statusPill, { backgroundColor: statusBg }]}>
+                        <Text style={[styles.statusPillText, { color: statusFg }]}>
+                            {isAppliedOrApproved ? 'Aplicada' : isPending ? 'Pendente' : isCancelled ? 'Recusada' : 'Rascunho'}
                         </Text>
                     </View>
                 </View>
 
-                <Text style={styles.sectionTitle}>Produtos</Text>
-                {products.length > 0 ? (
-                    products.map((p, index) => (
-                        <View key={index} style={styles.productCard}>
-                            <Text style={styles.productName}>{p.product || p.name || p.produto || 'Insumo'}</Text>
-                            <Text style={styles.productDosage}>
-                                {p.dosage || 'Conforme receita'}{p.unit ? ` ${p.unit}` : ''}
+                <Text style={styles.cultureTitle}>
+                    {recommendation?.title || `Prescrição ${recommendation?.application_type || 'Técnica'}`}
+                </Text>
+                <Text style={styles.statusDetail}>{getStatusText()}</Text>
+            </AgroCard>
+
+            {/* INSUMOS RECOMENDADOS */}
+            <Text style={styles.sectionTitle}>INSUMOS RECOMENDADOS</Text>
+            {products.length > 0 ? (
+                products.map((p, index) => (
+                    <AgroCard key={index} style={styles.productCard}>
+                        <View style={styles.productTop}>
+                            <Text style={styles.productName}>
+                                {p.product || p.name || p.produto || 'Insumo'}
                             </Text>
+                            {p.category ? (
+                                <View style={styles.catBadge}>
+                                    <Text style={styles.catBadgeText}>{p.category}</Text>
+                                </View>
+                            ) : null}
                         </View>
-                    ))
-                ) : (
-                    <Text style={styles.emptyText}>Nenhum produto listado.</Text>
-                )}
+                        <Text style={styles.productDosage}>
+                            Dose: {p.dosage || 'Conforme receita'}
+                            {p.unit ? ` ${p.unit}` : ''}
+                        </Text>
+                    </AgroCard>
+                ))
+            ) : (
+                <AgroCard>
+                    <Text style={styles.emptyText}>Nenhum produto listado nesta prescrição.</Text>
+                </AgroCard>
+            )}
 
-                <Text style={[styles.sectionTitle, { marginTop: 20 }]}>Instruções</Text>
-                <View style={styles.instructionsCard}>
-                    <Text style={styles.instructionsText}>{instructions || 'Nenhuma instrução adicional.'}</Text>
-                </View>
+            {/* ORIENTAÇÕES TÉCNICAS */}
+            <Text style={styles.sectionTitle}>ORIENTAÇÕES TÉCNICAS</Text>
+            <AgroCard>
+                <Text style={styles.instructionsText}>
+                    {instructions || 'Nenhuma instrução adicional.'}
+                </Text>
+            </AgroCard>
 
-                {recommendation?.created_at ? (
-                    <Text style={styles.dateText}>
-                        Enviada em {new Date(recommendation.created_at).toLocaleDateString('pt-BR')} às{' '}
-                        {new Date(recommendation.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                    </Text>
-                ) : null}
-            </ScrollView>
-        </SafeAreaView>
+            {recommendation?.created_at ? (
+                <Text style={styles.dateFooter}>
+                    Enviada em {new Date(recommendation.created_at).toLocaleDateString('pt-BR')} às{' '}
+                    {new Date(recommendation.created_at).toLocaleTimeString('pt-BR', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                    })}
+                </Text>
+            ) : null}
+
+            <AgroButton
+                title="Compartilhar com produtor"
+                icon="share-social-outline"
+                onPress={handleShare}
+            />
+        </BaseInternalScreen>
     );
 }
 
-const createStyles = (AGRO_COLORS) => StyleSheet.create({
-    container: { flex: 1, backgroundColor: AGRO_COLORS.bg },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: 20,
-        paddingTop: Platform.OS === 'android' ? 40 : 20,
-        backgroundColor: AGRO_COLORS.surface,
-        borderBottomWidth: 1,
-        borderBottomColor: AGRO_COLORS.border,
-    },
-    backBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 12,
-        backgroundColor: AGRO_COLORS.surfaceMuted,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    headerTitle: { fontSize: 18, fontWeight: '800', color: AGRO_COLORS.textPrimary },
-    content: { padding: 20 },
-    headerCard: {
-        backgroundColor: AGRO_COLORS.surface,
-        borderRadius: 16,
-        padding: 20,
-        marginBottom: 25,
-        borderWidth: 1,
-        borderColor: AGRO_COLORS.border,
-    },
-    recId: { color: AGRO_COLORS.textPrimary, fontSize: 18, fontWeight: '900', marginBottom: 5 },
-    farmName: { color: AGRO_COLORS.textSecondary, fontSize: 14, fontWeight: '600' },
-    cultureName: { color: AGRO_COLORS.textMuted, fontSize: 13, marginBottom: 15 },
-    statusBox: { padding: 12, borderRadius: 8, marginTop: 5 },
-    statusText: { fontWeight: '800', fontSize: 13 },
-    sectionTitle: { color: AGRO_COLORS.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: 15 },
-    productCard: {
-        backgroundColor: AGRO_COLORS.surface,
-        padding: 15,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: AGRO_COLORS.border,
-        marginBottom: 10,
-    },
-    productName: { color: AGRO_COLORS.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
-    productDosage: { color: AGRO_COLORS.textSecondary, fontSize: 13, fontWeight: '500' },
-    emptyText: { color: AGRO_COLORS.textMuted, fontSize: 14 },
-    instructionsCard: {
-        backgroundColor: AGRO_COLORS.surface,
-        padding: 15,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: AGRO_COLORS.border,
-        marginBottom: 25,
-    },
-    instructionsText: { color: AGRO_COLORS.textPrimary, fontSize: 14, lineHeight: 22 },
-    dateText: { color: AGRO_COLORS.textMuted, fontSize: 12, textAlign: 'center', marginTop: 10, marginBottom: 30 },
-});
+const createStyles = (colors) =>
+    StyleSheet.create({
+        summaryCard: { gap: 6 },
+        summaryTop: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+        },
+        farmName: {
+            flex: 1,
+            color: colors.textPrimary,
+            fontSize: 17,
+            fontWeight: '800',
+        },
+        statusPill: {
+            paddingHorizontal: 10,
+            paddingVertical: 4,
+            borderRadius: AGRO_RADIUS.pill,
+        },
+        statusPillText: {
+            fontSize: 11,
+            fontWeight: '800',
+        },
+        cultureTitle: {
+            color: colors.textSecondary,
+            fontSize: 14,
+            fontWeight: '600',
+        },
+        statusDetail: {
+            color: colors.textMuted,
+            fontSize: 12,
+            fontWeight: '600',
+            marginTop: 2,
+        },
+        sectionTitle: {
+            color: colors.textMuted,
+            fontSize: 11,
+            fontWeight: '800',
+            letterSpacing: 0.8,
+            marginTop: 4,
+        },
+        productCard: { gap: 4 },
+        productTop: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+        },
+        productName: {
+            flex: 1,
+            color: colors.textPrimary,
+            fontSize: 15,
+            fontWeight: '800',
+        },
+        catBadge: {
+            paddingHorizontal: 9,
+            paddingVertical: 3,
+            borderRadius: AGRO_RADIUS.pill,
+            backgroundColor: colors.primarySoftBg,
+        },
+        catBadgeText: {
+            color: colors.primary,
+            fontSize: 11,
+            fontWeight: '700',
+        },
+        productDosage: {
+            color: colors.textSecondary,
+            fontSize: 13,
+            fontWeight: '500',
+        },
+        emptyText: {
+            color: colors.textMuted,
+            fontSize: 14,
+        },
+        instructionsText: {
+            color: colors.textPrimary,
+            fontSize: 14,
+            lineHeight: 22,
+        },
+        dateFooter: {
+            color: colors.textMuted,
+            fontSize: 12,
+            textAlign: 'center',
+            marginTop: 2,
+        },
+    });

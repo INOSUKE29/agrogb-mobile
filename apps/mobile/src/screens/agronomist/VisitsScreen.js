@@ -1,35 +1,46 @@
-import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, FlatList, TouchableOpacity, Platform, Alert } from 'react-native';
+import React, { useState, useCallback, useMemo } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { TechnicalVisitService } from '../../services/TechnicalVisitService';
 import { useAuth } from '../../context/AuthContext';
-import { useTheme } from '../../theme/ThemeContext';
-import { AgroAddButton, AgroStateView } from '../../design-system';
+import {
+    BaseInternalScreen,
+    AgroAddButton,
+    AgroStateView,
+    useAgroColors,
+    AGRO_RADIUS,
+} from '../../design-system';
 
 export default function VisitsScreen({ navigation }) {
     const { user } = useAuth();
-    const { colors } = useTheme();
+    const AGRO_COLORS = useAgroColors();
+    const styles = useMemo(() => createStyles(AGRO_COLORS), [AGRO_COLORS]);
+
     const [visits, setVisits] = useState([]);
     const [activeTab, setActiveTab] = useState('futuras');
 
     const loadVisits = useCallback(async () => {
         const rows = await TechnicalVisitService.listVisits(user?.id || null);
-        setVisits(rows.map((v) => ({
-            id: v.uuid,
-            uuid: v.uuid,
-            date: v.visit_date || '--/--',
-            time: v.visit_time || 'Horário não informado',
-            client: v.client_name || 'Produtor',
-            farm: v.farm_name || 'Propriedade',
-            status: v.status || 'PENDENTE',
-        })));
+        setVisits(
+            rows.map((v) => ({
+                id: v.uuid,
+                uuid: v.uuid,
+                date: v.visit_date || '--/--',
+                time: v.visit_time || 'Horário não informado',
+                client: v.client_name || 'Produtor',
+                farm: v.farm_name || 'Propriedade',
+                notes: v.notes || '',
+                status: v.status || 'PENDENTE',
+            }))
+        );
     }, [user?.id]);
 
-    useFocusEffect(useCallback(() => {
-        loadVisits();
-    }, [loadVisits]));
+    useFocusEffect(
+        useCallback(() => {
+            loadVisits();
+        }, [loadVisits])
+    );
 
     const handleCompleteVisit = async (visitUuid) => {
         try {
@@ -40,110 +51,175 @@ export default function VisitsScreen({ navigation }) {
         }
     };
 
-    const filteredVisits = activeTab === 'futuras' 
-        ? visits.filter(v => v.status === 'PENDENTE')
-        : visits.filter(v => v.status === 'CONCLUIDA');
+    const upcomingVisits = visits.filter((v) => v.status === 'PENDENTE');
+    const doneVisits = visits.filter((v) => v.status === 'CONCLUIDA');
+    const filteredVisits = activeTab === 'futuras' ? upcomingVisits : doneVisits;
 
     const renderVisit = ({ item }) => {
-        const dateParts = String(item.date || '--/--').split('/');
+        const isPending = item.status === 'PENDENTE';
         return (
-            <View style={styles.card}>
-                <View style={styles.cardLeft}>
-                    <Text style={styles.dateText}>{dateParts[0] || '--'}</Text>
-                    <Text style={styles.monthText}>{dateParts[1] || '--'}</Text>
+            <View style={[styles.card, isPending && styles.cardPending]}>
+                <View style={styles.cardTopRow}>
+                    <Text style={styles.dateTimeText}>
+                        {item.date} • {item.time}
+                    </Text>
+                    <View style={[styles.statusBadge, isPending ? styles.statusPending : styles.statusDone]}>
+                        <Text style={[styles.statusText, isPending ? styles.statusTextPending : styles.statusTextDone]}>
+                            {isPending ? 'Pendente' : 'Concluída'}
+                        </Text>
+                    </View>
                 </View>
-                <View style={styles.cardBody}>
-                    <Text style={styles.timeText}><Ionicons name="time-outline" size={14} /> {item.time}</Text>
-                    <Text style={styles.clientName}>{item.client}</Text>
-                    <Text style={styles.farmName}><Ionicons name="location-outline" size={12} /> {item.farm}</Text>
-                </View>
-                <View style={styles.cardRight}>
-                    {item.status === 'PENDENTE' ? (
-                        <TouchableOpacity style={styles.checkBtn} onPress={() => handleCompleteVisit(item.uuid)}>
-                            <Ionicons name="checkmark-circle-outline" size={28} color="#1B5E20" />
+
+                <Text style={styles.farmName}>{item.farm}</Text>
+                <Text style={styles.clientName}>
+                    <Ionicons name="person-outline" size={13} color={AGRO_COLORS.textSecondary} /> {item.client}
+                </Text>
+                {item.notes ? <Text style={styles.notesText}>{item.notes}</Text> : null}
+
+                {isPending ? (
+                    <View style={styles.cardFooter}>
+                        <TouchableOpacity
+                            style={styles.completeBtn}
+                            onPress={() => handleCompleteVisit(item.uuid)}
+                            activeOpacity={0.8}
+                        >
+                            <Ionicons name="checkmark-circle-outline" size={18} color={AGRO_COLORS.primary} />
+                            <Text style={styles.completeBtnText}>Marcar como concluída</Text>
                         </TouchableOpacity>
-                    ) : (
-                        <Ionicons name="checkmark-circle" size={28} color="#94A3B8" />
-                    )}
-                </View>
+                    </View>
+                ) : null}
             </View>
         );
     };
 
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-            <LinearGradient colors={['#1565C0', '#0D47A1']} style={styles.header}>
-                <View style={styles.headerRow}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-                        <Ionicons name="arrow-back" size={24} color="#FFF" />
-                    </TouchableOpacity>
-                    <Text style={styles.headerTitle}>Agenda de Visitas</Text>
-                    <View style={{width: 40}} />
-                </View>
-                
-                <View style={styles.tabs}>
-                    <TouchableOpacity style={[styles.tab, activeTab === 'futuras' && styles.tabActive]} onPress={() => setActiveTab('futuras')}>
-                        <Text style={[styles.tabText, activeTab === 'futuras' && styles.tabTextActive]}>Próximas</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={[styles.tab, activeTab === 'passadas' && styles.tabActive]} onPress={() => setActiveTab('passadas')}>
-                        <Text style={[styles.tabText, activeTab === 'passadas' && styles.tabTextActive]}>Concluídas</Text>
-                    </TouchableOpacity>
-                </View>
-            </LinearGradient>
+        <BaseInternalScreen
+            title="Agenda Técnica"
+            subtitle="Visitas e vistorias em campo"
+            roleLabel="Agrônomo"
+            onBack={() => navigation.goBack()}
+            scrollable={false}
+        >
+            <AgroAddButton
+                title="Agendar visita técnica"
+                onPress={() => navigation.navigate('ScheduleVisitForm')}
+            />
+
+            <View style={styles.tabs}>
+                <TouchableOpacity
+                    style={[styles.tabPill, activeTab === 'futuras' && styles.tabPillActive]}
+                    onPress={() => setActiveTab('futuras')}
+                >
+                    <Text style={[styles.tabText, activeTab === 'futuras' && styles.tabTextActive]}>
+                        Próximas ({upcomingVisits.length})
+                    </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    style={[styles.tabPill, activeTab === 'passadas' && styles.tabPillActive]}
+                    onPress={() => setActiveTab('passadas')}
+                >
+                    <Text style={[styles.tabText, activeTab === 'passadas' && styles.tabTextActive]}>
+                        Concluídas ({doneVisits.length})
+                    </Text>
+                </TouchableOpacity>
+            </View>
 
             <FlatList
                 data={filteredVisits}
-                keyExtractor={item => item.id}
-                    initialNumToRender={8}
-                    maxToRenderPerBatch={10}
-                    windowSize={5}
-                    removeClippedSubviews={true}
+                keyExtractor={(item) => item.id}
+                initialNumToRender={8}
+                maxToRenderPerBatch={10}
+                windowSize={5}
                 renderItem={renderVisit}
-                ListHeaderComponent={
-                    filteredVisits.length > 0 ? (
-                        <AgroAddButton
-                            title="Nova visita"
-                            onPress={() => navigation.navigate('AgronomistClients')}
-                            style={{ marginBottom: 14 }}
-                        />
-                    ) : null
-                }
                 contentContainerStyle={styles.listContent}
+                showsVerticalScrollIndicator={false}
                 ListEmptyComponent={
                     <AgroStateView
                         state="empty"
                         title="Nenhuma visita encontrada"
-                        description="Selecione um produtor para agendar sua próxima visita técnica."
+                        description="Toque em agendar visita técnica para organizar seu roteiro em campo."
                         actionLabel="Nova visita"
-                        onAction={() => navigation.navigate('AgronomistClients')}
+                        onAction={() => navigation.navigate('ScheduleVisitForm')}
                     />
                 }
             />
-        </SafeAreaView>
+        </BaseInternalScreen>
     );
 }
 
-const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#F8FAFC' },
-    header: { paddingTop: Platform.OS === 'android' ? 50 : 20, paddingHorizontal: 20, paddingBottom: 0, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
-    headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    backBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
-    headerTitle: { fontSize: 20, fontWeight: '800', color: '#FFF' },
-    tabs: { flexDirection: 'row', marginTop: 25 },
-    tab: { flex: 1, paddingVertical: 15, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: 'transparent' },
-    tabActive: { borderBottomColor: '#FFF' },
-    tabText: { color: 'rgba(255,255,255,0.6)', fontSize: 15, fontWeight: '600' },
-    tabTextActive: { color: '#FFF', fontWeight: '800' },
-    
-    listContent: { padding: 20, paddingTop: 30 },
-    card: { flexDirection: 'row', backgroundColor: '#FFF', borderRadius: 16, padding: 15, marginBottom: 15, elevation: 3, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 8 },
-    cardLeft: { width: 60, justifyContent: 'center', alignItems: 'center', borderRightWidth: 1, borderRightColor: '#F1F5F9', paddingRight: 15, marginRight: 15 },
-    dateText: { fontSize: 24, fontWeight: '900', color: '#1565C0' },
-    monthText: { fontSize: 12, fontWeight: '700', color: '#64748B', textTransform: 'uppercase' },
-    cardBody: { flex: 1, justifyContent: 'center' },
-    timeText: { fontSize: 13, color: '#F57F17', fontWeight: '700', marginBottom: 4 },
-    clientName: { fontSize: 16, fontWeight: '800', color: '#1E293B', marginBottom: 4 },
-    farmName: { fontSize: 13, color: '#64748B', fontWeight: '500' },
-    cardRight: { justifyContent: 'center', alignItems: 'center', paddingLeft: 10 },
-    checkBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#E8F5E9', justifyContent: 'center', alignItems: 'center' },
-});
+const createStyles = (colors) =>
+    StyleSheet.create({
+        tabs: { flexDirection: 'row', gap: 10 },
+        tabPill: {
+            flex: 1,
+            minHeight: 42,
+            borderRadius: AGRO_RADIUS.pill,
+            backgroundColor: colors.surface,
+            borderWidth: 1,
+            borderColor: colors.border,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        tabPillActive: {
+            backgroundColor: colors.primary,
+            borderColor: colors.primary,
+        },
+        tabText: { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
+        tabTextActive: { color: colors.textOnPrimary || '#FFFFFF', fontWeight: '800' },
+        listContent: { paddingBottom: 32, gap: 12 },
+        card: {
+            backgroundColor: colors.surface,
+            borderRadius: AGRO_RADIUS.card,
+            borderWidth: 1,
+            borderColor: colors.border,
+            padding: 16,
+            gap: 6,
+        },
+        cardPending: {
+            borderColor: colors.amberBorder || colors.border,
+            borderLeftWidth: 4,
+            borderLeftColor: colors.amber || colors.warning,
+        },
+        cardTopRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+        },
+        dateTimeText: {
+            fontSize: 12,
+            fontWeight: '800',
+            color: colors.primary,
+        },
+        statusBadge: {
+            paddingHorizontal: 10,
+            paddingVertical: 4,
+            borderRadius: AGRO_RADIUS.pill,
+        },
+        statusPending: { backgroundColor: colors.amberSoft || 'rgba(217,119,6,0.14)' },
+        statusDone: { backgroundColor: colors.primarySoftBg },
+        statusText: { fontSize: 11, fontWeight: '800' },
+        statusTextPending: { color: colors.amberDark || colors.warning },
+        statusTextDone: { color: colors.primary },
+        farmName: { fontSize: 16, fontWeight: '800', color: colors.textPrimary },
+        clientName: { fontSize: 13, color: colors.textSecondary, fontWeight: '600' },
+        notesText: { fontSize: 13, color: colors.textSecondary, lineHeight: 19, marginTop: 2 },
+        cardFooter: {
+            marginTop: 8,
+            paddingTop: 10,
+            borderTopWidth: 1,
+            borderTopColor: colors.border,
+        },
+        completeBtn: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            minHeight: 40,
+            borderRadius: 12,
+            backgroundColor: colors.primarySoftBg,
+            borderWidth: 1,
+            borderColor: colors.primarySoftBorder,
+        },
+        completeBtnText: { fontSize: 13, fontWeight: '800', color: colors.primary },
+    });
