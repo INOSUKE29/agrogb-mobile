@@ -8,10 +8,10 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroButton,
+    AgroAddButton,
     AgroStateView,
     useAgroColors,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 const getStatusStyle = (status, AGRO_COLORS) => {
@@ -276,19 +276,16 @@ export default function RecommendationsListScreen({ navigation, isTabbed }) {
                 state={loading && recommendations.length === 0 ? 'loading' : 'success'}
                 contentContainerStyle={styles.listWrap}
             >
+                {isAgro ? (
+                    <AgroAddButton
+                        title="Nova prescrição"
+                        accessibilityLabel="Nova prescrição"
+                        onPress={() => navigation.navigate('CreateRecommendation')}
+                        style={{ marginBottom: 8 }}
+                    />
+                ) : null}
                 {listBody}
             </BaseInternalScreen>
-
-            {isAgro ? (
-                <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Nova prescrição"
-                    style={[styles.fab, AGRO_SHADOWS.floating]}
-                    onPress={() => navigation.navigate('CreateRecommendation')}
-                >
-                    <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
-                </TouchableOpacity>
-            ) : null}
         </View>
     );
 }
@@ -338,15 +335,4 @@ const createStyles = (AGRO_COLORS) => StyleSheet.create({
     notesText: { fontSize: 12.5, color: AGRO_COLORS.primaryDarkText, lineHeight: 18, marginTop: 3 },
     actionsRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
     smallBtn: { flex: 1, minHeight: 42, paddingVertical: 8, paddingHorizontal: 10 },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
 });

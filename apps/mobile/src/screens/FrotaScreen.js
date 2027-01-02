@@ -8,11 +8,11 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroButton,
+    AgroAddButton,
     AgroInput,
     AgroStateView,
     useAgroColors,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 const getStatusStyle = (h, r, AGRO_COLORS) => {
@@ -177,6 +177,13 @@ export default function FrotaScreen({ navigation }) {
                 state={loading ? 'loading' : 'success'}
                 contentContainerStyle={styles.listWrap}
             >
+                <AgroAddButton
+                    title="Adicionar máquina"
+                    accessibilityLabel="Adicionar máquina"
+                    onPress={() => navigation.navigate('MaquinaForm')}
+                    style={{ marginBottom: 4 }}
+                />
+
                 <FlatList
                     data={items}
                     keyExtractor={(item) => item.uuid}
@@ -280,15 +287,6 @@ export default function FrotaScreen({ navigation }) {
                     }
                 />
             </BaseInternalScreen>
-
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Adicionar máquina"
-                style={[styles.fab, AGRO_SHADOWS.floating]}
-                onPress={() => navigation.navigate('MaquinaForm')}
-            >
-                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
-            </TouchableOpacity>
 
             <Modal visible={updateModalVisible} transparent animationType="fade">
                 <View style={styles.overlay}>
@@ -402,17 +400,6 @@ const createStyles = (AGRO_COLORS) => StyleSheet.create({
         height: 44,
         borderRadius: AGRO_RADIUS.input,
         backgroundColor: AGRO_COLORS.dangerBg,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
         alignItems: 'center',
         justifyContent: 'center',
     },
