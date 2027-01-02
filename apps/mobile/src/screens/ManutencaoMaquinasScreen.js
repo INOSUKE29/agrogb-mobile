@@ -20,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 
 import { useTheme } from '../theme/ThemeContext';
+import { AgroAddButton } from '../design-system';
 import { useAuth } from '../context/AuthContext';
 import { getSupabase } from '../services/supabase';
 import { getMaquinas } from '../database/database';
@@ -393,6 +394,13 @@ export default function ManutencaoMaquinasScreen({ navigation }) {
                 </View>
             ) : null}
 
+            <AgroAddButton
+                title="Abrir OS"
+                accessibilityLabel="Abrir OS"
+                onPress={openNewModal}
+                style={{ marginBottom: 4 }}
+            />
+
             <View style={styles.kpiRow}>
                 <View style={[styles.kpiCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                     <Ionicons name="build-outline" size={18} color="#D97706" />
@@ -445,7 +453,7 @@ export default function ManutencaoMaquinasScreen({ navigation }) {
                     keyExtractor={(item) => item.uuid}
                     renderItem={renderItem}
                     ListHeaderComponent={listHeader}
-                    contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 20) + 84 }]}
+                    contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 20) + 20 }]}
                     refreshControl={
                         <RefreshControl
                             refreshing={refreshing}
@@ -467,14 +475,6 @@ export default function ManutencaoMaquinasScreen({ navigation }) {
                     }
                 />
             )}
-
-            <TouchableOpacity
-                style={[styles.fab, { backgroundColor: colors.primary, bottom: Math.max(insets.bottom, 16) + 12 }]}
-                onPress={openNewModal}
-                accessibilityLabel="Abrir OS"
-            >
-                <Ionicons name="add" size={28} color="#FFFFFF" />
-            </TouchableOpacity>
 
             <Modal visible={modalVisible} animationType="slide" transparent>
                 <View style={styles.modalOverlay}>
@@ -704,7 +704,6 @@ const styles = StyleSheet.create({
     emptyBox: { borderRadius: 16, borderWidth: 1, padding: 28, alignItems: 'center', gap: 8, marginTop: 8 },
     emptyTitle: { fontSize: 16, fontWeight: '800' },
     emptySub: { fontSize: 13, textAlign: 'center' },
-    fab: { position: 'absolute', right: 18, width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', elevation: 5 },
     modalOverlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'flex-end' },
     modalSheet: { maxHeight: '90%', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 16, paddingHorizontal: 18, paddingBottom: 24 },
     modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },

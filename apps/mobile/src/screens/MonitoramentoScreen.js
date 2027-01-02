@@ -19,7 +19,7 @@ import AgroButton from '../components/common/AgroButton';
 import AgroInput from '../components/common/AgroInput';
 import SmartAutocomplete from '../components/common/SmartAutocomplete';
 import { TalhaoLibraryService } from '../services/LibraryServices';
-import { AgroHeader, useAgroColors } from '../design-system';
+import { AgroHeader, AgroAddButton, useAgroColors } from '../design-system';
 import FEATURE_FLAGS from '../config/featureFlags';
 import { formatMonitoramentoDisplay } from '../utils/monitoramentoFormat';
 
@@ -444,8 +444,15 @@ export default function MonitoramentoScreen({ navigation }) {
 
     const renderList = () => (
         <View style={{ flex: 1 }}>
+            <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4 }}>
+                <AgroAddButton
+                    title="Novo monitoramento"
+                    accessibilityLabel="Novo monitoramento"
+                    onPress={startNew}
+                />
+            </View>
             <FlatList
-                contentContainerStyle={{ padding: 20, paddingBottom: 100 }}
+                contentContainerStyle={{ padding: 20, paddingTop: 10, paddingBottom: 36 }}
                 data={history}
                 keyExtractor={i => i.uuid}
                     initialNumToRender={8}
@@ -521,9 +528,6 @@ export default function MonitoramentoScreen({ navigation }) {
                 }}
                 ListEmptyComponent={<Text style={[styles.empty, { color: textMutedColor }]}>Nenhum registro encontrado.</Text>}
             />
-            <TouchableOpacity style={[styles.fab, { backgroundColor: activeColors.primary || '#10B981' }]} onPress={startNew}>
-                <Ionicons name="add" size={30} color="#FFF" />
-            </TouchableOpacity>
         </View>
     );
 
@@ -813,7 +817,6 @@ const createStyles = (AGRO_COLORS) => StyleSheet.create({
     cardInfo: { flex: 1 },
     cardTitle: { fontSize: 15, fontWeight: '800' },
     cardBody: { fontSize: 12, marginTop: 2 },
-    fab: { position: 'absolute', bottom: 30, right: 25, width: 60, height: 60, borderRadius: 30, justifyContent: 'center', alignItems: 'center', elevation: 5, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8 },
     empty: { textAlign: 'center', marginTop: 50, fontWeight: 'bold' },
     searchBox: { flexDirection: 'row', borderRadius: 15, paddingHorizontal: 15, alignItems: 'center', height: 55, marginBottom: 20, elevation: 1 },
     inputSearch: { flex: 1, marginLeft: 10, fontSize: 15, fontWeight: '600' },

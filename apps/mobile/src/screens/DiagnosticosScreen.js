@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { executeQuery } from '../database/database';
@@ -8,10 +8,10 @@ import { formatMonitoramentoDisplay } from '../utils/monitoramentoFormat';
 import {
     BaseInternalScreen,
     AgroCard,
+    AgroAddButton,
     AgroStateView,
     useAgroColors,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 const formatDate = (isoString) => {
@@ -72,6 +72,13 @@ export default function DiagnosticosScreen() {
                 state={loading ? 'loading' : 'success'}
                 contentContainerStyle={styles.listWrap}
             >
+                <AgroAddButton
+                    title="Registrar diagnóstico"
+                    accessibilityLabel="Registrar diagnóstico"
+                    onPress={() => navigation.navigate('DiagnosticoForm')}
+                    style={{ marginBottom: 4 }}
+                />
+
                 <FlatList
                     data={items}
                     keyExtractor={(item) => item.uuid}
@@ -152,15 +159,6 @@ export default function DiagnosticosScreen() {
                     }
                 />
             </BaseInternalScreen>
-
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Registrar diagnóstico"
-                style={[styles.fab, AGRO_SHADOWS.floating]}
-                onPress={() => navigation.navigate('DiagnosticoForm')}
-            >
-                <Ionicons name="camera" size={26} color={AGRO_COLORS.textOnDark} />
-            </TouchableOpacity>
         </View>
     );
 }
@@ -214,15 +212,4 @@ const createStyles = (AGRO_COLORS) => StyleSheet.create({
     },
     trustPending: { backgroundColor: AGRO_COLORS.amberSoft },
     trustTxt: { fontSize: 10, fontWeight: '800' },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
 });

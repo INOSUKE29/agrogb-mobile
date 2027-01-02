@@ -7,10 +7,10 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroButton,
+    AgroAddButton,
     AgroStateView,
     useAgroColors,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 const statusConfig = (status, AGRO_COLORS) => {
@@ -107,6 +107,12 @@ export default function EncomendasScreen() {
                         </View>
                     </View>
                 </AgroCard>
+
+                <AgroAddButton
+                    title="Nova encomenda"
+                    accessibilityLabel="Nova encomenda"
+                    onPress={() => navigation.navigate('NovaEncomenda')}
+                />
 
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
                     {['TODOS', 'PENDENTE', 'ENTREGUE', 'CANCELADA'].map((chip) => {
@@ -205,15 +211,6 @@ export default function EncomendasScreen() {
                     })
                 )}
             </BaseInternalScreen>
-
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Nova encomenda"
-                style={[styles.fab, AGRO_SHADOWS.floating]}
-                onPress={() => navigation.navigate('NovaEncomenda')}
-            >
-                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
-            </TouchableOpacity>
         </View>
     );
 }
@@ -280,15 +277,4 @@ const createStyles = (AGRO_COLORS) => StyleSheet.create({
     valueAmount: { fontSize: 16, fontWeight: '800', color: AGRO_COLORS.textPrimary, marginTop: 2 },
     actionRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
     smallBtn: { flex: 1, minHeight: 44, paddingVertical: 10 },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
 });

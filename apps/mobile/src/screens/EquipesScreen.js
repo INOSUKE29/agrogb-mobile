@@ -9,11 +9,11 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroButton,
+    AgroAddButton,
     AgroInput,
     AgroStateView,
     useAgroColors,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 export default function EquipesScreen({ navigation }) {
@@ -141,6 +141,16 @@ export default function EquipesScreen({ navigation }) {
                 state={loading ? 'loading' : 'success'}
                 contentContainerStyle={styles.listWrap}
             >
+                <AgroAddButton
+                    title="Adicionar colaborador"
+                    accessibilityLabel="Adicionar colaborador"
+                    onPress={() => {
+                        resetForm();
+                        setModalVisible(true);
+                    }}
+                    style={{ marginBottom: 4 }}
+                />
+
                 <FlatList
                     data={equipe}
                     renderItem={renderItem}
@@ -160,18 +170,6 @@ export default function EquipesScreen({ navigation }) {
                     }
                 />
             </BaseInternalScreen>
-
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Adicionar colaborador"
-                style={[styles.fab, AGRO_SHADOWS.floating]}
-                onPress={() => {
-                    resetForm();
-                    setModalVisible(true);
-                }}
-            >
-                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
-            </TouchableOpacity>
 
             <Modal visible={modalVisible} animationType="slide" transparent>
                 <View style={styles.overlay}>
@@ -316,17 +314,6 @@ const createStyles = (AGRO_COLORS) => StyleSheet.create({
     docText: {
         fontSize: 12,
         color: AGRO_COLORS.textMuted,
-    },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
     },
     overlay: {
         flex: 1,

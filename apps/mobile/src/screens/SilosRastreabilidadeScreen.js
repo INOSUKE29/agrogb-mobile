@@ -23,6 +23,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 
 import { useTheme } from '../theme/ThemeContext';
+import { AgroAddButton } from '../design-system';
 import { useAuth } from '../context/AuthContext';
 import { getSupabase } from '../services/supabase';
 import { showToast } from '../components/ui/Toast';
@@ -792,6 +793,13 @@ export default function SilosRastreabilidadeScreen({ navigation }) {
                 </View>
             ) : null}
 
+            <AgroAddButton
+                title={activeTab === 'lotes' ? 'Novo Lote Rastreável' : 'Novo Silo ou Câmara'}
+                accessibilityLabel={activeTab === 'lotes' ? 'Novo Lote Rastreável' : 'Novo Silo ou Câmara'}
+                onPress={activeTab === 'lotes' ? openNewLoteModal : openNewSiloModal}
+                style={{ marginBottom: 4 }}
+            />
+
             {/* KPIs Reais */}
             <View style={styles.kpiRow}>
                 <View
@@ -940,7 +948,7 @@ export default function SilosRastreabilidadeScreen({ navigation }) {
                     keyExtractor={(item) => item.uuid}
                     renderItem={activeTab === 'lotes' ? renderLoteItem : renderSiloItem}
                     ListHeaderComponent={listHeader}
-                    contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 20) + 84 }]}
+                    contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 20) + 20 }]}
                     showsVerticalScrollIndicator={false}
                     refreshControl={
                         <RefreshControl
@@ -978,15 +986,6 @@ export default function SilosRastreabilidadeScreen({ navigation }) {
                     }
                 />
             )}
-
-            {/* FAB */}
-            <TouchableOpacity
-                style={[styles.fab, { backgroundColor: colors.primary, bottom: Math.max(insets.bottom, 16) + 12 }]}
-                onPress={activeTab === 'lotes' ? openNewLoteModal : openNewSiloModal}
-                accessibilityLabel={activeTab === 'lotes' ? 'Novo Lote Rastreável' : 'Novo Silo ou Câmara'}
-            >
-                <Ionicons name="add" size={28} color="#FFFFFF" />
-            </TouchableOpacity>
 
             {/* Modal Novo Lote */}
             <Modal visible={loteModalVisible} animationType="slide" transparent>
@@ -1456,20 +1455,6 @@ const styles = StyleSheet.create({
     },
     emptyTitle: { fontSize: 16, fontWeight: '800' },
     emptySub: { fontSize: 13, textAlign: 'center', lineHeight: 19 },
-    fab: {
-        position: 'absolute',
-        right: 18,
-        width: 58,
-        height: 58,
-        borderRadius: 29,
-        alignItems: 'center',
-        justifyContent: 'center',
-        elevation: 5,
-        shadowColor: '#000',
-        shadowOpacity: 0.25,
-        shadowRadius: 8,
-        shadowOffset: { width: 0, height: 4 },
-    },
     modalOverlay: {
         flex: 1,
         backgroundColor: 'rgba(15, 23, 42, 0.55)',

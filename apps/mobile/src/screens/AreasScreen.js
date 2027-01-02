@@ -23,11 +23,11 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroButton,
+    AgroAddButton,
     AgroInput,
     AgroStateView,
     useAgroColors,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 export default function AreasScreen({ route, navigation }) {
@@ -285,6 +285,13 @@ export default function AreasScreen({ route, navigation }) {
                 state={loading ? 'loading' : 'success'}
                 contentContainerStyle={styles.listWrap}
             >
+                <AgroAddButton
+                    title="Nova área"
+                    accessibilityLabel="Adicionar área"
+                    onPress={openNewModal}
+                    style={{ marginBottom: 4 }}
+                />
+
                 <FlatList
                     data={areas}
                     renderItem={renderItem}
@@ -295,20 +302,11 @@ export default function AreasScreen({ route, navigation }) {
                         <AgroStateView
                             state="empty"
                             title="Nenhum talhão cadastrado"
-                            description={`Toque no botão + abaixo para adicionar a primeira área na ${currentFarmName || farmName || 'propriedade'}.`}
+                            description={`Toque em nova área acima para adicionar a primeira área na ${currentFarmName || farmName || 'propriedade'}.`}
                         />
                     }
                 />
             </BaseInternalScreen>
-
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Adicionar área"
-                style={[styles.fab, AGRO_SHADOWS.floating]}
-                onPress={openNewModal}
-            >
-                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
-            </TouchableOpacity>
 
             <Modal
                 visible={modalVisible}
@@ -422,17 +420,6 @@ const createStyles = (AGRO_COLORS) => StyleSheet.create({
         minHeight: 48,
         borderRadius: AGRO_RADIUS.sm,
         backgroundColor: AGRO_COLORS.primarySoftBg,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
         alignItems: 'center',
         justifyContent: 'center',
     },

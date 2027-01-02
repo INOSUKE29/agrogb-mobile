@@ -17,11 +17,11 @@ import {
     BaseInternalScreen,
     AgroCard,
     AgroButton,
+    AgroAddButton,
     AgroInput,
     AgroStateView,
     useAgroColors,
     AGRO_RADIUS,
-    AGRO_SHADOWS,
 } from '../design-system';
 
 export default function FornecedoresScreen({ navigation }) {
@@ -157,6 +157,13 @@ export default function FornecedoresScreen({ navigation }) {
                 state={loading ? 'loading' : 'success'}
                 contentContainerStyle={styles.listWrap}
             >
+                <AgroAddButton
+                    title="Novo fornecedor"
+                    accessibilityLabel="Adicionar fornecedor"
+                    onPress={openNewModal}
+                    style={{ marginBottom: 4 }}
+                />
+
                 <FlatList
                     data={fornecedores}
                     renderItem={renderItem}
@@ -187,15 +194,6 @@ export default function FornecedoresScreen({ navigation }) {
                     }
                 />
             </BaseInternalScreen>
-
-            <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Adicionar fornecedor"
-                style={[styles.fab, AGRO_SHADOWS.floating]}
-                onPress={openNewModal}
-            >
-                <Ionicons name="add" size={30} color={AGRO_COLORS.textOnDark} />
-            </TouchableOpacity>
 
             <Modal visible={modalVisible} animationType="slide" transparent>
                 <View style={styles.overlay}>
@@ -305,17 +303,6 @@ const createStyles = (AGRO_COLORS) => StyleSheet.create({
     itemBody: { flex: 1 },
     itemName: { fontSize: 15.5, fontWeight: '800', color: AGRO_COLORS.textPrimary },
     itemSub: { fontSize: 12.5, color: AGRO_COLORS.textSecondary, marginTop: 2 },
-    fab: {
-        position: 'absolute',
-        bottom: 26,
-        right: 22,
-        width: 60,
-        height: 60,
-        borderRadius: AGRO_RADIUS.pill,
-        backgroundColor: AGRO_COLORS.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
     overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: 20 },
     modal: {
         backgroundColor: AGRO_COLORS.surface,
